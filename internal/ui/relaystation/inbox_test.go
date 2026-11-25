@@ -264,6 +264,16 @@ func TestAPasteGoesIntoTheReply(t *testing.T) {
 	if len(rec.sent) != 1 || rec.sent[0].Reply != "https://github.com/acme/api/pull/284" {
 		t.Errorf("a pasted reply sent %+v", rec.sent)
 	}
+	rec = &answers{}
+	inboxRun(rec, 80, 40, withDecisions(merge(3)), down, tea.ClipboardMsg{Content: "https://github.com/acme/api/pull/285"}, enter)
+	if len(rec.sent) != 1 || rec.sent[0].Reply != "https://github.com/acme/api/pull/285" {
+		t.Errorf("a clipboard reply sent %+v", rec.sent)
+	}
+	m := inboxRun(&answers{}, 80, 40, withDecisions(merge(3)), down)
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Error("ctrl+v in the reply field returned no clipboard command")
+	}
 }
 
 func TestTheInboxFrameIsAccentColoured(t *testing.T) {

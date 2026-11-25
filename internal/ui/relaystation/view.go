@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bluegardenproject/tracks/internal/relay"
+	"github.com/bluegardenproject/tracks/internal/termtext"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
@@ -90,7 +91,7 @@ func (m Model) layout() layout {
 // who is handle as a message shows it, in style: @handle, then a plugin
 // train's label, muted.
 func (m Model) who(handle string, style lipgloss.Style) string {
-	out := style.Render("@" + handle)
+	out := style.Render("@" + clean(handle))
 	if label := m.labels[handle]; label != "" {
 		out += " " + m.fg(theme.TextMuted).Render(clean(label))
 	}
@@ -268,17 +269,11 @@ func (m Model) when(t time.Time) string {
 	return t.Format("Jan 2 15:04")
 }
 
-// clean is s without the control characters a message may carry, so a
-// sender's escape sequences can't restyle or move the screen; tabs
-// become spaces.
+// clean is s without escape sequences, control characters or invisible
+// format characters, so a sender's escapes can't restyle or move the
+// screen; tabs become spaces.
 func clean(s string) string {
-	s = strings.ReplaceAll(s, "\t", "    ")
-	return strings.Map(func(r rune) rune {
-		if r == '\n' || r >= 0x20 && r != 0x7f && (r < 0x80 || r > 0x9f) {
-			return r
-		}
-		return -1
-	}, s)
+	return strings.ReplaceAll(termtext.Multiline(s), "\t", "    ")
 }
 
 func firstLine(s string) string {
