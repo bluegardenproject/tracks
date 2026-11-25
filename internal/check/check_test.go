@@ -145,6 +145,8 @@ func TestTail(t *testing.T) {
 		{"last n", "a\nb\nc\nd\n", 2, false, []string{"c", "d"}},
 		{"no newline at the end", "a\nb", 5, false, []string{"a", "b"}},
 		{"colours", "\x1b[31mFAIL\x1b[0m x\n\x1b]0;title\x07ok\n", 5, false, []string{"FAIL x", "ok"}},
+		{"dcs apc c1 and unterminated", "\x1bP1+q\x1b\\a\n\x1b_Gi=1\x1b\\b\n\x9b31mc\x9b0m\n\x1b]0;forever\nd\n", 5, false, []string{"a", "b", "c", "", "d"}},
+		{"escapes only", "\x1b[31m\x1b[0m", 5, false, nil},
 		{"redrawn", "10%\r50%\r100%\ndone\r\n", 5, false, []string{"100%", "done"}},
 		{"partial first line", "ial line\nb\nc\n", 5, true, []string{"b", "c"}},
 		{"trailing spaces", "a  \n", 5, false, []string{"a"}},

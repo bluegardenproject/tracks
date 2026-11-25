@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/agents/claude"
+	"github.com/bluegardenproject/tracks/internal/termtext"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/ui/source"
@@ -75,42 +76,6 @@ type station struct {
 	hoverFastWork bool
 }
 
-// question is what Station asks before ending, archiving or derailing a
-// track, or when resuming one finds a worktree gone.
-type question struct {
-	id, name string // the track's
-	kind     asked
-	lines    []string // the work that would be lost, or the missing worktrees
-}
-
-type asked int
-
-const (
-	askEnd asked = iota
-	askRecreate
-	askArchive
-	askDerail
-)
-
-// enterConfirms says Enter answers yes. Losing work, derailing and a
-// worktree that's gone take y, not the Enter that resumes.
-func (q question) enterConfirms() bool {
-	return q.kind == askEnd || q.kind == askArchive && len(q.lines) == 0
-}
-
-// confirm does what q asked about.
-func (m Model) confirm(q question) (Model, tea.Cmd) {
-	switch q.kind {
-	case askRecreate:
-		return m.startResume(q.id, q.name, true)
-	case askArchive:
-		return m, m.archive(q)
-	case askDerail:
-		return m, m.derail(q)
-	}
-	return m, m.act(actionEnd)
-}
-
 // columns are the list's headers. The PR status, the errors' status and
 // the open decisions have columns of their own, so each lines up, but no
 // header: they read as part of Status.
@@ -127,11 +92,11 @@ func cells(t source.Track) []string {
 	} else if t.Model != "" {
 		model = t.Model
 	}
-	out := []string{shownInList(t), t.Kind}
+	out := []string{shownInList(t), termtext.SingleLine(t.Kind)}
 	for _, st := range statuses(t) {
 		out = append(out, badgeText(st))
 	}
-	return append(out, model)
+	return append(out, termtext.SingleLine(model))
 }
 
 func (m Model) loadTracks() tea.Cmd {
@@ -172,6 +137,15 @@ func (m Model) selection() (rowKey, string) {
 func (m Model) setRows(grouped []source.Track, was rowKey, parent string) Model {
 	m.station.tracks, m.station.rows = grouped, rows(grouped)
 	m.station.selected = keep(m.station.rows, was, parent, m.station.selected)
+	if q := m.station.asking; q != nil {
+		if cur, ok := m.selectedTrack(); ok && q.validFor(cur) {
+			next := *q
+			next.number, next.name = cur.Number, cur.Name
+			m.station.asking = &next
+		} else {
+			m.station.asking = nil
+		}
+	}
 	return m.scrollStation()
 }
 
@@ -377,7 +351,7 @@ func (m Model) scrollStation() Model {
 // frame: width by height cells.
 func (m Model) stationView(width, height int) []string {
 	if m.station.err != nil {
-		return m.message(width, height, m.fg(theme.StateDangerText).Render("Couldn't read the tracks: "+m.station.err.Error()))
+		return m.message(width, height, m.fg(theme.StateDangerText).Render("Couldn't read the tracks: "+termtext.SingleLine(m.station.err.Error())))
 	}
 	p := m.panes()
 	list := m.frame("Tracks", theme.BorderDefault, m.list(p.listWidth-4, height-2), p.listWidth, height)

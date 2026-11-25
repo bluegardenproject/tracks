@@ -105,7 +105,7 @@ func (r Request) Check() error {
 		return fmt.Errorf("the question is %d bytes, more than the %d it may have: put the rest in the body", len(q), MaxQuestion)
 	case strings.ContainsAny(q, "\r\n"):
 		return errors.New("the question is one line: put the rest in the body")
-	case !text(q) || !utf8.ValidString(r.Body):
+	case !text(q) || !text(r.Body):
 		return errors.New("the question and the body are UTF-8 text")
 	case len(r.Body) > relay.MaxBody:
 		return fmt.Errorf("the body is %d bytes, more than the %d it may have", len(r.Body), relay.MaxBody)
@@ -129,10 +129,10 @@ func (r Request) Check() error {
 }
 
 // Clean is r as it's kept: its question and options trimmed, its body
-// without trailing space.
+// with LF line endings and without trailing space.
 func (r Request) Clean() Request {
 	r.Question = strings.TrimSpace(r.Question)
-	r.Body = strings.TrimRight(r.Body, " \t\r\n")
+	r.Body = strings.TrimRight(strings.ReplaceAll(r.Body, "\r\n", "\n"), " \t\r\n")
 	r.Options = trimmed(r.Options)
 	return r
 }
@@ -146,11 +146,13 @@ func trimmed(options []string) []string {
 }
 
 // text reports whether s is valid UTF-8 without control characters
-// other than newlines and tabs.
+// other than newlines and tabs (allowing CRLF line endings, which
+// Clean normalizes to LF). Format characters are left to the display.
 func text(s string) bool {
 	if !utf8.ValidString(s) {
 		return false
 	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
 	return strings.IndexFunc(s, func(r rune) bool {
 		return r < 0x20 && r != '\n' && r != '\t' || r == 0x7f || r >= 0x80 && r <= 0x9f
 	}) < 0

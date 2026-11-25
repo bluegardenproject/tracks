@@ -173,7 +173,7 @@ func (c *checker) line(field, d string, limit, minor int, v Version) {
 		return
 	case strings.TrimSpace(d) == "":
 		c.add(field, "is blank; write a line of text or leave it out")
-	case strings.ContainsFunc(d, unicode.IsControl):
+	case !plainLine(d):
 		c.add(field, "should be one line of plain text, without line breaks or control characters")
 	case utf8.RuneCountInString(d) > limit:
 		c.add(field, "is %d characters; keep it to %d or fewer", utf8.RuneCountInString(d), limit)
@@ -181,6 +181,25 @@ func (c *checker) line(field, d string, limit, minor int, v Version) {
 	if v.Set && v.Major == ProtocolMajor && v.Minor < minor {
 		c.add(field, "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, minor, v)
 	}
+}
+
+// plainLine reports whether s is valid UTF-8 without control characters,
+// line separators, or invisible format characters (such as BiDi overrides
+// and zero-width spaces), while keeping ZWNJ, ZWJ, and subdivision tag
+// characters intact.
+func plainLine(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return true
+		}
+		if unicode.Is(unicode.Cf, r) {
+			return r != '\u200c' && r != '\u200d' && !(r >= 0xE0020 && r <= 0xE007F)
+		}
+		return false
+	})
 }
 
 func (c *checker) values(field string, s Setting) {

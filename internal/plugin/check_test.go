@@ -155,6 +155,8 @@ func TestCheck(t *testing.T) {
 		{"sends message", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"message"} }, "components[1].relay.sends[0]", "the track's own"},
 		{"sends unknown", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"shout"} }, "components[1].relay.sends[0]", "isn't a kind of message"},
 		{"subscribes", func(m *Manifest) { m.Components[1].Relay.Subscribes = []string{"CI failed"} }, "components[1].relay.subscribes[0]", "isn't an event"},
+		{"display_name bidi", func(m *Manifest) { m.DisplayName = "My\u202ePlugin" }, "display_name", "plain text"},
+		{"setting description zero-width", func(m *Manifest) { m.Settings[0].Description = "A\u200bsetting" }, "settings[0].description", "plain text"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

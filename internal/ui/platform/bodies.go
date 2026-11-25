@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"charm.land/lipgloss/v2"
+	"github.com/bluegardenproject/tracks/internal/termtext"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
@@ -176,7 +177,7 @@ func (m Model) prLink(name, url string, inner int) (string, int) {
 	}
 	const arrow = " ↗"
 	text := cutTo(name, max(1, inner-lipgloss.Width(arrow)))
-	link := lipgloss.NewStyle().Foreground(m.palette.Color(theme.TextAccent)).Underline(true).Hyperlink(url).Render(text)
+	link := lipgloss.NewStyle().Foreground(m.palette.Color(theme.TextAccent)).Underline(true).Hyperlink(termtext.SingleLine(url)).Render(text)
 	return link + lipgloss.NewStyle().Foreground(m.palette.Color(theme.TextAccent)).Render(arrow), lipgloss.Width(text) + lipgloss.Width(arrow)
 }
 

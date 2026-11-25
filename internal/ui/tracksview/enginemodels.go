@@ -65,7 +65,9 @@ func (m Model) modelAsked(r widget.PromptResult) (Model, tea.Cmd) {
 func (m Model) promptKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	p := *m.prompt
 	m.prompt = &p
-	return m.modelAsked(p.Key(msg))
+	res, cmd := p.Key(msg)
+	next, doneCmd := m.modelAsked(res)
+	return next, tea.Batch(cmd, doneCmd)
 }
 
 // promptPaste pastes into the model prompt.

@@ -113,7 +113,7 @@ func (m Model) inboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.answer(-1)
 		}
 		var cmd tea.Cmd
-		in.reply, cmd = in.reply.Update(msg)
+		in.reply, cmd = widget.UpdateInput(in.reply, msg)
 		return m, cmd
 	}
 	switch key {

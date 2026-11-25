@@ -98,6 +98,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			in.reply, cmd = in.reply.Update(msg)
 			return m, cmd
 		}
+	case tea.ClipboardMsg:
+		if in := &m.inbox; in.focused && m.err == "" && in.control == in.replyField() {
+			var cmd tea.Cmd
+			in.reply, cmd = in.reply.Update(tea.PasteMsg{Content: msg.Content})
+			return m, cmd
+		}
 	case openedMsg:
 		if msg.err != nil {
 			m.notice = "Couldn't open the link: " + msg.err.Error()

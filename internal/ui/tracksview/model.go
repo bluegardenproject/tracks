@@ -214,7 +214,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.plugins.confirm.model = updated.(confirm.Model)
 		}
 		m.settings.creator.SetSize(m.sectionWidth(), m.sectionHeight())
-		m = m.scrollStation().scrollRepos().scrollForm().scrollPlugins()
+		if m.station.rename != nil {
+			m.station.rename.scroll(m.renameTextWidth())
+		}
+		return m.scrollStation().scrollRepos().scrollForm().scrollPlugins(), nil
 	case tracksMsg:
 		return m.setTracks(msg), nil
 	case watchMsg:
@@ -303,15 +306,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseMotionMsg:
 			return m.confirmMsg(msg)
-		case tea.PasteMsg, tea.MouseWheelMsg:
+		case tea.PasteMsg, tea.ClipboardMsg, tea.MouseWheelMsg:
 			return m, nil
 		}
 	}
 	if m.station.rename != nil {
-		switch msg.(type) {
-		case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
-			return m.renameMsg(msg)
-		}
+		return m.renameMsg(msg)
 	}
 	if m.prompt != nil {
 		switch msg := msg.(type) {
@@ -319,6 +319,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.promptKey(msg)
 		case tea.PasteMsg:
 			return m.promptPaste(msg), nil
+		case tea.ClipboardMsg:
+			return m.promptPaste(tea.PasteMsg{Content: msg.Content}), nil
 		case tea.MouseClickMsg:
 			return m.promptMouse(msg)
 		case tea.MouseMotionMsg, tea.MouseWheelMsg:
@@ -331,7 +333,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.pickerMouse(msg)
 		case tea.KeyPressMsg:
 			return m.pickerKey(msg.String())
-		case tea.PasteMsg:
+		case tea.PasteMsg, tea.ClipboardMsg:
 			return m, nil
 		}
 	}
@@ -397,10 +399,28 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case m.editingPrefix():
 			return m.agentsPaste(msg)
 		}
+	case tea.ClipboardMsg:
+		paste := tea.PasteMsg{Content: msg.Content}
+		switch {
+		case m.tab == tabStation && m.station.fast.Focused():
+			return m.fastPaste(msg)
+		case m.tab == tabProxy && m.proxy.adding:
+			return m.proxyPaste(paste)
+		case m.tab == tabRepositories && m.repos.editing:
+			return m.repoPaste(paste)
+		case m.tab == tabPlugins && m.plugins.editing:
+			return m.pluginPaste(paste)
+		case m.creatorFocused():
+			return m.creatorMsg(paste)
+		case m.editingPrefix():
+			return m.agentsPaste(paste)
+		}
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	default:
 		switch {
+		case m.tab == tabStation && m.station.fast.Focused():
+			return m.fastPaste(msg)
 		case m.creatorFocused():
 			return m.creatorMsg(msg)
 		case m.tab == tabProxy && m.proxy.adding:
