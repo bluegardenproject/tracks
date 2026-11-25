@@ -6,6 +6,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/bluegardenproject/tracks/internal/termtext"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/ui/style"
 )
@@ -50,20 +51,21 @@ func NewModelPrompt(title, value, note string) TextPrompt {
 func (p TextPrompt) Value() string { return strings.TrimSpace(p.in.Value()) }
 
 // Key handles a key press.
-func (p *TextPrompt) Key(msg tea.KeyPressMsg) PromptResult {
+func (p *TextPrompt) Key(msg tea.KeyPressMsg) (PromptResult, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		return PromptCanceled
+		return PromptCanceled, nil
 	case "enter":
 		if strings.ContainsAny(p.Value(), " \t") {
 			p.Problem = modelNoSpaces
-			return PromptOpen
+			return PromptOpen, nil
 		}
-		return PromptDone
+		return PromptDone, nil
 	}
 	p.Problem = ""
-	p.in, _ = p.in.Update(msg)
-	return PromptOpen
+	var cmd tea.Cmd
+	p.in, cmd = UpdateInput(p.in, msg)
+	return PromptOpen, cmd
 }
 
 // Paste adds pasted text.
@@ -86,7 +88,7 @@ func (p TextPrompt) View(pal style.Palette, w, h int) string {
 	}
 	bg := lipgloss.NewStyle().Background(pal.Color(theme.OverlayBg))
 	border := bg.Foreground(pal.Color(theme.OverlayBorder))
-	title := cutTo(p.Title, w-6)
+	title := Cut(termtext.SingleLine(p.Title), w-6)
 	body := func(s string) string {
 		return border.Render("│") + bg.Render(" ") + s + bg.Render(strings.Repeat(" ", max(0, w-3-lipgloss.Width(s)))) + border.Render("│")
 	}
@@ -98,7 +100,7 @@ func (p TextPrompt) View(pal style.Palette, w, h int) string {
 	return strings.Join([]string{
 		border.Render("╭─ " + title + " " + strings.Repeat("─", max(0, w-5-lipgloss.Width(title))) + "╮"),
 		body(Input(pal, p.in, max(1, inner-2), theme.BorderFocus)),
-		body(bg.Foreground(pal.Color(color)).Render(cutTo(note, inner))),
+		body(bg.Foreground(pal.Color(color)).Render(Cut(termtext.SingleLine(note), inner))),
 		border.Render("╰" + strings.Repeat("─", w-2) + "╯"),
 	}, "\n")
 }
