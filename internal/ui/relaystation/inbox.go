@@ -132,6 +132,8 @@ func (m Model) inboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m.press(in.control)
 	}
+	// The inbox's height may have changed, and the relay's end with it.
+	m.top = min(m.top, m.maxTop())
 	return m, nil
 }
 

@@ -112,6 +112,9 @@ func TestDecisionInbox(t *testing.T) {
 	if err := f.svc.WithdrawDecision(ctx, "rev", own.ID); !errors.As(err, &problem) {
 		t.Errorf("the agent withdrew Tracks' decision: %v", err)
 	}
+	if p, err := f.svc.pending(ctx, "rev"); err != nil || len(p.Decisions) != 0 {
+		t.Errorf("pending %+v, %v; Tracks' own decision isn't the agent's to hear of", p, err)
+	}
 	if _, err := f.svc.AnswerDecision(ctx, "rev", own.ID, decision.Answer{Option: "Deny"}); err != nil || len(heard) != 1 || heard[0].Answer != "Deny" {
 		t.Errorf("Tracks' decision answered: %+v, %v", heard, err)
 	}
