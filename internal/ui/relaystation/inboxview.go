@@ -12,13 +12,12 @@ import (
 // minRelayRows is the least the relay's frame keeps below the inbox.
 const minRelayRows = 3
 
-// inboxDrawn is the inbox's frame inside: its lines, the row of its
-// buttons and where each starts and ends, and the reply field's row.
+// inboxDrawn is the inbox's frame inside: its lines, each button's row
+// and where it starts and ends, and the reply field's row.
 type inboxDrawn struct {
-	lines        []string
-	buttonRow    int
-	starts, ends []int
-	replyRow     int
+	lines              []string
+	rows, starts, ends []int
+	replyRow           int
 }
 
 // inboxHeight is the inbox frame's height, its borders included; 0
@@ -71,9 +70,23 @@ func (m Model) drawInbox() inboxDrawn {
 	}
 	chat := widget.NewButton("Chat about this", widget.ButtonDefault)
 	chat.Hover = in.focused && in.control == in.chat()
+	if chat.Hover {
+		chat.Kind = widget.ButtonAccent
+	}
 	buttons = append(buttons, chat)
-	row, starts := widget.ButtonRow(m.palette, buttons...)
-	foot = append(foot, "", indent+row)
+	foot = append(foot, "")
+	rows, starts := buttonRows(buttons, width)
+	first := len(foot)
+	for r := 0; r <= rows[len(rows)-1]; r++ {
+		var row []widget.Button
+		for i, b := range buttons {
+			if rows[i] == r {
+				row = append(row, b)
+			}
+		}
+		line, _ := widget.ButtonRow(m.palette, row...)
+		foot = append(foot, indent+line)
+	}
 	label := "Reply "
 	field := widget.Input(m.palette, in.reply, max(1, width-len(label)-2), theme.TextFaint)
 	foot = append(foot, indent+m.fg(theme.TextMuted).Render(label)+field)
@@ -106,13 +119,32 @@ func (m Model) drawInbox() inboxDrawn {
 	}
 
 	out := inboxDrawn{lines: append(append(head, body...), foot...)}
-	out.buttonRow = len(head) + len(body) + 1
-	out.replyRow = out.buttonRow + 1
+	top := len(head) + len(body) + first
+	out.replyRow = top + rows[len(rows)-1] + 1
 	for i, b := range buttons {
+		out.rows = append(out.rows, top+rows[i])
 		out.starts = append(out.starts, len(indent)+starts[i])
 		out.ends = append(out.ends, len(indent)+starts[i]+b.Width())
 	}
 	return out
+}
+
+// buttonRows packs buttons into rows width wide, ButtonGap apart: each
+// button's row, from 0, and where it starts in its row. A button wider
+// than width has a row of its own.
+func buttonRows(buttons []widget.Button, width int) (rows, starts []int) {
+	row, x := 0, 0
+	for _, b := range buttons {
+		if x > 0 && x+widget.ButtonGap+b.Width() > width {
+			row, x = row+1, 0
+		}
+		if x > 0 {
+			x += widget.ButtonGap
+		}
+		rows, starts = append(rows, row), append(starts, x)
+		x += b.Width()
+	}
+	return rows, starts
 }
 
 // inboxTitle is the inbox frame's title: the decision's number, and
@@ -145,15 +177,13 @@ func (m Model) inboxClick(x, y int) int {
 	}
 	drawn := m.drawInbox()
 	row, col := y-1, x-2
-	switch row {
-	case drawn.buttonRow:
-		for i := range drawn.starts {
-			if col >= drawn.starts[i] && col < drawn.ends[i] {
-				return i
-			}
-		}
-	case drawn.replyRow:
+	if row == drawn.replyRow {
 		return m.inbox.replyField()
+	}
+	for i := range drawn.starts {
+		if row == drawn.rows[i] && col >= drawn.starts[i] && col < drawn.ends[i] {
+			return i
+		}
 	}
 	return -1
 }
