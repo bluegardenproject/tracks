@@ -48,8 +48,12 @@ func (s *Service) runCheck(ctx context.Context, id, window string, c plannedChec
 	if r := s.checkRuns[key]; r != nil {
 		s.checkMu.Unlock()
 		if r.command != c.command {
+			name := c.Name
+			if several {
+				name += " in " + c.Repo
+			}
 			return CheckResult{}, Problem(fmt.Sprintf("Check %s is already running in this track, as: %s. "+
-				"Run it again once that's done.", c.Name, r.command))
+				"Run it again once that's done.", name, r.command))
 		}
 		res, err := waitRun(ctx, r)
 		res.Joined = true
@@ -164,7 +168,7 @@ func (s *Service) awaitCheck(window, key, log string, deadline time.Time) (state
 		if (err == nil && !open) || failures >= 3 {
 			return CheckGone, 0
 		}
-		if time.Now().After(deadline) {
+		if time.Now().After(deadline) && err == nil {
 			if open {
 				_ = s.Checkers.StopPane(p)
 			}

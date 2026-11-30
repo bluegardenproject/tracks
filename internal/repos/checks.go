@@ -35,7 +35,7 @@ func checkChecks(r store.Repo) (store.Repo, error) {
 			return r, &FieldError{CheckField(i, "command"), "Enter the command that runs the check, on one line; chain steps with &&."}
 		}
 		if err := check.ValidateCommand(c.Command); errors.Is(err, check.ErrQuotedArgs) {
-			return r, &FieldError{CheckField(i, "command"), check.Args + " can't be inside quotes: Tracks quotes each argument itself."}
+			return r, &FieldError{CheckField(i, "command"), check.Args + " can't be inside quotes or backticks: Tracks quotes each argument itself."}
 		}
 		checks[i] = c
 	}

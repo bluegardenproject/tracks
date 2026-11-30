@@ -52,6 +52,9 @@ func TestValidateCommand(t *testing.T) {
 		{`pnpm test {args} '{args}'`, true},
 		{`pnpm test 'unclosed {args}`, true},
 		{`pnpm test "a\"{args}"`, true},
+		{"echo `cat {args}`", true},
+		{"echo `date` {args}", false},
+		{"echo $(cat {args})", false},
 	} {
 		err := ValidateCommand(c.command)
 		if quoted := errors.Is(err, ErrQuotedArgs); quoted != c.quoted || (err != nil && !quoted) {
