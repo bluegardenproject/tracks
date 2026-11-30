@@ -29,14 +29,17 @@ func (m Model) inboxHeight() int {
 	return len(m.drawInbox().lines) + 2
 }
 
-// inboxRows is the most lines the inbox's inside may take: half the
-// popup, all of it but the relay's least while the body is unfolded.
+// inboxMost is the most lines the inbox's inside ever takes: the popup
+// less its hint row, its own border and the relay's least.
+func (m Model) inboxMost() int { return max(1, m.height-1-2-(minRelayRows+2)) }
+
+// inboxRows is the most lines the inbox's inside may take for the body
+// to grow into: half the popup, inboxMost while the body is unfolded.
 func (m Model) inboxRows() int {
-	all := m.height - 1 - 2 - (minRelayRows + 2)
 	if m.inbox.unfold {
-		return max(1, all)
+		return m.inboxMost()
 	}
-	return max(1, min(all, max(8, m.height/2)-2))
+	return min(m.inboxMost(), max(1, max(8, m.height/2)-2))
 }
 
 // drawInbox draws the decision shown: its question and when it was
@@ -114,11 +117,17 @@ func (m Model) drawInbox() inboxDrawn {
 		keep := room - 1
 		more := len(body) - keep
 		body = append(body[:keep], indent+m.fg(theme.TextFaint).Render(fmt.Sprintf("… %d more lines · b shows all", more)))
-	case in.unfold && len(body) > 0:
+	case in.unfold && len(body) > 0 && len(body) < room:
 		body = append(body, indent+m.fg(theme.TextFaint).Render("b folds"))
 	}
+	// A popup too short for the question and the buttons cuts the
+	// question, so the relay keeps its rows.
+	if over := len(head) + len(body) + len(foot) - m.inboxMost(); over > 0 && len(head) > 1 {
+		head = append(head[:max(1, len(head)-over-1)], indent+m.fg(theme.TextFaint).Render("…"))
+	}
 
-	out := inboxDrawn{lines: append(append(head, body...), foot...)}
+	lines := append(append(head, body...), foot...)
+	out := inboxDrawn{lines: lines[:min(len(lines), m.inboxMost())]}
 	top := len(head) + len(body) + first
 	out.replyRow = top + rows[len(rows)-1] + 1
 	for i, b := range buttons {

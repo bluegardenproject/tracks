@@ -236,3 +236,23 @@ func TestManyOptionsWrap(t *testing.T) {
 		t.Errorf("a click on a button of the second row sent %+v", rec.sent)
 	}
 }
+
+func TestTheRelayFollowsWhenADecisionArrives(t *testing.T) {
+	m := inboxRun(&answers{}, 80, 30, relayLog, withDecisions(merge(3)))
+	if !m.atEnd() || !strings.Contains(plain(m), "Because.") {
+		t.Errorf("the relay at its end should stay there as the inbox opens:\n%s", plain(m))
+	}
+}
+
+func TestAShortPopupKeepsTheRelay(t *testing.T) {
+	d := merge(3)
+	d.Question = strings.Repeat("Which of these should go first? ", 8)
+	d.Options = []string{"Merge #283, then #284", "Merge #284, then #283", "Merge both at once", "Hold both"}
+	for _, h := range []int{12, 16, 20} {
+		m := inboxRun(&answers{}, 50, h, withDecisions(d))
+		lines := strings.Split(plain(m), "\n")
+		if len(lines) != h || !strings.Contains(plain(m), "Relay Station") || m.rows() < minRelayRows {
+			t.Errorf("height %d: %d lines, relay rows %d:\n%s", h, len(lines), m.rows(), plain(m))
+		}
+	}
+}
