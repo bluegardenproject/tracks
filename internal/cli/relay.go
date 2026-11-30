@@ -36,10 +36,10 @@ func newRelayCmd() *cobra.Command {
 }
 
 func newRelaySendCmd() *cobra.Command {
-	var to, kind, outcome string
+	var to, kind, outcome, replyTo string
 	var refs []string
 	cmd := &cobra.Command{
-		Use:   "send --to <handle> --kind <kind> [--outcome <outcome>] [--ref <pr-or-path>]...",
+		Use:   "send --to <handle> --kind <kind> [--outcome <outcome>] [--ref <pr-or-path>]... [--reply-to <number>]",
 		Short: "send a train or side track the message on stdin",
 		Long: "Sends the message on stdin to one of the track's trains or side tracks: --to takes its handle, or a " +
 			"prefix only one of them has, such as reviewer. In a side track, --to track sends to its main track, and " +
@@ -47,9 +47,15 @@ func newRelaySendCmd() *cobra.Command {
 			" messages between the two. " +
 			"--kind is question, answer, report or event. --outcome gives the message a short status: pass, blocked, " +
 			"done or needs-input. --ref, once per ref, says what it's about: a PR's URL, #123 for a PR of the track's " +
-			"repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ".",
+			"repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ". --reply-to names the " +
+			"question an answer answers, by its number: one asked of this track, on the relay the answer goes on, " +
+			"to whoever asked it. A question stays open until an answer names it.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			reply, err := messageNumber(replyTo)
+			if err != nil {
+				return err
+			}
 			client, id, err := trackClient("relay send")
 			if err != nil {
 				return err
@@ -59,7 +65,7 @@ func newRelaySendCmd() *cobra.Command {
 				return err
 			}
 			m, err := client.RelaySend(c.Context(), id, to, relay.Kind(kind), body,
-				relay.Fields{Outcome: relay.Outcome(outcome), Refs: refs})
+				relay.Fields{Outcome: relay.Outcome(outcome), Refs: refs, ReplyTo: reply})
 			if err != nil {
 				return err
 			}
@@ -71,6 +77,7 @@ func newRelaySendCmd() *cobra.Command {
 	cmd.Flags().StringVar(&kind, "kind", "", "question, answer, report or event")
 	cmd.Flags().StringVar(&outcome, "outcome", "", "pass, blocked, done or needs-input")
 	cmd.Flags().StringArrayVar(&refs, "ref", nil, "a PR's URL, #123, or a file's path in the repo; repeatable")
+	cmd.Flags().StringVar(&replyTo, "reply-to", "", "the number of the question an answer answers")
 	_ = cmd.MarkFlagRequired("to")
 	_ = cmd.MarkFlagRequired("kind")
 	return cmd
@@ -102,9 +109,9 @@ func newRelayShowCmd() *cobra.Command {
 		Short: "print one message whole",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			msg, err := strconv.ParseInt(strings.TrimPrefix(args[0], "#"), 10, 64)
+			msg, err := messageNumber(args[0])
 			if err != nil {
-				return fmt.Errorf("%q isn't a message's number", args[0])
+				return err
 			}
 			client, id, err := trackClient("relay show")
 			if err != nil {
@@ -157,6 +164,18 @@ func newRelayWhoCmd() *cobra.Command {
 			return printMembers(c.OutOrStdout(), members)
 		},
 	}
+}
+
+// messageNumber is a message's number as typed, 371 or #371; 0 for "".
+func messageNumber(s string) (int64, error) {
+	if s == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(strings.TrimPrefix(s, "#"), 10, 64)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%q isn't a message's number", s)
+	}
+	return n, nil
 }
 
 // sent says that m went.

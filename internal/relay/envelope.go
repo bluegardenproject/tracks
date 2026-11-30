@@ -48,10 +48,12 @@ const (
 )
 
 // Fields are what a sender gives its message besides its body, as it
-// typed them: an outcome, and refs not yet resolved.
+// typed them: an outcome, refs not yet resolved, and the question it
+// answers, 0 for none.
 type Fields struct {
 	Outcome Outcome  `json:"outcome,omitempty"`
 	Refs    []string `json:"refs,omitempty"`
+	ReplyTo int64    `json:"reply_to,omitempty"`
 }
 
 // CheckOutcome says why o isn't an outcome a message may have, nil when

@@ -25,5 +25,5 @@ func (s *Service) sendSibling(ctx context.Context, t, sib track.Track, m relay.M
 		return relay.Message{}, Problem("@" + sib.Side + ", side track " + sib.Name + ", has ended.")
 	}
 	m.From, m.To = t.Side, sib.Side
-	return s.Store.AddRelayMessage(ctx, t.Parent, m)
+	return s.addMessage(ctx, t.Parent, m)
 }
