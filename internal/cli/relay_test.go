@@ -55,3 +55,19 @@ func TestRelaySendFlags(t *testing.T) {
 		t.Errorf("--ref %q, want each as given, commas kept", refs)
 	}
 }
+
+func TestMessageNumber(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want int64
+		ok   bool
+	}{
+		{"", 0, true}, {"371", 371, true}, {"#371", 371, true},
+		{"0", 0, false}, {"-3", 0, false}, {"#", 0, false}, {"abc", 0, false},
+	} {
+		got, err := messageNumber(tc.in)
+		if got != tc.want || (err == nil) != tc.ok {
+			t.Errorf("messageNumber(%q) = %d, %v", tc.in, got, err)
+		}
+	}
+}

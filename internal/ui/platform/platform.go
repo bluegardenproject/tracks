@@ -1,9 +1,10 @@
 // Package platform is the Platform: the pane on a track window's left
-// that lists the track's trains, each with the Station's status badges,
-// its side tracks, or a side track's way back to its main track,
-// and under Signals its Relay Station and its PRs with open comments
-// (see docs/design/trains.md). It reads them from the daemon, again on
-// each change the daemon tells of. A click on a train opens its overlay.
+// that lists, under Grand Central, the track's side tracks, or a side
+// track's way back to its main track; under Trains its trains, each
+// with the Station's status badges; and under Signals its Relay Station
+// and its PRs with open comments (see docs/design/trains.md). Each frame
+// scrolls on its own. It reads them from the daemon, again on each
+// change the daemon tells of. A click on a train opens its overlay.
 package platform
 
 import (
@@ -97,8 +98,10 @@ type Model struct {
 	signals       Signals
 	err           error
 	width, height int
-	c             Config
-	changes       chan struct{}
+	// scroll is each frame's offset: the blocks it scrolled past.
+	scroll  [frameCount]int
+	c       Config
+	changes chan struct{}
 	// notice says what a click did, or why it couldn't, and noticeFor
 	// which kind of target it was; acting is a click's call on its way,
 	// which other clicks wait for.
@@ -137,12 +140,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m = m.clampScroll()
 	case loadedMsg:
 		m.trains, m.sides, m.signals, m.err = msg.trains, msg.sides, msg.signals, msg.err
 		if !m.acting && m.targetGone(m.noticeFor) {
 			// What it said was of a button that's gone.
 			m.notice = ""
 		}
+		m = m.clampScroll()
+	case tea.MouseWheelMsg:
+		return m.wheel(msg), nil
 	case changedMsg:
 		return m, tea.Batch(m.load(), m.next())
 	case themeMsg:
@@ -173,8 +180,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // actionAt is what a click at x, y does, the kind of target it's on,
 // and what to say meanwhile; nil for nothing.
 func (m Model) actionAt(x, y int) (func() error, int, string) {
-	_, targets := m.layout()
-	for _, t := range targets {
+	for _, t := range m.layout().targets {
 		if y != t.y || x < t.x0 || x >= t.x1 {
 			continue
 		}
@@ -205,6 +211,33 @@ func (m Model) actionAt(x, y int) (func() error, int, string) {
 		}
 	}
 	return nil, 0, ""
+}
+
+// wheel scrolls the frame under the pointer a block up or down.
+func (m Model) wheel(msg tea.MouseWheelMsg) Model {
+	step := 0
+	switch msg.Button {
+	case tea.MouseWheelUp:
+		step = -1
+	case tea.MouseWheelDown:
+		step = 1
+	}
+	for f, fr := range m.layout().frames {
+		if step != 0 && msg.Y >= fr.top && msg.Y < fr.bottom {
+			m.scroll[f] = min(max(0, m.scroll[f]+step), fr.max)
+		}
+	}
+	return m
+}
+
+// clampScroll keeps each frame's offset within what it scrolls, as its
+// list or the pane shrinks.
+func (m Model) clampScroll() Model {
+	s := m.layout()
+	for f, fr := range s.frames {
+		m.scroll[f] = min(m.scroll[f], fr.max)
+	}
+	return m
 }
 
 // targetGone reports whether no target of kind is shown any more: a
@@ -252,8 +285,7 @@ func (m Model) nextTheme() tea.Cmd {
 }
 
 func (m Model) View() tea.View {
-	lines, _ := m.layout()
-	v := tea.NewView(strings.Join(lines, "\n"))
+	v := tea.NewView(strings.Join(m.layout().lines, "\n"))
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	return v

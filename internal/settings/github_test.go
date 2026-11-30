@@ -55,3 +55,27 @@ func TestGitHubAsksBeforeHumanReplies(t *testing.T) {
 		t.Errorf("loaded %+v, %v: want off", s.GitHub, err)
 	}
 }
+
+func TestGitHubEndsOnMerge(t *testing.T) {
+	on, off := true, false
+	for _, c := range []struct {
+		set  *bool
+		want bool
+	}{{nil, true}, {&on, true}, {&off, false}} {
+		if got := (GitHub{EndOnMerge: c.set}).EndsOnMerge(); got != c.want {
+			t.Errorf("set %v: ends %v, want %v", c.set, got, c.want)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := Save(path, Settings{GitHub: GitHub{EndOnMerge: &off}}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(b), "end_on_merge: false") {
+		t.Errorf("settings.yaml reads %q, %v", b, err)
+	}
+	s, err := Load(path)
+	if err != nil || s.GitHub.EndsOnMerge() {
+		t.Errorf("loaded %+v, %v: want off", s.GitHub, err)
+	}
+}

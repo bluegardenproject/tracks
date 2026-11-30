@@ -65,6 +65,23 @@ type Train struct {
 	// Held says a message of its waits for the track's pointer, held
 	// back: the Platform offers Collect messages under it.
 	Held bool
+	// Asking says a question to it waits for its answer.
+	Asking bool
+}
+
+// Listed says whether the Platform lists a train with status: one whose
+// work is over (done, exited, error) leaves the list, unless a question
+// to it waits for its answer or it holds messages for Collect messages.
+// One run again is active, and listed again.
+func Listed(status track.Status, asking, held bool) bool {
+	if asking || held {
+		return true
+	}
+	switch status.ID {
+	case track.Done.ID, track.Exited.ID, track.Error.ID, track.Closed.ID:
+		return false
+	}
+	return true
 }
 
 // A review's outcome, a second badge beside the reviewer's status.

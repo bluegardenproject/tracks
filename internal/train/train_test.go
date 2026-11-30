@@ -78,3 +78,28 @@ func TestStatusOf(t *testing.T) {
 		t.Errorf("an unknown ID: %+v", got)
 	}
 }
+
+func TestListed(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		status       track.Status
+		asking, held bool
+		want         bool
+	}{
+		{"active", track.Active, false, false, true},
+		{"needs action", track.ActionRequired, false, false, true},
+		{"report delivered", track.Done, false, false, false},
+		{"exited", track.Exited, false, false, false},
+		{"error", track.Error, false, false, false},
+		{"closed", track.Closed, false, false, false},
+		{"done, messages held", track.Done, false, true, true},
+		{"exited, messages held", track.Exited, false, true, true},
+		{"exited on a question", track.Exited, true, false, true},
+		{"done, asked a question", track.Done, true, false, true},
+		{"a status this one doesn't know", track.Status{}, false, false, true},
+	} {
+		if got := Listed(tc.status, tc.asking, tc.held); got != tc.want {
+			t.Errorf("%s: Listed = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

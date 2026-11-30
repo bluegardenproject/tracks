@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/daemon"
 	"github.com/bluegardenproject/tracks/internal/platform"
+	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/review"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/settings"
@@ -140,6 +142,25 @@ func TestMCPEndToEnd(t *testing.T) {
 	cliErr := root.ExecuteContext(ctx)
 	if !isErr || cliErr == nil || mcpErr != cliErr.Error() {
 		t.Errorf("relay_send's error %q, error %v; want the CLI's, %v", mcpErr, isErr, cliErr)
+	}
+
+	// An answer names its question: here the side track answers its
+	// main track's, which the fixture's ended side track can't be sent.
+	q, err := st.AddRelayMessage(ctx, main.ID, relay.Message{From: "track", To: "side-1", Kind: relay.Question, Body: "Which name?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answered, isErr := sideAgent.tool("relay_send", map[string]any{"to": "track", "kind": "answer", "body": "reply_to.", "reply_to": q.ID})
+	var a int64
+	if _, err := fmt.Sscanf(answered, "Sent #%d", &a); isErr || err != nil {
+		t.Fatalf("relay_send's answer = %q, error %v", answered, isErr)
+	}
+	if m, err := st.RelayMessage(ctx, main.ID, a); err != nil || m.ReplyTo != q.ID {
+		t.Errorf("the answer as kept %+v, %v; want it to reply to #%d", m, err, q.ID)
+	}
+	if got, isErr := sideAgent.tool("relay_send", map[string]any{"to": "track", "kind": "answer", "body": "Hm.", "reply_to": 0}); !isErr ||
+		!strings.Contains(got, "isn't a message's number") {
+		t.Errorf("relay_send with reply_to 0 = %q, error %v; want it refused", got, isErr)
 	}
 
 	stranger := startMCP(t, main.ID, agents.NewToken(), "")

@@ -149,3 +149,26 @@ func TestRelayOutcomeAndRefs(t *testing.T) {
 		t.Errorf("a message without refs stored %q, %v", stored, err)
 	}
 }
+
+func TestRelayReplyTo(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "tracks.db"))
+	if err := s.AddTrack(ctx, track.Track{ID: "a", Kind: track.Work, Name: "a", Engine: "claude", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := s.AddRelayMessage(ctx, "a", relay.Message{From: "side-1", To: "track", Kind: relay.Question, Body: "Which?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.AddRelayMessage(ctx, "a", relay.Message{From: "track", To: "side-1", Kind: relay.Answer, Body: "This.", ReplyTo: q.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RelayMessage(ctx, "a", a.ID); err != nil || got.ReplyTo != q.ID {
+		t.Errorf("the answer read back %+v, %v", got, err)
+	}
+	log, err := s.RelayLog(ctx, "a")
+	if err != nil || len(log) != 2 || log[0].ReplyTo != 0 || log[1].ReplyTo != q.ID {
+		t.Errorf("the log %+v, %v", log, err)
+	}
+}

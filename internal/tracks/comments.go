@@ -106,6 +106,7 @@ func (s *Service) endedSidesThreads(ctx context.Context, open []track.Track) err
 // @github's events for a Work track's PRs that have more than before.
 // The first count is no event: the threads may have waited long.
 func (s *Service) threadsEvents(ctx context.Context, t track.Track, counts map[string]int) error {
+	echo := &echoes{s: s}
 	for _, pr := range t.PRs {
 		n, ok := counts[pr.URL]
 		if !ok {
@@ -121,7 +122,9 @@ func (s *Service) threadsEvents(ctx context.Context, t track.Track, counts map[s
 				return err
 			}
 		}
-		if e, ok := threadsEvent(pr, was, n); known && ok && t.Kind == track.Work {
+		// A main track's copy of its side track's PR: the side track's
+		// tells of it.
+		if e, ok := threadsEvent(pr, was, n); known && ok && t.Kind == track.Work && !echo.of(ctx, t.ID, pr.URL) {
 			if err := s.githubEvent(ctx, t, e); err != nil {
 				return err
 			}
