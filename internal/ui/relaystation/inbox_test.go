@@ -1,0 +1,191 @@
+package relaystation
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/relay"
+	"github.com/bluegardenproject/tracks/internal/theme"
+)
+
+var (
+	right = tea.KeyPressMsg{Code: tea.KeyRight}
+	tab   = tea.KeyPressMsg{Code: tea.KeyTab}
+)
+
+func merge(id int64) decision.Decision {
+	return decision.Decision{ID: id, Track: "r", Asker: decision.AgentAsker, State: decision.Open, At: now,
+		Question: "Merge #283 first?", Body: "The order: #283, #284.", Options: []string{"Approve", "Deny"},
+		Refs: relay.Refs{PRs: []string{"https://github.com/acme/api/pull/283"}}}
+}
+
+// answers records what the inbox's buttons send.
+type answers struct {
+	sent  []decision.Answer
+	chats int
+	fail  error
+}
+
+func inboxRun(rec *answers, w, h int, msgs ...tea.Msg) Model {
+	var m tea.Model = New(theme.Default(), func() time.Time { return now }).WithActions(Actions{
+		Answer: func(_ int64, a decision.Answer) error { rec.sent = append(rec.sent, a); return rec.fail },
+		Chat:   func() error { rec.chats++; return nil },
+	})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	for _, msg := range msgs {
+		var cmd tea.Cmd
+		m, cmd = m.Update(msg)
+		// Run what a key started, as the program would.
+		for cmd != nil {
+			out := cmd()
+			if _, quit := out.(tea.QuitMsg); quit || out == nil {
+				break
+			}
+			if _, ok := out.(answeredMsg); !ok {
+				break
+			}
+			m, cmd = m.Update(out)
+		}
+	}
+	return m.(Model)
+}
+
+func withDecisions(ds ...decision.Decision) Loaded {
+	l := relayLog
+	l.Decisions = ds
+	return l
+}
+
+func TestTheInboxShowsTheDecisionAboveTheRelay(t *testing.T) {
+	out := plain(inboxRun(&answers{}, 80, 40, withDecisions(merge(3))))
+	for _, want := range []string{"Your decision · #3", "Merge #283 first?", "The order: #283, #284.", "PR acme/api#283",
+		"Approve", "Deny", "Chat about this", "Reply", "Relay Station · 4 messages", "Because."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Index(out, "Merge #283 first?") > strings.Index(out, "Relay Station") {
+		t.Errorf("the decision should come first:\n%s", out)
+	}
+	if out := plain(inboxRun(&answers{}, 80, 40, withDecisions(merge(3), merge(4)))); !strings.Contains(out, "1 of 2") {
+		t.Errorf("two decisions should say which:\n%s", out)
+	}
+	if out := plain(inboxRun(&answers{}, 80, 40, relayLog)); strings.Contains(out, "Your decision") {
+		t.Errorf("no decisions, no inbox:\n%s", out)
+	}
+}
+
+func TestTheInboxAnswers(t *testing.T) {
+	rec := &answers{}
+	inboxRun(rec, 80, 40, withDecisions(merge(3)), right, enter)
+	if len(rec.sent) != 1 || rec.sent[0].Option != "Deny" || rec.sent[0].Reply != "" {
+		t.Errorf("Enter on Deny sent %+v", rec.sent)
+	}
+
+	rec = &answers{}
+	keys := []tea.Msg{withDecisions(merge(3)), down}
+	for _, r := range "Wait for CI" {
+		keys = append(keys, tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	m := inboxRun(rec, 80, 40, append(keys, enter)...)
+	if len(rec.sent) != 1 || rec.sent[0].Option != "" || rec.sent[0].Reply != "Wait for CI" {
+		t.Errorf("a reply sent %+v", rec.sent)
+	}
+	if m.inbox.reply.Value() != "" {
+		t.Errorf("the reply stays after it was sent: %q", m.inbox.reply.Value())
+	}
+
+	rec = &answers{}
+	keys = []tea.Msg{withDecisions(merge(3)), down, tea.KeyPressMsg{Code: 'q', Text: "q"}, up, enter}
+	inboxRun(rec, 80, 40, keys...)
+	if len(rec.sent) != 1 || rec.sent[0].Option != "Approve" || rec.sent[0].Reply != "q" {
+		t.Errorf("Approve with the reply typed sent %+v; q in the field is text, not close", rec.sent)
+	}
+
+	rec = &answers{fail: errors.New("only the user answers a decision, in the Relay Station")}
+	if out := plain(inboxRun(rec, 80, 40, withDecisions(merge(3)), enter)); !strings.Contains(out, "only the user answers") {
+		t.Errorf("a refused answer should say why:\n%s", out)
+	}
+	rec = &answers{}
+	if out := plain(inboxRun(rec, 80, 40, withDecisions(merge(3)), down, enter)); len(rec.sent) != 0 ||
+		!strings.Contains(out, "chooses an option or says something") {
+		t.Errorf("an empty reply sent %+v:\n%s", rec.sent, out)
+	}
+}
+
+func TestChatAboutThis(t *testing.T) {
+	rec := &answers{}
+	_, cmd := inboxRun(rec, 80, 40, withDecisions(merge(3)), right, right).Update(enter)
+	if cmd == nil {
+		t.Fatal("Chat about this did nothing")
+	}
+	if _, quit := cmd().(tea.QuitMsg); !quit || rec.chats != 1 || len(rec.sent) != 0 {
+		t.Errorf("Chat about this: chats %d, sent %+v; want the window switched, the popup closed, nothing answered", rec.chats, rec.sent)
+	}
+}
+
+func TestTabMovesBetweenTheInboxAndTheRelay(t *testing.T) {
+	m := inboxRun(&answers{}, 80, 40, withDecisions(merge(3)))
+	if !m.inbox.focused {
+		t.Fatal("the inbox should take the keys when a decision arrives")
+	}
+	m = inboxRun(&answers{}, 80, 40, withDecisions(merge(3)), tab, up)
+	if m.inbox.focused || m.selected != 2 {
+		t.Errorf("after Tab, ↑ should move in the relay: focused %v, selected %d", m.inbox.focused, m.selected)
+	}
+	m = inboxRun(&answers{}, 80, 40, withDecisions(merge(3)), tab, tab)
+	if !m.inbox.focused {
+		t.Error("Tab again should go back to the inbox")
+	}
+	// An answered decision leaves; the relay takes the keys again.
+	m = inboxRun(&answers{}, 80, 40, withDecisions(merge(3)), withDecisions())
+	if m.inbox.focused || strings.Contains(plain(m), "Your decision") {
+		t.Errorf("without decisions: focused %v\n%s", m.inbox.focused, plain(m))
+	}
+}
+
+func TestClicksOnTheInbox(t *testing.T) {
+	rec := &answers{}
+	m := inboxRun(rec, 80, 40, withDecisions(merge(3)))
+	lines := strings.Split(plain(m), "\n")
+	for y, line := range lines {
+		if x := strings.Index(line, " Deny "); x >= 0 {
+			inboxRun(rec, 80, 40, withDecisions(merge(3)), tea.MouseClickMsg{X: len([]rune(line[:x])) + 1, Y: y, Button: tea.MouseLeft})
+			break
+		}
+	}
+	if len(rec.sent) != 1 || rec.sent[0].Option != "Deny" {
+		t.Errorf("a click on Deny sent %+v", rec.sent)
+	}
+	// A click in the relay still opens a message, below the inbox.
+	m = inboxRun(&answers{}, 80, 60, withDecisions(merge(3)))
+	for y, line := range strings.Split(plain(m), "\n") {
+		if strings.Contains(line, "line 1") {
+			m = inboxRun(&answers{}, 80, 60, withDecisions(merge(3)), tea.MouseClickMsg{X: 4, Y: y, Button: tea.MouseLeft})
+			break
+		}
+	}
+	if !m.open[2] {
+		t.Errorf("a click on message 2's body should open it:\n%s", plain(m))
+	}
+}
+
+func TestALongBodyFolds(t *testing.T) {
+	d := merge(3)
+	d.Body = long(40)
+	m := inboxRun(&answers{}, 80, 40, withDecisions(d))
+	if out := plain(m); !strings.Contains(out, "more lines · b shows all") || strings.Contains(out, "line 40") {
+		t.Errorf("a long body should fold:\n%s", out)
+	}
+	if !strings.Contains(plain(m), "Relay Station") {
+		t.Errorf("the relay should stay on screen:\n%s", plain(m))
+	}
+	m = inboxRun(&answers{}, 80, 60, withDecisions(d), tea.KeyPressMsg{Code: 'b', Text: "b"})
+	if out := plain(m); !strings.Contains(out, "line 30") {
+		t.Errorf("b should show more of it:\n%s", out)
+	}
+}

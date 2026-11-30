@@ -67,11 +67,18 @@ type PRSignal struct {
 	Sent   bool   `json:"sent,omitempty"`
 }
 
-// SignalsResult is a track's Signals.
+// DecisionSignal is an open decision, as Signals shows it.
+type DecisionSignal struct {
+	Number   int64  `json:"number"`
+	Question string `json:"question"`
+}
+
+// SignalsResult is a track's Signals: its open decisions first.
 type SignalsResult struct {
-	PRs      []PRSignal `json:"prs"`
-	RelayNew int        `json:"relay_new"`
-	Held     bool       `json:"held,omitempty"`
+	Decisions []DecisionSignal `json:"decisions,omitempty"`
+	PRs       []PRSignal       `json:"prs"`
+	RelayNew  int              `json:"relay_new"`
+	Held      bool             `json:"held,omitempty"`
 }
 
 // Signals are track id's Signals.

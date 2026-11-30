@@ -2,6 +2,7 @@ package tracks
 
 import (
 	"context"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"sync"
 	"time"
 
@@ -198,4 +199,27 @@ func (w watched) MarkRelayRead(ctx context.Context, id, reader string, upTo int6
 		w.changes.Notify()
 	}
 	return moved, err
+}
+
+func (w watched) AddDecision(ctx context.Context, d decision.Decision) (decision.Decision, error) {
+	d, err := w.Store.AddDecision(ctx, d)
+	return d, w.notify(err)
+}
+
+func (w watched) AnswerDecision(ctx context.Context, id int64, a decision.Answer, msg *relay.Message, at time.Time) (decision.Decision, error) {
+	d, err := w.Store.AnswerDecision(ctx, id, a, msg, at)
+	return d, w.notify(err)
+}
+
+func (w watched) WithdrawDecision(ctx context.Context, id int64, at time.Time) error {
+	return w.notify(w.Store.WithdrawDecision(ctx, id, at))
+}
+
+// CloseDecisions tells only when it closed some.
+func (w watched) CloseDecisions(ctx context.Context, id string, at time.Time) (int, error) {
+	n, err := w.Store.CloseDecisions(ctx, id, at)
+	if n > 0 {
+		w.changes.Notify()
+	}
+	return n, err
 }

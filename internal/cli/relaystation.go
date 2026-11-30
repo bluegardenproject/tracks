@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/shellx"
@@ -96,13 +97,23 @@ func runRelayStation(ctx context.Context, version, id string) error {
 	t, _ := loadTheme(paths)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	p := tea.NewProgram(relaystation.New(t, time.Now), tea.WithContext(ctx), tea.WithColorProfile(style.Profile()))
+	client := rpc.Client{Socket: paths.Socket}
 	daemon := daemonCalls{tmux: tmux.New(paths.TmuxSocket), paths: paths, version: version}
+	m := relaystation.New(t, time.Now).WithActions(relaystation.Actions{
+		Answer: func(number int64, a decision.Answer) error { return client.DecisionAnswer(ctx, id, number, a) },
+		// The decision stays open; the user talks it over in the chat.
+		Chat: func() error { return switchFromPlatform(daemon.tmux, id) },
+	})
+	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithColorProfile(style.Profile()))
 	go func() {
 		for ctx.Err() == nil {
 			err := daemon.watch(ctx, func() {
-				r, err := rpc.Client{Socket: paths.Socket}.RelayStation(ctx, id)
-				p.Send(relaystation.Loaded{Messages: r.Messages, Waiting: r.Waiting, Err: err})
+				r, err := client.RelayStation(ctx, id)
+				var ds []decision.Decision
+				if err == nil {
+					ds, err = client.Decisions(ctx, id)
+				}
+				p.Send(relaystation.Loaded{Messages: r.Messages, Waiting: r.Waiting, Decisions: ds, Err: err})
 			})
 			if ctx.Err() != nil {
 				return

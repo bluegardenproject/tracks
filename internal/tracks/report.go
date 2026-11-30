@@ -37,6 +37,11 @@ func (s *Service) Report(ctx context.Context, id string, e track.Event) error {
 	if err := s.Store.SetState(ctx, id, next); err != nil {
 		return err
 	}
+	if e == track.Ended || e == track.Archived {
+		if _, err := s.Store.CloseDecisions(ctx, id, s.now()); err != nil {
+			return err
+		}
+	}
 	s.notify(statusNotice(id, t.Name, t.Status(), next.Status()))
 	s.sideChanged(t, next.Status())
 	if t.Open() != next.Open() {

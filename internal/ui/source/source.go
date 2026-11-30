@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/tracks"
 )
@@ -47,6 +48,8 @@ type Track struct {
 	// FailureStatus their badge, track.NoErrors without any.
 	Failures      []track.Failure
 	FailureStatus track.Status
+	// DecisionStatus is its open decisions' badge, no label for none.
+	DecisionStatus track.Status
 	// Draft is set on a creation that failed, kept to start again; the
 	// rest is what was asked for.
 	Draft *Draft
@@ -144,7 +147,7 @@ func (d Daemon) Tracks(ctx context.Context) ([]Track, track.Filter, error) {
 			Removable: !l.Open() && l.Kind.Worktrees() && !l.Cleaned(), Archived: l.Archived(), Repos: repos,
 			Engine: engine, Model: l.Model, Session: l.Session, Created: l.CreatedAt, PRs: prs, PRStatus: track.PRStatus(l.PRs),
 			Failures: l.Failures, FailureStatus: track.FailureStatus(l.Failures), Parent: l.ParentName,
-			ParentID: l.Parent, Side: l.Side}
+			ParentID: l.Parent, Side: l.Side, DecisionStatus: decision.Status(l.Decisions)}
 		if l.Draft != nil {
 			out[i].Draft = &Draft{Error: l.Draft.Error, Prompt: l.Draft.Request.Prompt}
 		}

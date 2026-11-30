@@ -26,9 +26,12 @@ func (s *Service) Station(ctx context.Context) ([]Listed, track.Filter, error) {
 	}
 	if !f.On() {
 		listed, err := s.List(ctx)
+		if err != nil {
+			return nil, f, err
+		}
 		listed = append(listed, drafts...)
 		byCreation(listed)
-		return listed, f, err
+		return listed, f, s.countDecisions(ctx, listed)
 	}
 	found, err := s.Store.FilteredTracks(ctx, f, s.now(), filtered)
 	if err != nil {
@@ -49,7 +52,21 @@ func (s *Service) Station(ctx context.Context) ([]Listed, track.Filter, error) {
 	}
 	out = append(out, drafts...)
 	byCreation(out)
-	return out, f, nil
+	return out, f, s.countDecisions(ctx, out)
+}
+
+// countDecisions sets the open decisions of each of listed.
+func (s *Service) countDecisions(ctx context.Context, listed []Listed) error {
+	counts, err := s.decisionCounts(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range listed {
+		if listed[i].Draft == nil {
+			listed[i].Decisions = counts[listed[i].ID]
+		}
+	}
+	return nil
 }
 
 // byCreation sorts listed oldest first. IDs start with the time a

@@ -105,13 +105,13 @@ func (m Model) confirm(q question) (Model, tea.Cmd) {
 	return m, m.act(actionEnd)
 }
 
-// columns are the list's headers. The PR status and the errors' status
-// have columns of their own, so each lines up, but no header: they read
-// as part of Status.
-var columns = []string{"Name", "Type", "Status", "", "", "Model"}
+// columns are the list's headers. The PR status, the errors' status and
+// the open decisions have columns of their own, so each lines up, but no
+// header: they read as part of Status.
+var columns = []string{"Name", "Type", "Status", "", "", "", "Model"}
 
 // statusColumn is the first of the columns drawn as badges: the track's
-// status, its PR status and its errors' status.
+// status, its PR status, its errors' status and its open decisions.
 const statusColumn = 2
 
 func cells(t source.Track) []string {
@@ -391,7 +391,7 @@ func (m Model) list(width, height int) []string {
 		filter = []string{m.filterLine(width)}
 	}
 	lines := table{header: columns, rows: rows, right: -1, selected: s.selected, hover: s.hover, offset: s.offset,
-		cell: cell, snug: []int{statusColumn, statusColumn + 1, statusColumn + 2}}.draw(m, width, height-len(filter))
+		cell: cell, snug: []int{statusColumn, statusColumn + 1, statusColumn + 2, statusColumn + 3}}.draw(m, width, height-len(filter))
 	switch {
 	case len(s.tracks) == 0 && s.filter.On():
 		return m.noMatch(append(filter, lines[:min(1, len(lines))]...), width, height)

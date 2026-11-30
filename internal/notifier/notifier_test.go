@@ -93,6 +93,16 @@ func TestSend(t *testing.T) {
 	if want := []string{"macos T: B", "bell /dev/ttys001", "macos T: B", "bell /dev/ttys001"}; !slices.Equal(r.sent, want) {
 		t.Errorf("a train waiting, its track on screen, sent %q, want %q: its overlay isn't on screen, and no quiet time", r.sent, want)
 	}
+	r.sent = nil
+	r.n.Send(tracks.Notice{Track: "a", Name: "rate-bug", Event: settings.NotifyDecision, Title: "T", Body: "B", Inbox: true})
+	if want := []string{"macos T: B", "bell /dev/ttys001"}; !slices.Equal(r.sent, want) {
+		t.Errorf("a decision, its track on screen, sent %q, want %q: the Relay Station isn't on screen", r.sent, want)
+	}
+	r.sent, r.set = nil, settings.Notifications{}.Set(settings.NotifyDecision, false)
+	r.n.Send(tracks.Notice{Track: "a", Name: "rate-bug", Event: settings.NotifyDecision, Title: "T", Body: "B", Inbox: true})
+	if len(r.sent) != 0 {
+		t.Errorf("with decisions off sent %q", r.sent)
+	}
 	if len(r.logs) != 0 {
 		t.Errorf("logged %q", r.logs)
 	}

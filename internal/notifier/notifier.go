@@ -50,7 +50,8 @@ type Notifier struct {
 
 // Send sends n on each channel that's on, unless its event is off, the
 // track's window is on screen, or the track was told it needs the user
-// less than Quiet ago. A train's notice goes whatever the window.
+// less than Quiet ago. A train's notice, and a decision's, goes
+// whatever the window.
 func (n *Notifier) Send(no tracks.Notice) {
 	s, err := n.Settings()
 	if err != nil {
@@ -66,7 +67,7 @@ func (n *Notifier) Send(no tracks.Notice) {
 	if err != nil {
 		n.log("notify: %s's window: %v", no.Name, err)
 	}
-	if !no.Train && (shown || no.Event == settings.NotifyActionRequired && !n.tell(no.Track)) {
+	if !no.Train && !no.Inbox && (shown || no.Event == settings.NotifyActionRequired && !n.tell(no.Track)) {
 		return
 	}
 	if macOS {

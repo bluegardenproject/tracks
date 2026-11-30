@@ -277,7 +277,17 @@ func (m Model) render() string {
 	case n > 1:
 		title += fmt.Sprintf(" · %d messages", n)
 	}
-	lines := widget.Frame(m.palette, title, body, m.width, m.height-1, theme.OverlayBorderFocus)
-	lines = append(lines, " "+widget.Hints(m.fg(theme.TextAccent), m.fg(theme.TextFaint), Keys))
+	var lines []string
+	border, keys := theme.OverlayBorderFocus, Keys
+	if len(m.inbox.decisions) > 0 && m.err == "" {
+		lines = m.inboxFrame()
+		if m.inbox.focused {
+			border, keys = theme.OverlayBorder, InboxKeys
+		} else {
+			keys = append([]widget.KeyHelp{{Key: "Tab", Help: "decisions"}}, Keys...)
+		}
+	}
+	lines = append(lines, widget.Frame(m.palette, title, body, m.width, m.height-1-len(lines), border)...)
+	lines = append(lines, " "+widget.Hints(m.fg(theme.TextAccent), m.fg(theme.TextFaint), keys))
 	return strings.Join(lines, "\n")
 }

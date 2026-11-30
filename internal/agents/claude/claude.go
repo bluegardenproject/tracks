@@ -64,7 +64,7 @@ func Command(s agents.Spec) (agents.Start, error) {
 		case s.Side != nil && t.Kind == track.Work:
 			prompt += "\n\n" + agents.SideTrackContract(*s.Side, s.DraftPRs, len(t.Repos))
 		case t.Kind == track.Work:
-			prompt += "\n\n" + agents.MainTrackContract
+			prompt += "\n\n" + agents.MainTrackContract + agents.Decisions()
 		}
 		if t.Kind == track.Review {
 			prompt += agents.ReviewCandor(track.CandorLevel(t.Candor)) + "\n\n" + agents.ReviewOnlyContract

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"sync"
 	"time"
 
@@ -86,6 +87,14 @@ type Store interface {
 	SetAgentToken(ctx context.Context, id, hash string) error
 	DropAgentTokens(ctx context.Context, id string) error
 	AgentToken(ctx context.Context, hash string) (string, error)
+	AddDecision(ctx context.Context, d decision.Decision) (decision.Decision, error)
+	Decision(ctx context.Context, id int64) (decision.Decision, error)
+	TrackDecisions(ctx context.Context, id string, openOnly bool) ([]decision.Decision, error)
+	OpenDecisions(ctx context.Context) ([]decision.Decision, error)
+	AnswerDecision(ctx context.Context, id int64, a decision.Answer, msg *relay.Message, at time.Time) (decision.Decision, error)
+	WithdrawDecision(ctx context.Context, id int64, at time.Time) error
+	CloseDecisions(ctx context.Context, id string, at time.Time) (int, error)
+	MarkReminded(ctx context.Context, id int64, at time.Time) (bool, error)
 }
 
 // Worktrees makes and removes a track's worktrees.
@@ -195,6 +204,9 @@ type Service struct {
 	// Notify hears the notices: a track needing the user or failing,
 	// its PRs opening or settling. nil tells nobody.
 	Notify func(Notice)
+	// Answered hears the user's answer to a decision Tracks itself
+	// opened (OpenDecision); nil drops it.
+	Answered func(ctx context.Context, d decision.Decision)
 	// Now and NewID are the clock and the track IDs; nil is the real
 	// ones.
 	Now   func() time.Time

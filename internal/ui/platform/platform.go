@@ -54,13 +54,21 @@ type PR struct {
 	Sent       bool
 }
 
-// Signals are the Relay Station's count of messages the user hasn't
-// seen, whether @github's events wait for a held pointer, and the PRs
-// with open comments.
+// Decision is an open decision, under Signals: its number and question.
+// A click opens the Relay Station, where it's answered.
+type Decision struct {
+	Number   int64
+	Question string
+}
+
+// Signals are the track's open decisions, the Relay Station's count of
+// messages the user hasn't seen, whether @github's events wait for a
+// held pointer, and the PRs with open comments.
 type Signals struct {
-	RelayNew int
-	Held     bool
-	PRs      []PR
+	Decisions []Decision
+	RelayNew  int
+	Held      bool
+	PRs       []PR
 }
 
 // Config is what the Platform reads, what its clicks do, and how.

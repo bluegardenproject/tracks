@@ -112,3 +112,20 @@ func TestShellsAndPrograms(t *testing.T) {
 		}
 	}
 }
+
+func TestAncestors(t *testing.T) {
+	s := New(map[int]Proc{
+		1:  {PID: 1, PPID: 0},
+		10: {PID: 10, PPID: 1},
+		20: {PID: 20, PPID: 10},
+		30: {PID: 30, PPID: 20},
+		40: {PID: 40, PPID: 41}, // its parent is gone
+		50: {PID: 50, PPID: 51},
+		51: {PID: 51, PPID: 50}, // a loop
+	}, nil)
+	for pid, want := range map[int][]int{30: {30, 20, 10, 1}, 40: {40}, 50: {50, 51}, 99: nil} {
+		if got := s.Ancestors(pid); !slices.Equal(got, want) {
+			t.Errorf("Ancestors(%d) = %v, want %v", pid, got, want)
+		}
+	}
+}

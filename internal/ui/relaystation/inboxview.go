@@ -1,0 +1,161 @@
+package relaystation
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/bluegardenproject/tracks/internal/theme"
+	"github.com/bluegardenproject/tracks/internal/ui/widget"
+)
+
+// minRelayRows is the least the relay's frame keeps below the inbox.
+const minRelayRows = 3
+
+// inboxDrawn is the inbox's frame inside: its lines, the row of its
+// buttons and where each starts and ends, and the reply field's row.
+type inboxDrawn struct {
+	lines        []string
+	buttonRow    int
+	starts, ends []int
+	replyRow     int
+}
+
+// inboxHeight is the inbox frame's height, its borders included; 0
+// without decisions.
+func (m Model) inboxHeight() int {
+	if len(m.inbox.decisions) == 0 {
+		return 0
+	}
+	return len(m.drawInbox().lines) + 2
+}
+
+// inboxRows is the most lines the inbox's inside may take: half the
+// popup, all of it but the relay's least while the body is unfolded.
+func (m Model) inboxRows() int {
+	all := m.height - 1 - 2 - (minRelayRows + 2)
+	if m.inbox.unfold {
+		return max(1, all)
+	}
+	return max(1, min(all, max(8, m.height/2)-2))
+}
+
+// drawInbox draws the decision shown: its question and when it was
+// asked, its body (folded to what fits), its refs, its buttons and the
+// reply field, and why the last answer failed.
+func (m Model) drawInbox() inboxDrawn {
+	in := m.inbox
+	d, ok := in.shown()
+	if !ok {
+		return inboxDrawn{}
+	}
+	width := max(1, m.width-4-len(indent))
+	var head []string
+	for _, line := range strings.Split(lipgloss.Wrap(clean(d.Question), width, ""), "\n") {
+		head = append(head, indent+m.fg(theme.TextDefault).Bold(true).Render(line))
+	}
+	head = append(head, indent+m.fg(theme.TextFaint).Render("asked "+m.when(d.At)))
+	for _, line := range m.refLines(d.Refs, width) {
+		head = append(head, indent+line)
+	}
+
+	var foot []string
+	buttons := make([]widget.Button, 0, len(d.Options)+1)
+	for i, o := range d.Options {
+		b := widget.NewButton(clean(o), widget.ButtonDefault)
+		b.Hover = in.focused && in.control == i
+		if b.Hover {
+			b.Kind = widget.ButtonAccent
+		}
+		buttons = append(buttons, b)
+	}
+	chat := widget.NewButton("Chat about this", widget.ButtonDefault)
+	chat.Hover = in.focused && in.control == in.chat()
+	buttons = append(buttons, chat)
+	row, starts := widget.ButtonRow(m.palette, buttons...)
+	foot = append(foot, "", indent+row)
+	label := "Reply "
+	field := widget.Input(m.palette, in.reply, max(1, width-len(label)-2), theme.TextFaint)
+	foot = append(foot, indent+m.fg(theme.TextMuted).Render(label)+field)
+	switch {
+	case in.sending:
+		foot = append(foot, indent+m.fg(theme.TextMuted).Render("Sending your answer…"))
+	case in.notice != "":
+		for _, line := range strings.Split(lipgloss.Wrap(clean(in.notice), width, ""), "\n") {
+			foot = append(foot, indent+m.fg(theme.StateDangerText).Render(line))
+		}
+	}
+
+	var body []string
+	if b := strings.TrimSpace(d.Body); b != "" {
+		body = append([]string{""}, strings.Split(lipgloss.Wrap(clean(b), width, ""), "\n")...)
+	}
+	room := m.inboxRows() - len(head) - len(foot)
+	if len(body) > room {
+		keep := max(0, room-1)
+		more := len(body) - keep
+		body = append(body[:keep], indent+m.fg(theme.TextFaint).Render(fmt.Sprintf("… %d more lines · b shows all", more)))
+		if room <= 0 {
+			body = nil
+		}
+	} else if in.unfold && len(body) > 0 {
+		body = append(body, indent+m.fg(theme.TextFaint).Render("b folds"))
+	}
+	for i, line := range body {
+		if line != "" && !strings.HasPrefix(line, indent) {
+			body[i] = indent + m.fg(theme.TextDefault).Render(line)
+		}
+	}
+
+	out := inboxDrawn{lines: append(append(head, body...), foot...)}
+	out.buttonRow = len(head) + len(body) + 1
+	out.replyRow = out.buttonRow + 1
+	for i, b := range buttons {
+		out.starts = append(out.starts, len(indent)+starts[i])
+		out.ends = append(out.ends, len(indent)+starts[i]+b.Width())
+	}
+	return out
+}
+
+// inboxTitle is the inbox frame's title: the decision's number, and
+// which of how many when there are more.
+func (m Model) inboxTitle() string {
+	d, _ := m.inbox.shown()
+	title := fmt.Sprintf("Your decision · #%d", d.ID)
+	if n := len(m.inbox.decisions); n > 1 {
+		title += fmt.Sprintf(" · %d of %d · [ ] switch", m.inbox.current+1, n)
+	}
+	return title
+}
+
+// inboxFrame is the inbox drawn in its frame, focused or not.
+func (m Model) inboxFrame() []string {
+	border := theme.OverlayBorder
+	if m.inbox.focused {
+		border = theme.OverlayBorderFocus
+	}
+	drawn := m.drawInbox()
+	return widget.Frame(m.palette, m.inboxTitle(), drawn.lines, m.width, len(drawn.lines)+2, border)
+}
+
+// inboxClick is the control at x, y of the popup, -1 for none: a
+// button's index, or the reply field.
+func (m Model) inboxClick(x, y int) int {
+	h := m.inboxHeight()
+	if h == 0 || y < 1 || y >= h-1 {
+		return -1
+	}
+	drawn := m.drawInbox()
+	row, col := y-1, x-2
+	switch row {
+	case drawn.buttonRow:
+		for i := range drawn.starts {
+			if col >= drawn.starts[i] && col < drawn.ends[i] {
+				return i
+			}
+		}
+	case drawn.replyRow:
+		return m.inbox.replyField()
+	}
+	return -1
+}
