@@ -589,6 +589,9 @@ step 1's change.
 
 ### 8. Checks and review
 
+- Checks themselves come earlier, in [trains.md](trains.md)'s Phase 3,
+  step 5: `tracks check`, with checks from the repo form. This step adds
+  the file as their second source.
 - `checks` and `docs` in the file. The agent prompt names the repo's checks;
   the review rule uses `docs`. Golden change.
 - Reviewer convention discovery also reads `CLAUDE.md`, `README*`, `build.sbt`,
