@@ -46,7 +46,9 @@ func TestOnlyTheUIAnswersADecision(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := config(t)
-			c.UI = tc.ui
+			// No sweeps: the track has no window, which one would end,
+			// closing its decision.
+			c.UI, c.Every = tc.ui, time.Hour
 			ctx := context.Background()
 			st := c.Tracks.Store
 			done := start(t, c)
