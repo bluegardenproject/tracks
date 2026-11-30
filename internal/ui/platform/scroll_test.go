@@ -132,3 +132,20 @@ func TestALoneTallBlockTakesEveryRow(t *testing.T) {
 		t.Errorf("fit = %q, %d items, limit %d; want a, b and c, the third row's item alone, no scrolling", body, len(items), limit)
 	}
 }
+
+// A frame with no rows inside, Trains in a pane of 6 to 11 rows, doesn't
+// scroll: an offset built up there would show once the pane grows.
+func TestAFrameWithNoRowsDoesntScroll(t *testing.T) {
+	var trains []Entry
+	for i := range 4 {
+		trains = append(trains, Entry{Handle: "reviewer-" + strconv.Itoa(i), Status: track.Active})
+	}
+	m := update(t, New(Config{Theme: theme.Default()}), tea.WindowSizeMsg{Width: 26, Height: 8}, loadedMsg{trains: trains})
+	m = wheel(t, m, 4, tea.MouseWheelDown, 3)
+	if got := m.(Model).scroll[frameTrains]; got != 0 {
+		t.Fatalf("scrolled %d in a frame with no rows inside, want 0", got)
+	}
+	if v := view(update(t, m, tea.WindowSizeMsg{Width: 26, Height: 40})); !strings.Contains(v, "reviewer-0") || strings.Contains(v, "↑") {
+		t.Errorf("grown, Trains shows from its first:\n%s", v)
+	}
+}
