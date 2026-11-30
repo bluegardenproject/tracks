@@ -37,9 +37,9 @@ func ValidName(name string) bool { return len(name) <= MaxName && namePattern.Ma
 // {args}.
 func TakesArgs(command string) bool { return strings.Contains(command, Args) }
 
-// ErrQuotedArgs means a command has {args} inside quotes or after a
-// backslash, where the quoted arguments would end up quoted twice or
-// open a quote of their own.
+// ErrQuotedArgs means a command has {args} inside quotes, backticks or
+// after a backslash, where the quoted arguments would end up quoted
+// twice or open a quote of their own.
 var ErrQuotedArgs = errors.New("{args} is inside quotes")
 
 // ValidateCommand reports whether command can be saved as a check's:
@@ -55,11 +55,12 @@ func ValidateCommand(command string) error {
 }
 
 // argsAt says, for each {args} in command in order, whether it stands
-// inside single or double quotes or right after a backslash. An unclosed
-// quote runs to the end.
+// inside single or double quotes, backticks, or right after a backslash.
+// Backticks count as quotes: inside them, a backtick in an argument
+// would end the substitution. An unclosed quote runs to the end.
 func argsAt(command string) []bool {
 	var out []bool
-	var quote byte // ' or ", 0 outside quotes
+	var quote byte // ', " or `, 0 outside quotes
 	for i := 0; i < len(command); i++ {
 		c := command[i]
 		if strings.HasPrefix(command[i:], Args) {
@@ -77,11 +78,11 @@ func argsAt(command string) []bool {
 				continue
 			}
 			i++ // the escaped character, in or out of double quotes
-		case quote == '"':
-			if c == '"' {
+		case quote != 0:
+			if c == quote {
 				quote = 0
 			}
-		case c == '\'' || c == '"':
+		case c == '\'' || c == '"' || c == '`':
 			quote = c
 		}
 	}
