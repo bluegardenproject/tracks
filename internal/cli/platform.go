@@ -107,8 +107,8 @@ func platformSignals(sig rpc.SignalsResult, err error) (uiplatform.Signals, erro
 }
 
 // platformSides are side tracks, from the daemon, as the Platform shows
-// them: their badges the Station's, with its labels. A side track's
-// main track comes first, marked Main.
+// them: the open ones alone, their badges the Station's, with its
+// labels. A side track's main track comes first, marked Main.
 func platformSides(r rpc.SideListResult, err error) ([]uiplatform.Side, error) {
 	if err != nil {
 		return nil, err
@@ -117,18 +117,21 @@ func platformSides(r rpc.SideListResult, err error) ([]uiplatform.Side, error) {
 	if r.Main != nil {
 		main = []uiplatform.Side{{ID: r.Main.ID, Name: cmp.Or(r.Main.Title, r.Main.Name), Main: true}}
 	}
-	sides := r.Sides
-	out := make([]uiplatform.Side, len(sides))
-	for i, s := range sides {
+	out := main
+	for _, s := range r.Sides {
+		if s.Ended {
+			continue
+		}
 		// Named as the Station names it.
-		out[i] = uiplatform.Side{ID: s.ID, Name: cmp.Or(s.Title, s.Name), Status: track.StatusByID(s.StatusID)}
+		side := uiplatform.Side{ID: s.ID, Name: cmp.Or(s.Title, s.Name), Status: track.StatusByID(s.StatusID)}
 		// Only a PR status the Platform knows gets a badge.
 		if pr := track.PRStatusByID(s.PRID); pr.ID != "" {
 			pr.Label = s.PR
-			out[i].PR = pr
+			side.PR = pr
 		}
+		out = append(out, side)
 	}
-	return append(main, out...), nil
+	return out, nil
 }
 
 // switchFromPlatform switches to side track id's window, on its agent

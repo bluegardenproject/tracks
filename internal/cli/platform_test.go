@@ -34,3 +34,19 @@ func TestPlatformSides(t *testing.T) {
 		t.Errorf("a side track's main track = %+v, %v; want it marked Main, under its title", main, err)
 	}
 }
+
+func TestPlatformSidesHidesEnded(t *testing.T) {
+	sides, err := platformSides(rpc.SideListResult{Sides: []rpc.SideTrack{
+		{ID: "a", Name: "relay-store", StatusID: "active"},
+		{ID: "b", Name: "relay-cli", StatusID: "done", Ended: true},
+		{ID: "c", Name: "relay-docs", StatusID: "exited"},
+		{ID: "d", Name: "relay-ui", StatusID: "closed", Ended: true},
+	}}, nil)
+	if err != nil || len(sides) != 2 || sides[0].ID != "a" || sides[1].ID != "c" {
+		t.Errorf("platformSides = %+v, %v; want relay-store and relay-docs, the open ones, in order", sides, err)
+	}
+	none, err := platformSides(rpc.SideListResult{Sides: []rpc.SideTrack{{ID: "b", Name: "relay-cli", Ended: true}}}, nil)
+	if err != nil || len(none) != 0 {
+		t.Errorf("every side track ended = %+v, %v; want none, the Platform's empty state", none, err)
+	}
+}
