@@ -75,6 +75,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.load(msg), nil
 	case answeredMsg:
 		return m.answered(msg), nil
+	case tea.PasteMsg:
+		if in := &m.inbox; in.focused && m.err == "" && in.control == in.replyField() {
+			var cmd tea.Cmd
+			in.reply, cmd = in.reply.Update(msg)
+			return m, cmd
+		}
 	case tea.KeyPressMsg:
 		if m.inbox.focused && m.err == "" {
 			return m.inboxKey(msg)

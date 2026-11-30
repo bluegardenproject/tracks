@@ -256,3 +256,11 @@ func TestAShortPopupKeepsTheRelay(t *testing.T) {
 		}
 	}
 }
+
+func TestAPasteGoesIntoTheReply(t *testing.T) {
+	rec := &answers{}
+	inboxRun(rec, 80, 40, withDecisions(merge(3)), down, tea.PasteMsg{Content: "https://github.com/acme/api/pull/284"}, enter)
+	if len(rec.sent) != 1 || rec.sent[0].Reply != "https://github.com/acme/api/pull/284" {
+		t.Errorf("a pasted reply sent %+v", rec.sent)
+	}
+}
