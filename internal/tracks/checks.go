@@ -20,6 +20,9 @@ type CheckPanes interface {
 	Panes(window string) ([]tmux.Pane, error)
 	AddCheck(window, dir string, p trackwin.Process, key string) error
 	ClosePane(pane string) error
+	// StopPane ends what runs in p, its whole process group, and closes
+	// it.
+	StopPane(p tmux.Pane) error
 }
 
 // RepoCheck is one of a track's checks: a check of one of its repos.
@@ -185,12 +188,12 @@ func planChecks(all []RepoCheck, name, repo string, args []string) ([]plannedChe
 		return nil, Problem("Arguments go to one check: name it, as in tracks check <name> -- <args>.")
 	}
 	var out []plannedCheck
-	repoKnown := repo == ""
+	var inRepo []RepoCheck
 	for _, c := range all {
 		if repo != "" && c.Repo != repo {
 			continue
 		}
-		repoKnown = true
+		inRepo = append(inRepo, c)
 		if name != "" && c.Name != name {
 			continue
 		}
@@ -201,8 +204,10 @@ func planChecks(all []RepoCheck, name, repo string, args []string) ([]plannedChe
 		out = append(out, plannedCheck{c, command})
 	}
 	switch {
-	case !repoKnown:
+	case len(inRepo) == 0:
 		return nil, Problem(fmt.Sprintf("This track has no checks in a repo named %s.", repo))
+	case len(out) == 0 && repo != "":
+		return nil, Problem(fmt.Sprintf("Repo %s has no check %s. Its checks: %s.", repo, name, checkNames(inRepo)))
 	case len(out) == 0:
 		return nil, Problem(fmt.Sprintf("This track has no check %s. Its checks: %s.", name, checkNames(all)))
 	}

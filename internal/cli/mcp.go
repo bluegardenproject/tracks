@@ -176,17 +176,18 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					"name": map[string]any{"type": "string", "description": "the check, as check_list names it; none for all"},
 					"args": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 						"description": "arguments, for a check that takes them, such as a test file"},
+					"repo": map[string]any{"type": "string", "description": "only this repo's checks, when the track has several"},
 				},
 			},
 			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
 				var a struct {
-					Name string
-					Args []string
+					Name, Repo string
+					Args       []string
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return "", err
 				}
-				results, err := client.Check(ctx, rpc.CheckParams{ID: id, Name: a.Name, Args: a.Args})
+				results, err := client.Check(ctx, rpc.CheckParams{ID: id, Name: a.Name, Repo: a.Repo, Args: a.Args})
 				if err != nil {
 					return "", err
 				}

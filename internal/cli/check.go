@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,9 @@ func newCheckCmd() *cobra.Command {
 				checks, err := client.Checks(c.Context(), id)
 				if err != nil {
 					return err
+				}
+				if repo != "" {
+					checks = slices.DeleteFunc(checks, func(ch tracks.RepoCheck) bool { return ch.Repo != repo })
 				}
 				return listChecks(c.OutOrStdout(), checks)
 			}
