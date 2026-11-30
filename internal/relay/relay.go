@@ -143,7 +143,8 @@ func (b Blockers) Why() string {
 }
 
 // UserHandle reads a relay for the user, in the Relay Station: a reader
-// of its own, never any agent's. It sends nothing.
+// of its own, never any agent's. Its only messages are the user's answers
+// to decisions, which Tracks writes from the Relay Station.
 const UserHandle = "user"
 
 // Waiting are the IDs of the messages in unread, the track's unread
