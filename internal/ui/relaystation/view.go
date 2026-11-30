@@ -31,8 +31,9 @@ func (m Model) fg(t theme.Token) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(m.palette.Color(t))
 }
 
-// layout draws every message: its head, then its body, folded unless
-// it's open, a blank line between messages.
+// layout draws every message: its head, the question it answers, its
+// refs, then its body, folded unless it's open, a blank line between
+// messages.
 func (m Model) layout() layout {
 	var l layout
 	add := func(line string, owner int) {
@@ -55,6 +56,9 @@ func (m Model) layout() layout {
 			continue
 		}
 		add(mark+m.head(msg), i)
+		if msg.ReplyTo != 0 {
+			add(indent+m.fg(theme.TextMuted).Render(fit(m.answers(msg.ReplyTo), width)), i)
+		}
 		for _, line := range m.refLines(msg.Refs, width) {
 			add(indent+line, i)
 		}
@@ -179,6 +183,35 @@ func (m Model) refLines(refs relay.Refs, width int) []string {
 	}
 	flush()
 	return lines
+}
+
+// answers is the line under an answer's head naming the question it
+// answers: who asked it, and its first line.
+func (m Model) answers(id int64) string {
+	for _, q := range m.msgs {
+		if q.ID == id {
+			return "↩ answers @" + clean(q.From) + "'s question: " + firstLine(clean(strings.TrimSpace(q.Body)))
+		}
+	}
+	return fmt.Sprintf("↩ answers #%d", id)
+}
+
+// fit is s cut to width cells, an ellipsis ending it when cut.
+func fit(s string, width int) string {
+	if lipgloss.Width(s) <= width {
+		return s
+	}
+	var b strings.Builder
+	used := 0
+	for _, r := range s {
+		w := lipgloss.Width(string(r))
+		if used+w > width-1 {
+			break
+		}
+		b.WriteRune(r)
+		used += w
+	}
+	return b.String() + "…"
 }
 
 // when is t as the Relay Station shows it: the time alone today, the

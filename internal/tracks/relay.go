@@ -36,7 +36,7 @@ var relayWait = 30 * time.Minute
 // main track's relay and under its own handle there, never the main
 // track's; and to another side track of it, there too, by its handle.
 // f is the message's outcome and refs, its #123 refs PRs of the repo of
-// the track's PRs.
+// the track's PRs, and the question it answers, on the relay it goes on.
 func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind, body string, f relay.Fields) (relay.Message, error) {
 	t, err := s.relayTrack(ctx, id)
 	if err != nil {
@@ -46,13 +46,19 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 	if err != nil {
 		return relay.Message{}, Problem(err.Error() + ".")
 	}
-	draft := relay.Message{Kind: kind, Body: body, Outcome: outcome, Refs: refs, At: s.now()}
+	switch {
+	case f.ReplyTo < 0:
+		return relay.Message{}, Problem(fmt.Sprintf("%d isn't a message's number.", f.ReplyTo))
+	case f.ReplyTo != 0 && kind != relay.Answer:
+		return relay.Message{}, Problem(relay.ErrNotAnswer.Error() + ".")
+	}
+	draft := relay.Message{Kind: kind, Body: body, Outcome: outcome, Refs: refs, ReplyTo: f.ReplyTo, At: s.now()}
 	if side.Is(t) && strings.TrimPrefix(to, "@") == relay.TrackHandle {
 		if err := relay.CheckSend(t.Side, relay.TrackHandle, kind, body); err != nil {
 			return relay.Message{}, Problem(err.Error() + ".")
 		}
 		draft.From, draft.To = t.Side, relay.TrackHandle
-		return s.Store.AddRelayMessage(ctx, t.Parent, draft)
+		return s.addMessage(ctx, t.Parent, draft)
 	}
 	if side.Is(t) && strings.TrimPrefix(to, "@") == t.Side {
 		return relay.Message{}, Problem("A message goes to someone else.")
@@ -104,7 +110,25 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 		}
 	}
 	draft.From, draft.To = relay.TrackHandle, handle
-	return s.Store.AddRelayMessage(ctx, id, draft)
+	return s.addMessage(ctx, id, draft)
+}
+
+// addMessage adds m, from an agent, to relay id, once the question it
+// replies to, if any, is one on that relay it may answer.
+func (s *Service) addMessage(ctx context.Context, id string, m relay.Message) (relay.Message, error) {
+	if m.ReplyTo != 0 {
+		q, err := s.Store.RelayMessage(ctx, id, m.ReplyTo)
+		if errors.Is(err, store.ErrNotFound) {
+			return relay.Message{}, Problem(fmt.Sprintf("This relay has no message #%d to answer.", m.ReplyTo))
+		}
+		if err != nil {
+			return relay.Message{}, err
+		}
+		if err := relay.CheckReply(m, q); err != nil {
+			return relay.Message{}, Problem(err.Error() + ".")
+		}
+	}
+	return s.Store.AddRelayMessage(ctx, id, m)
 }
 
 // prRepo is the repo, owner/name, of track t's PRs, for its #123 refs;

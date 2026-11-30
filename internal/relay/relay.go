@@ -41,8 +41,9 @@ var Kinds = []Kind{Report, Event, Question, Answer}
 const MaxBody = 64 << 10
 
 // Message is one message on a track's relay. To is "" for a notice to
-// everyone on it. Outcome and Refs are optional: a message without
-// them is one from before they were.
+// everyone on it. Outcome, Refs and ReplyTo are optional: a message
+// without them is one from before they were. ReplyTo is the question an
+// answer replies to, by its ID on the same relay; 0 for none.
 type Message struct {
 	ID      int64     `json:"id"`
 	From    string    `json:"from"`
@@ -52,6 +53,7 @@ type Message struct {
 	At      time.Time `json:"at"`
 	Outcome Outcome   `json:"outcome,omitempty"`
 	Refs    Refs      `json:"refs,omitzero"`
+	ReplyTo int64     `json:"reply_to,omitempty"`
 }
 
 // ErrStar means a message would go other than through the track: a

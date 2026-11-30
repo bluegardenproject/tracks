@@ -235,3 +235,37 @@ func TestOutcomeBadgesAreThemeStates(t *testing.T) {
 		t.Error("blocked or pass drawn in the wrong state")
 	}
 }
+
+func TestShowsTheQuestionAnAnswerAnswers(t *testing.T) {
+	msgs := []relay.Message{
+		{ID: 371, From: "side-1", To: relay.TrackHandle, Kind: relay.Question, Body: "Which name?\nMore.", At: now},
+		{ID: 372, From: relay.TrackHandle, To: "side-1", Kind: relay.Answer, Body: "reply_to.", At: now, ReplyTo: 371},
+		{ID: 373, From: relay.TrackHandle, To: "side-1", Kind: relay.Answer, Body: "Gone.", At: now, ReplyTo: 9},
+		{ID: 374, From: relay.TrackHandle, To: "side-1", Kind: relay.Answer,
+			Body: "Long.", At: now, ReplyTo: 375},
+		{ID: 375, From: "side-1", To: relay.TrackHandle, Kind: relay.Question, Body: strings.Repeat("why ", 40), At: now},
+	}
+	out := plain(run(60, 60, Loaded{Messages: msgs}))
+	lines := strings.Split(out, "\n")
+	for _, tc := range []struct{ body, want string }{
+		{"reply_to.", "↩ answers @side-1's question: Which name?"},
+		{"Gone.", "↩ answers #9"},
+		{"Long.", "↩ answers @side-1's question: why why"},
+	} {
+		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, tc.body) })
+		if at < 2 || !strings.Contains(lines[at-1], tc.want) {
+			t.Errorf("the line above %q isn't %q:\n%s", tc.body, tc.want, out)
+		}
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "answers") && strings.Contains(l, "More.") {
+			t.Errorf("the question's line shows more than its first line: %q", l)
+		}
+		if w := len([]rune(l)); w > 60 {
+			t.Errorf("a line is %d wide, more than the popup: %q", w, l)
+		}
+	}
+	if !strings.Contains(out, "…") {
+		t.Errorf("a long question isn't cut:\n%s", out)
+	}
+}

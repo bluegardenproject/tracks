@@ -85,7 +85,9 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 				"handle asks it a question or answers one, at most " + strconv.Itoa(relay.PairLimit) +
 				" messages between the two. kind is question, answer, report or event. outcome gives the message a " +
 				"short status: pass, blocked, done or needs-input. refs say what it's about: a PR's URL, #123 for a " +
-				"PR of the track's repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ".",
+				"PR of the track's repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
+				"reply_to names the question an answer answers, by its number: one asked of this track, to whoever " +
+				"asked it. A question stays open until an answer names it.",
 			Schema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -96,6 +98,8 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 						"description": "pass, blocked, done or needs-input"},
 					"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 						"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, or a file's path in the repo"},
+					"reply_to": map[string]any{"type": "integer", "minimum": 1,
+						"description": "the number of the question an answer answers"},
 				},
 				"required": []string{"to", "kind", "body"},
 			},
@@ -104,12 +108,13 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					To, Kind, Body string
 					Outcome        relay.Outcome
 					Refs           []string
+					ReplyTo        int64 `json:"reply_to"`
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return "", err
 				}
 				m, err := client.RelaySend(ctx, id, a.To, relay.Kind(a.Kind), a.Body,
-					relay.Fields{Outcome: a.Outcome, Refs: a.Refs})
+					relay.Fields{Outcome: a.Outcome, Refs: a.Refs, ReplyTo: a.ReplyTo})
 				if err != nil {
 					return "", err
 				}

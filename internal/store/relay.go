@@ -26,8 +26,8 @@ func (s *Store) AddRelayMessage(ctx context.Context, id string, m relay.Message)
 		refs = string(b)
 	}
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO relay_messages (track_id, sender, recipient, kind, body, at, outcome, refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		id, m.From, m.To, string(m.Kind), m.Body, m.At.UnixMilli(), string(m.Outcome), refs)
+		"INSERT INTO relay_messages (track_id, sender, recipient, kind, body, at, outcome, refs, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, m.From, m.To, string(m.Kind), m.Body, m.At.UnixMilli(), string(m.Outcome), refs, m.ReplyTo)
 	if err != nil {
 		return relay.Message{}, err
 	}
@@ -115,13 +115,13 @@ func (s *Store) RelayMessage(ctx context.Context, id string, msg int64) (relay.M
 	return m, err
 }
 
-const relayColumns = "id, sender, recipient, kind, body, at, outcome, refs"
+const relayColumns = "id, sender, recipient, kind, body, at, outcome, refs, reply_to"
 
 func scanRelay(row interface{ Scan(...any) error }) (relay.Message, error) {
 	var m relay.Message
 	var kind, outcome, refs string
 	var at int64
-	if err := row.Scan(&m.ID, &m.From, &m.To, &kind, &m.Body, &at, &outcome, &refs); err != nil {
+	if err := row.Scan(&m.ID, &m.From, &m.To, &kind, &m.Body, &at, &outcome, &refs, &m.ReplyTo); err != nil {
 		return relay.Message{}, err
 	}
 	m.Kind, m.At, m.Outcome = relay.Kind(kind), time.UnixMilli(at), relay.Outcome(outcome)
