@@ -59,3 +59,17 @@ func (c Config) sideEnd(ctx context.Context, call *rpc.Call) (any, error) {
 	}
 	return rpc.SideEndResult{Name: cmp.Or(st.Title, st.Name), Handle: st.Side}, nil
 }
+
+func (c Config) sideRestart(ctx context.Context, call *rpc.Call) (any, error) {
+	var p rpc.SideRestartParams
+	if err := call.Decode(&p); err != nil {
+		return nil, err
+	}
+	st, err := c.Tracks.RestartSide(ctx, p.ID, p.Handle, call.Progress)
+	if err != nil {
+		c.Log.Printf("restarting side track %s of %s failed: %v", p.Handle, p.ID, err)
+		return nil, err
+	}
+	c.Log.Printf("restarted side track %s's agent", st.Name)
+	return rpc.SideRestartResult{Name: cmp.Or(st.Title, st.Name), Handle: st.Side}, nil
+}

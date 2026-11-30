@@ -162,6 +162,9 @@ func Run(ctx context.Context, c Config) error {
 				// After the exits, so no pointer goes into the shell an
 				// exited agent leaves.
 				c.checkExits(ctx)
+				if err := c.Tracks.WatchSides(ctx); err != nil {
+					c.Log.Printf("telling main tracks about their side tracks: %v", err)
+				}
 				if err := c.Tracks.Deliver(ctx); err != nil {
 					c.Log.Printf("pointing agents to their messages: %v", err)
 				}
