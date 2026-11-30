@@ -71,15 +71,15 @@ func TestTrainsListTheReviewer(t *testing.T) {
 	if err := f.svc.ReviewReply(ctx, "r", run, "Fine.\nREVIEW OUTCOME: pass"); err != nil {
 		t.Fatal(err)
 	}
-	if tr := oneTrain(t, f); tr.Status != track.Done || tr.Outcome != train.Pass {
-		t.Errorf("report in: %s %s, want done pass", tr.Status.ID, tr.Outcome.ID)
+	if tr := oneTrain(t, f); tr.Status != track.Done || tr.Outcome != train.Pass || tr.Asking {
+		t.Errorf("report in: %s %s, asking %v; want done pass, not asked", tr.Status.ID, tr.Outcome.ID, tr.Asking)
 	}
 	question := filepath.Join(f.svc.reviewDir("r"), "question.md")
 	if err := os.WriteFile(question, []byte("Why?"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if tr := oneTrain(t, f); tr.Status != track.Active || tr.Outcome != train.Pass {
-		t.Errorf("asked a question: %s %s, want active pass", tr.Status.ID, tr.Outcome.ID)
+	if tr := oneTrain(t, f); tr.Status != track.Active || tr.Outcome != train.Pass || !tr.Asking {
+		t.Errorf("asked a question: %s %s, asking %v; want active pass, asked", tr.Status.ID, tr.Outcome.ID, tr.Asking)
 	}
 	if err := os.Remove(question); err != nil {
 		t.Fatal(err)
