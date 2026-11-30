@@ -966,7 +966,8 @@ needed the user for:
 | Prompt wording waiting for the user's OK | the user | a decision inbox (step 3) |
 | Merged side tracks stayed open | the user, then the main track (`tracks side end`) | a setting: end a side track once its PR merges (step 2) |
 | Each merge came as two `@github` messages, the PR's and the side track's | noise | one message per event (step 2) |
-| A side track waiting on a permission prompt, or whose agent exited | nobody noticed: the main track only got "joined" and "left" notices, which don't wake it | events that wake the main track, and `tracks side restart` (step 1) |
+| A side track waiting on a permission prompt, or whose agent exited | Tracks told the main track at once (#286), but on every flicker of the status, and the main track couldn't restart it | an event once per episode, a waiting one only after a minute, and `tracks side restart` (step 1) |
+| A side track couldn't run its own tests: its sandbox blocks what they need (sockets, caches, Docker), and nobody was there to allow it | the main track, asking CI instead | Tracks runs the repo's declared checks outside the agent's sandbox (step 5) |
 
 ### Who decides what
 
@@ -991,6 +992,15 @@ needed the user for:
    messages.
 4. **Merge order and merge gates**: "merge #283, #284, #285 in this
    order once CI is green: approve?", on 3.
+5. **Checks Tracks runs**: `tracks check [name]` (and an MCP tool) runs
+   a check the repo declares (`checks:` in `.tracks/config.yaml`,
+   backends.md) in a pane of the track, outside the agent's sandbox, as
+   `tracks setup` and `tracks up` do, and returns its exit code and the
+   end of its output. The agent picks a name, never a command, so it
+   works for any language and engine. To discuss: arguments such as a
+   test filter, checks without a config file, every track or only side
+   tracks, and whether a minimal `checks` comes before backends.md's
+   config file.
 
 ## Open
 
