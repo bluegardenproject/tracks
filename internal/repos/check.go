@@ -78,7 +78,10 @@ func (s Service) check(ctx context.Context, r store.Repo) (store.Repo, error) {
 	if r.Prefix != "" && !printable(r.Prefix, maxPrefix) {
 		return r, &FieldError{"prefix", fmt.Sprintf("Enter a prefix of up to %d characters, or leave it empty.", maxPrefix)}
 	}
-	return checkServers(r)
+	if r, err = checkServers(r); err != nil {
+		return r, err
+	}
+	return checkChecks(r)
 }
 
 // checkout resolves path to the top folder of a primary git checkout.

@@ -42,7 +42,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		names = append(names, tool.Name)
 	}
-	if got := strings.Join(names, " "); got != "relay_send relay_read relay_wait relay_who proxy_status panes_list" {
+	if got := strings.Join(names, " "); got != "relay_send relay_read relay_wait relay_who proxy_status check_run check_list panes_list" {
 		t.Errorf("tools %s", got)
 	}
 	if got, err := mcpSocket("/state/tracks"); err != nil || got != "/state/tracks/daemon.sock" {
@@ -85,8 +85,8 @@ func TestMCPEndToEnd(t *testing.T) {
 
 	// The main track's agent finds the daemon where Tracks keeps it.
 	mainAgent := startMCP(t, main.ID, tokens[main.ID], "")
-	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 6 {
-		t.Errorf("tools/list = %v, want 6 tools", tools)
+	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 8 {
+		t.Errorf("tools/list = %v, want 8 tools", tools)
 	}
 	who, isErr := mainAgent.tool("relay_who", nil)
 	if isErr || !strings.Contains(who, "@track") || !strings.Contains(who, "@side-1") {
@@ -101,6 +101,13 @@ func TestMCPEndToEnd(t *testing.T) {
 	if cliErr := root.ExecuteContext(ctx); (cliErr != nil) != isErr || (cliErr != nil && got != cliErr.Error()) ||
 		(cliErr == nil && got != cliOut.String()) {
 		t.Errorf("proxy_status = %q, error %v; want tracks servers' %q, %v", got, isErr, cliOut.String(), cliErr)
+	}
+	// An agent's token opens the checks: none in a track without repos.
+	if got, isErr := mainAgent.tool("check_list", nil); isErr || !strings.HasPrefix(got, "This track's repos have no checks.") {
+		t.Errorf("check_list = %q, error %v; want no checks", got, isErr)
+	}
+	if got, isErr := mainAgent.tool("check_run", map[string]any{"name": "test", "args": []string{"x"}}); !isErr || strings.Contains(got, "token doesn't open") {
+		t.Errorf("check_run = %q, error %v; want the daemon's own error", got, isErr)
 	}
 	// The daemon's notices from its start, then nothing new.
 	if got, isErr := mainAgent.tool("relay_read", nil); isErr {

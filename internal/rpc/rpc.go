@@ -44,6 +44,9 @@ const (
 	// what a setup pane reports when its setup succeeded.
 	Setup     = "setup"
 	SetupDone = "setup-done"
+	// Check runs a track's checks and waits for them; Checks lists them.
+	Check  = "check"
+	Checks = "checks"
 	// Up and Down start and stop a track's dev servers; Logs reads one's
 	// output.
 	Up   = "up"
@@ -316,6 +319,30 @@ type SetupResult struct {
 type SetupDoneParams struct {
 	ID   string `json:"id"`
 	Repo string `json:"repo"`
+}
+
+// CheckParams names a track and the check to run in it, "" for all,
+// with its arguments; Repo, when set, narrows to that repo.
+type CheckParams struct {
+	ID   string   `json:"id"`
+	Name string   `json:"name,omitempty"`
+	Repo string   `json:"repo,omitempty"`
+	Args []string `json:"args,omitempty"`
+}
+
+// CheckResult is how each check run went.
+type CheckResult struct {
+	Results []tracks.CheckResult `json:"results"`
+}
+
+// ChecksParams names the track whose checks are listed.
+type ChecksParams struct {
+	ID string `json:"id"`
+}
+
+// ChecksResult are a track's checks.
+type ChecksResult struct {
+	Checks []tracks.RepoCheck `json:"checks"`
 }
 
 // ServersParams names a track and some of its dev servers, none for

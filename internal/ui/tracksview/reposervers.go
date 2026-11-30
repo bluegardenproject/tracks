@@ -115,7 +115,7 @@ func serverField(i, k int) formField { return fieldServers + formField(i*serverF
 
 // server returns the dev server and its field that f is, if it's one.
 func (f formField) server() (i, k int, ok bool) {
-	if f < fieldServers {
+	if f < fieldServers || f >= fieldChecks {
 		return 0, 0, false
 	}
 	n := int(f - fieldServers)

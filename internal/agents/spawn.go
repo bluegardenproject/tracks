@@ -34,6 +34,10 @@ type Spec struct {
 	// DevServers says the track's repos have dev servers, which the
 	// agent runs through tracks.
 	DevServers bool
+	// Checks are the checks of the track's repos the agent can run with
+	// tracks check, in their order; none where its kind can't. No prompt
+	// names them yet: that wording is a golden change of its own.
+	Checks []RepoCheck
 	// SocketDir is where the daemon listens, and BinDir goes first on
 	// the pane's PATH.
 	SocketDir, BinDir string
@@ -43,6 +47,12 @@ type Spec struct {
 	Hooks, MCPConfig string
 	// Token is the agent's token, exported in its pane; "" for none.
 	Token string
+}
+
+// RepoCheck is one of a track's checks, as a prompt would name it.
+type RepoCheck struct {
+	Repo, Name string
+	TakesArgs  bool
 }
 
 // Start is the command a track's agent pane runs, and the folder it

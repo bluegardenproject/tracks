@@ -15,6 +15,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/review"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/tmux"
+	"github.com/bluegardenproject/tracks/internal/tracks"
 	"github.com/spf13/cobra"
 )
 
@@ -22,7 +23,7 @@ func newMCPCmd(version string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
 		Short: "serve Tracks' tools to the agent of a track over MCP, on stdio",
-		Long: "An MCP server on stdio, which the agent's engine starts: the relay, the dev servers and the panes " +
+		Long: "An MCP server on stdio, which the agent's engine starts: the relay, the dev servers, the checks and the panes " +
 			"of the agent's track, as tools. The agent is known by $" + agents.TokenEnv + ", which Tracks gives " +
 			"each agent it starts; without it, no tools.",
 		Args: cobra.NoArgs,
@@ -168,6 +169,52 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 				}
 				var out strings.Builder
 				err = listServers(&out, servers)
+				return out.String(), err
+			},
+		},
+		{
+			Name: "check_run",
+			Description: "Run one of the checks the user declared for this track's repos, such as its tests or its " +
+				"linter, in a pane of the track outside your sandbox, and wait for it: at most " +
+				fmtDuration(tracks.CheckTimeout) + ". name picks the check; without one, every check runs in turn. " +
+				"args go to a check whose command takes them, each quoted. It returns how it went, the last lines of " +
+				"its output and the path of the whole log. If the call is stopped before the result comes, call it " +
+				"again with the same name and args: it waits for the run under way instead of starting another. " +
+				"check_list lists the checks.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"name": map[string]any{"type": "string", "description": "the check, as check_list names it; none for all"},
+					"args": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+						"description": "arguments, for a check that takes them, such as a test file"},
+				},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var a struct {
+					Name string
+					Args []string
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return "", err
+				}
+				results, err := client.Check(ctx, rpc.CheckParams{ID: id, Name: a.Name, Args: a.Args})
+				if err != nil {
+					return "", err
+				}
+				return formatChecks(results), nil
+			},
+		},
+		{
+			Name:        "check_list",
+			Description: "The checks of this track's repos: each one's name, repo and command, and whether it takes arguments.",
+			Schema:      noArgs,
+			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
+				checks, err := client.Checks(ctx, id)
+				if err != nil {
+					return "", err
+				}
+				var out strings.Builder
+				err = listChecks(&out, checks)
 				return out.String(), err
 			},
 		},

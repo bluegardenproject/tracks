@@ -12,7 +12,8 @@ import (
 )
 
 // formField is something in the repo form that takes focus or clicks.
-// A dev server's fields come after the named ones: see serverField.
+// A dev server's fields come after the named ones, see serverField, and
+// a check's after those, see checkField.
 type formField int
 
 const (
@@ -25,6 +26,7 @@ const (
 	fieldSetup
 	fieldRemoveSetup
 	fieldAddServer
+	fieldAddCheck
 	fieldAddSetup
 	fieldSave
 	fieldDelete
@@ -64,6 +66,7 @@ type repoForm struct {
 	setupOn  bool // the Setup section is shown
 	setup    textinput.Model
 	servers  []serverForm
+	checks   []checkForm
 	width    int // of the inputs in sections, for ones added later
 	focus    formField
 	errs     map[string]string
@@ -92,6 +95,9 @@ func newForm(e *source.RepositoryEntry) repoForm {
 		for _, d := range e.Servers {
 			f.servers = append(f.servers, newServerForm(d))
 		}
+		for _, c := range e.Checks {
+			f.checks = append(f.checks, newCheckForm(c))
+		}
 	}
 	return f
 }
@@ -113,13 +119,18 @@ func (f repoForm) repo() source.Repository {
 	for _, s := range f.servers {
 		r.Servers = append(r.Servers, s.server())
 	}
+	r.Checks = nil
+	for _, c := range f.checks {
+		r.Checks = append(r.Checks, c.check())
+	}
 	return r
 }
 
 func (f repoForm) dirty() bool {
 	r := f.repo()
 	return r.Path != f.original.Path || r.Name != f.original.Name || r.BaseBranch != f.original.BaseBranch || r.CodeOwner != f.original.CodeOwner || r.Prefix != f.original.Prefix ||
-		r.DraftPRs != f.original.DraftPRs || r.Setup != f.original.Setup || !slices.Equal(r.Servers, f.original.Servers)
+		r.DraftPRs != f.original.DraftPRs || r.Setup != f.original.Setup || !slices.Equal(r.Servers, f.original.Servers) ||
+		!slices.Equal(r.Checks, f.original.Checks)
 }
 
 // order is what Tab moves through, in display order.
@@ -136,6 +147,7 @@ func (f repoForm) order() []formField {
 		}
 	}
 	order = append(order, fieldAddServer)
+	order = append(order, f.checkOrder()...)
 	if f.dirty() {
 		order = append(order, fieldSave)
 	}
@@ -153,6 +165,12 @@ func (f *repoForm) input(field formField) *textinput.Model {
 	case field == fieldSetup:
 		return &f.setup
 	}
+	if i, k, ok := field.check(); ok {
+		if i < len(f.checks) {
+			return f.checks[i].input(k)
+		}
+		return nil
+	}
 	if i, k, ok := field.server(); ok && i < len(f.servers) {
 		return f.servers[i].input(k)
 	}
@@ -169,6 +187,9 @@ func (f repoForm) errKey(field formField) string {
 		return inputs[field].key
 	case field == fieldSetup:
 		return "setup"
+	}
+	if i, k, ok := field.check(); ok {
+		return checkErrKey(i, k)
 	}
 	if i, k, ok := field.server(); ok {
 		return serverErrKey(i, k)
@@ -201,6 +222,11 @@ func (f *repoForm) eachInput(fn func(*textinput.Model)) {
 	for i := range f.servers {
 		for k := range f.servers[i].inputs {
 			fn(&f.servers[i].inputs[k])
+		}
+	}
+	for i := range f.checks {
+		for k := range f.checks[i].inputs {
+			fn(&f.checks[i].inputs[k])
 		}
 	}
 }
@@ -237,6 +263,11 @@ func (f *repoForm) setWidth(width int) {
 	for i := range f.servers {
 		for k := range f.servers[i].inputs {
 			f.servers[i].inputs[k].SetWidth(f.width)
+		}
+	}
+	for i := range f.checks {
+		for k := range f.checks[i].inputs {
+			f.checks[i].inputs[k].SetWidth(f.width)
 		}
 	}
 }

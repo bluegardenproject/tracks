@@ -43,8 +43,8 @@ func (m Model) wrap(color theme.Token, text string, width int) []string {
 	return strings.Split(m.fg(color).Width(max(1, width)).Render(text), "\n")
 }
 
-// setupAndServers appends the Setup section and each dev server in a
-// frame of its own. Add setup sits in the Setup frame until the setup is
+// setupAndServers appends the Setup section, each dev server in a frame
+// of its own, then the checks. Add setup sits in the Setup frame until the setup is
 // added; Add dev server in a frame until the first server is, then below
 // the last one.
 func (m Model) setupAndServers(lines []string, hits []formHit, width int) ([]string, []formHit) {
@@ -62,7 +62,7 @@ func (m Model) setupAndServers(lines []string, hits []formHit, width int) ([]str
 		lines, hits = m.section(lines, hits, "Dev servers", width, func(lines []string, hits []formHit, _ int) ([]string, []formHit) {
 			return m.formButtons(lines, hits, add)
 		})
-		return append(lines, ""), hits
+		return m.checkSections(append(lines, ""), hits, width)
 	}
 	for i := range f.servers {
 		lines, hits = m.section(lines, hits, m.serverTitle(i), width, func(lines []string, hits []formHit, width int) ([]string, []formHit) {
@@ -71,7 +71,7 @@ func (m Model) setupAndServers(lines []string, hits []formHit, width int) ([]str
 		lines = append(lines, "")
 	}
 	lines, hits = m.formButtons(lines, hits, add)
-	return append(lines, ""), hits
+	return m.checkSections(append(lines, ""), hits, width)
 }
 
 // section frames what fill appends, width cells wide with title in the

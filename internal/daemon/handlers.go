@@ -132,6 +132,8 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 		rpc.Reopen:       c.reopen,
 		rpc.Setup:        c.setup,
 		rpc.SetupDone:    c.setupDone,
+		rpc.Check:        c.check,
+		rpc.Checks:       c.checks,
 		rpc.Up:           c.up,
 		rpc.Review:       c.review,
 		rpc.ReviewWait:   c.reviewWait,
