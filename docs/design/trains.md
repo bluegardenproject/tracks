@@ -945,7 +945,8 @@ track's policy has Tracks tell it (built, step 4).
 ## Phase 3: Autonomous side tracks
 
 **Status:** agreed in discussion (2026-11-30). Step 1 (#291) and the
-Platform change (#290) are built; step 2 is next.
+Platform change (#290) are built; step 2 (#295) and step 5 are being
+built.
 
 Side tracks are run by their main track, not by the user: started,
 answered, re-reviewed, rebased, promoted, ended, restarted by it. The
@@ -992,15 +993,33 @@ needed the user for:
    messages.
 4. **Merge order and merge gates**: "merge #283, #284, #285 in this
    order once CI is green: approve?", on 3.
-5. **Checks Tracks runs**: `tracks check [name]` (and an MCP tool) runs
-   a check the repo declares (`checks:` in `.tracks/config.yaml`,
-   backends.md) in a pane of the track, outside the agent's sandbox, as
-   `tracks setup` and `tracks up` do, and returns its exit code and the
-   end of its output. The agent picks a name, never a command, so it
-   works for any language and engine. To discuss: arguments such as a
-   test filter, checks without a config file, every track or only side
-   tracks, and whether a minimal `checks` comes before backends.md's
-   config file.
+5. **Checks Tracks runs**: `tracks check [name] [-- args]` (and an MCP
+   tool, `check_run`) runs a check the repo declares in a pane of the
+   track, outside the agent's sandbox, as `tracks setup` and `tracks up`
+   do, and returns its exit code and the end of its output. The agent
+   picks a name, never a command, so it works for any language and
+   engine. Decided (2026-11-30):
+   - **Where checks come from:** each repo's settings in the
+     Repositories tab, typed by the user, beside its setup and dev
+     servers. backends.md's `checks:` in `.tracks/config.yaml` becomes a
+     second source later (its step 8); a repo without checks behaves as
+     today.
+   - **Filters:** a check takes arguments only where its command has
+     `{args}` (`test: pnpm test:unit {args}`), each quoted so it adds no
+     shell syntax; one without takes none (`lint: pnpm lint && pnpm
+     tsc`). `{args}` inside quotes is refused.
+   - **Which tracks:** Work tracks, main and side. Review tracks are on
+     someone else's branch, so a check would run their code: only after
+     asking the user (with step 3's inbox; refused until then). Not Ask
+     or Plan tracks.
+   - **Outside the sandbox:** a check runs the code the agent wrote
+     (tests, build scripts) without the agent's sandbox. Declaring a
+     repo's checks is the user's opt-in for it. Later, with the
+     sandboxing discussion (Sandcat, ROADMAP.md), checks get a sandbox
+     of their own: caches, local ports and temp files allowed, secrets
+     (`~/.ssh`, `~/.aws`, the keychain, `~/.config/gh`) not.
+   - **Order:** this minimal version comes in Phase 3, before
+     backends.md's config file.
 
 ## Open
 
