@@ -136,20 +136,21 @@ func (s *Service) RemindDecisions(ctx context.Context) error {
 		if !decision.ReminderDue(d, now) {
 			continue
 		}
-		first, err := s.Store.MarkReminded(ctx, d.ID, now)
-		if err != nil {
-			return err
-		}
-		if !first {
-			continue
-		}
+		// A track whose window is closed, as Tracks reopens it, keeps
+		// its one reminder for when it's back.
 		t, err := s.Store.Track(ctx, d.Track)
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, store.ErrNotFound) || err == nil && !t.Open() {
 			continue
 		} else if err != nil {
 			return err
 		}
-		s.notify(decisionNotice(t, d, true))
+		first, err := s.Store.MarkReminded(ctx, d.ID, now)
+		if err != nil {
+			return err
+		}
+		if first {
+			s.notify(decisionNotice(t, d, true))
+		}
 	}
 	return nil
 }
