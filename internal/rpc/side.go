@@ -40,6 +40,8 @@ type SideTrack struct {
 	PRID     string `json:"pr_id,omitempty"`
 	// PRs are its pull requests' links.
 	PRs []string `json:"prs,omitempty"`
+	// Ended says it has ended: its window is closed.
+	Ended bool `json:"ended,omitempty"`
 }
 
 // SideListResult is a main track's side tracks. Main is a side track's
