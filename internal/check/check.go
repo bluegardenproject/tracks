@@ -55,21 +55,35 @@ func ValidateCommand(command string) error {
 }
 
 // argsAt says, for each {args} in command in order, whether it stands
-// inside single or double quotes, backticks, or right after a backslash.
-// Backticks count as quotes: inside them, a backtick in an argument
-// would end the substitution. An unclosed quote runs to the end.
+// inside single or double quotes, backticks, or right after a backslash,
+// at any depth of $(...), which starts its quoting afresh: in
+// "$(cmd "{args}")" it is quoted twice. Backticks count as quotes:
+// inside them, a backtick in an argument would end the substitution. An
+// unclosed quote runs to the end.
 func argsAt(command string) []bool {
+	type level struct {
+		quote  byte // ', " or `, 0 outside quotes
+		parens int  // ( opened inside this level
+	}
+	stack := []level{{}}
+	quoted := func() bool {
+		for _, l := range stack {
+			if l.quote != 0 {
+				return true
+			}
+		}
+		return false
+	}
 	var out []bool
-	var quote byte // ', " or `, 0 outside quotes
 	for i := 0; i < len(command); i++ {
-		c := command[i]
+		c, top := command[i], &stack[len(stack)-1]
 		if strings.HasPrefix(command[i:], Args) {
-			out = append(out, quote != 0)
+			out = append(out, quoted())
 		}
 		switch {
-		case quote == '\'':
+		case top.quote == '\'':
 			if c == '\'' {
-				quote = 0
+				top.quote = 0
 			}
 		case c == '\\':
 			if strings.HasPrefix(command[i+1:], Args) {
@@ -78,12 +92,25 @@ func argsAt(command string) []bool {
 				continue
 			}
 			i++ // the escaped character, in or out of double quotes
-		case quote != 0:
-			if c == quote {
-				quote = 0
+		case top.quote == '`':
+			if c == '`' {
+				top.quote = 0
+			}
+		case c == '$' && strings.HasPrefix(command[i+1:], "("):
+			stack = append(stack, level{})
+			i++
+		case top.quote == '"':
+			if c == '"' {
+				top.quote = 0
 			}
 		case c == '\'' || c == '"' || c == '`':
-			quote = c
+			top.quote = c
+		case c == '(':
+			top.parens++
+		case c == ')' && top.parens > 0:
+			top.parens--
+		case c == ')' && len(stack) > 1:
+			stack = stack[:len(stack)-1]
 		}
 	}
 	return out

@@ -55,6 +55,13 @@ func TestValidateCommand(t *testing.T) {
 		{"echo `cat {args}`", true},
 		{"echo `date` {args}", false},
 		{"echo $(cat {args})", false},
+		{`echo "$(echo "{args}")"`, true},
+		{`out="$(pnpm test {args})"`, true},
+		{`echo "$(date)" {args}`, false},
+		{`echo $(echo "a)" ) {args}`, false},
+		{`echo $( (cd x && ls) ) {args}`, false},
+		{`echo $((1 + 2)) {args}`, false},
+		{`echo "$(echo ')')" {args}`, false},
 	} {
 		err := ValidateCommand(c.command)
 		if quoted := errors.Is(err, ErrQuotedArgs); quoted != c.quoted || (err != nil && !quoted) {
