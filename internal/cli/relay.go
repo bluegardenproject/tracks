@@ -53,6 +53,9 @@ func newRelaySendCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			reply, err := messageNumber(replyTo)
+			if err == nil && reply == 0 && c.Flags().Changed("reply-to") {
+				err = fmt.Errorf("%q isn't a message's number", replyTo)
+			}
 			if err != nil {
 				return err
 			}
