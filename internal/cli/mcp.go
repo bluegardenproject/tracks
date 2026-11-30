@@ -210,7 +210,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 		},
 		{
 			Name: "panes_list",
-			Description: "The panes beside this track's agent: terminals, dev servers, setup, each with the number " +
+			Description: "The panes beside this track's agent: terminals, dev servers, setup, checks, each with the number " +
 				"tracks close takes, what runs in it and the ports it listens on.",
 			Schema: noArgs,
 			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {

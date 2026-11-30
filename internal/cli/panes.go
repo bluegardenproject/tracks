@@ -22,7 +22,7 @@ import (
 func newPanesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "panes",
-		Short: "list the panes beside this track's agent: terminals, dev servers, setup",
+		Short: "list the panes beside this track's agent: terminals, dev servers, setup, checks",
 		Long: "Lists the panes of the track window's right-hand column, each with the number tracks close " +
 			"takes, what runs in it and the ports it listens on. Run inside a track: the track is $TRACKS_ID.",
 		Args: cobra.NoArgs,

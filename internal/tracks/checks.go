@@ -19,7 +19,6 @@ import (
 type CheckPanes interface {
 	Panes(window string) ([]tmux.Pane, error)
 	AddCheck(window, dir string, p trackwin.Process, key string) error
-	ClosePane(pane string) error
 	// StopPane ends what runs in p, its whole process group, and closes
 	// it.
 	StopPane(p tmux.Pane) error
