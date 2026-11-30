@@ -41,6 +41,9 @@ func (s *Service) OpenDecision(ctx context.Context, id, topic string, r decision
 }
 
 func (s *Service) openDecision(ctx context.Context, t track.Track, asker, topic string, r decision.Request) (decision.Decision, error) {
+	if !t.Open() {
+		return decision.Decision{}, Problem("The track has ended: nothing would close the decision.")
+	}
 	if err := r.Check(); err != nil {
 		return decision.Decision{}, sentence(err)
 	}
@@ -141,7 +144,9 @@ func (s *Service) RemindDecisions(ctx context.Context) error {
 			continue
 		}
 		t, err := s.Store.Track(ctx, d.Track)
-		if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		} else if err != nil {
 			return err
 		}
 		s.notify(decisionNotice(t, d, true))

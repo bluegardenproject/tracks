@@ -14,7 +14,7 @@ import (
 func newDecideCmd() *cobra.Command {
 	var question, bodyFile string
 	var options, refs []string
-	var withdraw int64
+	var withdraw string
 	cmd := &cobra.Command{
 		Use:   "decide --question <text> [--option <label>]... [--ref <pr-or-path>]... [--body-file -]",
 		Short: "ask the user to decide something, in the Relay Station",
@@ -38,10 +38,14 @@ func newDecideCmd() *cobra.Command {
 				if question != "" || len(options) > 0 || len(refs) > 0 || bodyFile != "" {
 					return errors.New("--withdraw takes a decision's number alone")
 				}
-				if err := client.DecideWithdraw(c.Context(), id, withdraw); err != nil {
+				number, err := messageNumber(withdraw)
+				if err != nil || number == 0 {
+					return fmt.Errorf("%q isn't a decision's number", withdraw)
+				}
+				if err := client.DecideWithdraw(c.Context(), id, number); err != nil {
 					return err
 				}
-				_, err := fmt.Fprintf(c.OutOrStdout(), "Decision #%d is withdrawn.\n", withdraw)
+				_, err = fmt.Fprintf(c.OutOrStdout(), "Decision #%d is withdrawn.\n", number)
 				return err
 			}
 			if question == "" {
@@ -77,6 +81,6 @@ func newDecideCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&options, "option", nil, "an option's label, such as Approve; repeatable")
 	cmd.Flags().StringArrayVar(&refs, "ref", nil, "a PR's URL, #123, or a file's path in the repo; repeatable")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "a file with the body, such as proposed wording; - for stdin")
-	cmd.Flags().Int64Var(&withdraw, "withdraw", 0, "take back the decision with this number")
+	cmd.Flags().StringVar(&withdraw, "withdraw", "", "take back the decision with this number, such as 3 or #3")
 	return cmd
 }

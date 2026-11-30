@@ -133,4 +133,7 @@ func TestDecisionInbox(t *testing.T) {
 	if got, err := f.store.Decision(ctx, third.ID); err != nil || got.State != decision.Closed {
 		t.Errorf("after the end: %+v, %v; want it closed", got, err)
 	}
+	if _, err := f.svc.OpenDecision(ctx, "r", "check", decision.Request{Question: "Late?"}); !errors.As(err, &problem) {
+		t.Errorf("Tracks' decision on an ended track: %v, want a Problem", err)
+	}
 }
