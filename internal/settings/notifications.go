@@ -11,6 +11,7 @@ type Notifications struct {
 	PROpened       *bool `yaml:"pr_opened,omitempty"`
 	PRSettled      *bool `yaml:"pr_settled,omitempty"`
 	TrainReported  *bool `yaml:"train_reported,omitempty"`
+	Decision       *bool `yaml:"decision,omitempty"`
 }
 
 // The channels and events, as keys of the notifications section.
@@ -22,6 +23,7 @@ const (
 	NotifyPROpened       = "pr_opened"
 	NotifyPRSettled      = "pr_settled"
 	NotifyTrainReported  = "train_reported"
+	NotifyDecision       = "decision"
 )
 
 // On reports whether the channel or event key is on. An unknown key
@@ -59,6 +61,8 @@ func (n *Notifications) field(key string) **bool {
 		return &n.PRSettled
 	case NotifyTrainReported:
 		return &n.TrainReported
+	case NotifyDecision:
+		return &n.Decision
 	}
 	return nil
 }

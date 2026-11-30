@@ -17,6 +17,8 @@ type Listed struct {
 	Number int // the window's index
 	// Draft is set on a draft's row, whose Track is what was asked for.
 	Draft *Draft `json:",omitempty"`
+	// Decisions counts its open decisions; Station sets it.
+	Decisions int `json:",omitempty"`
 }
 
 // Status is the track's status, or Draft on a draft's row.

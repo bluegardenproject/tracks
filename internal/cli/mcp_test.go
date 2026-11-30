@@ -16,6 +16,7 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/daemon"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/review"
@@ -42,7 +43,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		names = append(names, tool.Name)
 	}
-	if got := strings.Join(names, " "); got != "relay_send relay_read relay_wait relay_who proxy_status check_run check_list panes_list" {
+	if got := strings.Join(names, " "); got != "relay_send ask_user relay_read relay_wait relay_who proxy_status check_run check_list panes_list" {
 		t.Errorf("tools %s", got)
 	}
 	if got, err := mcpSocket("/state/tracks"); err != nil || got != "/state/tracks/daemon.sock" {
@@ -85,8 +86,8 @@ func TestMCPEndToEnd(t *testing.T) {
 
 	// The main track's agent finds the daemon where Tracks keeps it.
 	mainAgent := startMCP(t, main.ID, tokens[main.ID], "")
-	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 8 {
-		t.Errorf("tools/list = %v, want 8 tools", tools)
+	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 9 {
+		t.Errorf("tools/list = %v, want 9 tools", tools)
 	}
 	who, isErr := mainAgent.tool("relay_who", nil)
 	if isErr || !strings.Contains(who, "@track") || !strings.Contains(who, "@side-1") {
@@ -166,6 +167,33 @@ func TestMCPEndToEnd(t *testing.T) {
 	stranger := startMCP(t, main.ID, agents.NewToken(), "")
 	if got, isErr := stranger.tool("relay_read", nil); !isErr || !strings.Contains(got, "doesn't know this agent's token") {
 		t.Errorf("an unknown token's relay_read = %q, error %v", got, isErr)
+	}
+
+	// The main track's agent asks the user; a side track asks its main
+	// track instead. No agent answers, with its token or without.
+	// Open again: the daemon's start interrupted it, having no window.
+	if err := st.SetState(ctx, main.ID, track.State{}); err != nil {
+		t.Fatal(err)
+	}
+	got, isErr = mainAgent.tool("ask_user", map[string]any{"question": "Ship it?", "options": []string{"Yes", "No"}})
+	if isErr || !strings.HasPrefix(got, "Decision #") || !strings.Contains(got, "open in the Relay Station") {
+		t.Fatalf("ask_user = %q, error %v", got, isErr)
+	}
+	if got, isErr := sideAgent.tool("ask_user", map[string]any{"question": "Ship it?"}); !isErr ||
+		!strings.Contains(got, "side track asks its main track") {
+		t.Errorf("a side track's ask_user = %q, error %v; want it refused", got, isErr)
+	}
+	open, err := rpc.Client{Socket: paths.Socket}.Decisions(ctx, main.ID)
+	if err != nil || len(open) != 1 || open[0].Question != "Ship it?" {
+		t.Fatalf("the main track's decisions: %+v, %v", open, err)
+	}
+	for _, c := range []rpc.Client{{Socket: paths.Socket, Token: tokens[main.ID]}, {Socket: paths.Socket}} {
+		if err := c.DecisionAnswer(ctx, main.ID, open[0].ID, decision.Answer{Option: "Yes"}); err == nil {
+			t.Errorf("an answer from the test, token %v, was taken", c.Token != "")
+		}
+	}
+	if open, err := (rpc.Client{Socket: paths.Socket}).Decisions(ctx, main.ID); err != nil || len(open) != 1 {
+		t.Errorf("after the refused answers: %+v, %v; want the decision still open", open, err)
 	}
 
 	// The panes are read from the track's window, on a throwaway tmux

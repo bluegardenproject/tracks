@@ -131,6 +131,21 @@ const MainTrackContract = "" +
 	"they're the user's call. This track can't end while a side track is " +
 	"unsettled."
 
+// DecisionsContract is in the prompt of a Work track that isn't a side
+// track, after MainTrackContract: when to ask the user through the
+// decision inbox (tracks decide, ask_user) and when in the chat. Empty
+// until its wording is agreed: it changes the golden prompts.
+const DecisionsContract = ""
+
+// Decisions is DecisionsContract as a paragraph to append, "" while it's
+// empty.
+func Decisions() string {
+	if DecisionsContract == "" {
+		return ""
+	}
+	return "\n\n" + DecisionsContract
+}
+
 // SetupContract is in the prompt of a Work or Review track whose repos
 // have a setup. Tracks runs the setup in a pane while the agent works,
 // so the agent waits for it instead of installing on its own, and

@@ -72,6 +72,8 @@ func CheckSend(from, to string, kind Kind, body string) error {
 		return errors.New("only Tracks sends notices")
 	case from == GitHubHandle || to == GitHubHandle:
 		return errors.New("@github only posts what Tracks reads on GitHub; nobody sends to it")
+	case from == UserHandle || to == UserHandle:
+		return errors.New("@user's words come from the Relay Station alone; ask the user with tracks decide")
 	case from == to:
 		return errors.New("a message goes to someone else")
 	case (from == TrackHandle) == (to == TrackHandle):

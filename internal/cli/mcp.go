@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/mcp"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/relay"
@@ -126,6 +127,37 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					return "", err
 				}
 				return sent(m), nil
+			},
+		},
+		{
+			Name: "ask_user",
+			Description: "Ask the user to decide something, in the track's Relay Station, with a notification: a " +
+				"question, a body (such as proposed wording), refs and up to " + strconv.Itoa(decision.MaxOptions) +
+				" options, such as Approve and Deny; the user can always reply in words too. It returns at once " +
+				"with the decision's number; the user's answer comes as a relay message from @user, which wakes " +
+				"you. tracks decide --withdraw <number> takes one back. A main track or a plain Work track asks.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"question": map[string]any{"type": "string", "description": "what the user decides, one line"},
+					"body":     map[string]any{"type": "string", "description": "what the user needs to decide, such as proposed wording"},
+					"options": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+						"maxItems": decision.MaxOptions, "description": "the options' labels, such as Approve and Deny"},
+					"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+						"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, or a file's path in the repo"},
+				},
+				"required": []string{"question"},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var r decision.Request
+				if err := json.Unmarshal(args, &r); err != nil {
+					return "", err
+				}
+				d, err := client.Decide(ctx, id, r)
+				if err != nil {
+					return "", err
+				}
+				return decision.Opened(d), nil
 			},
 		},
 		{

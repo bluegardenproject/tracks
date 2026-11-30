@@ -206,3 +206,29 @@ func containsInt(s []int, v int) bool {
 	}
 	return false
 }
+
+// Ancestors is pid and the processes above it, pid first, up to the
+// first whose parent isn't known; nil when pid isn't.
+func (s Snapshot) Ancestors(pid int) []int {
+	var out []int
+	seen := map[int]bool{}
+	for pid > 0 && !seen[pid] {
+		if _, ok := s.Procs[pid]; !ok {
+			break
+		}
+		seen[pid] = true
+		out = append(out, pid)
+		pid = s.Procs[pid].PPID
+	}
+	return out
+}
+
+// Parents reads the processes with ps alone, without their ports: what
+// Ancestors needs.
+func Parents(ctx context.Context) (Snapshot, error) {
+	ps, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pid=,ppid=,command=").Output()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return New(ParsePS(string(ps)), nil), nil
+}

@@ -2,6 +2,7 @@ package tracks
 
 import (
 	"context"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -122,6 +123,21 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		}, true},
 		{"MarkRelayRead", func() error { _, err := w.MarkRelayRead(ctx, "a", relay.UserHandle, 1); return err }, true},
 		{"MarkRelayRead", func() error { _, err := w.MarkRelayRead(ctx, "a", relay.UserHandle, 1); return err }, false},
+		{"AddDecision", func() error { return addDecision(ctx, w) }, true},
+		{"AnswerDecision", func() error {
+			_, err := w.AnswerDecision(ctx, 1, decision.Answer{Reply: "Yes."}, nil, now)
+			return err
+		}, true},
+		{"AnswerDecision", func() error {
+			_, err := w.AnswerDecision(ctx, 1, decision.Answer{Reply: "Yes."}, nil, now)
+			return err
+		}, false},
+		{"AddDecision", func() error { return addDecision(ctx, w) }, true},
+		{"WithdrawDecision", func() error { return w.WithdrawDecision(ctx, 2, now) }, true},
+		{"WithdrawDecision", func() error { return w.WithdrawDecision(ctx, 2, now) }, false},
+		{"AddDecision", func() error { return addDecision(ctx, w) }, true},
+		{"CloseDecisions", func() error { _, err := w.CloseDecisions(ctx, "a", now); return err }, true},
+		{"CloseDecisions", func() error { _, err := w.CloseDecisions(ctx, "a", now); return err }, false},
 		{"DeleteTrack", func() error { return w.DeleteTrack(ctx, "a") }, true},
 		{"DeleteTrack", func() error { return w.DeleteTrack(ctx, "a") }, false},
 	}
@@ -143,7 +159,8 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		// A write no screen shows, so it needn't notify.
 		"ClaimPorts": true, "SavePRHealth": true, "SavePRThreads": true,
 		"AddInstruction": true, "WaitingInstructions": true, "InstructionTyped": true, "DropInstructions": true, "InstructionWaiting": true, "SetBase": true, "DropInstruction": true,
-		"SetAgentToken": true, "DropAgentTokens": true, "AgentToken": true}
+		"SetAgentToken": true, "DropAgentTokens": true, "AgentToken": true,
+		"Decision": true, "TrackDecisions": true, "OpenDecisions": true, "MarkReminded": true}
 	methods := reflect.TypeFor[Store]()
 	for i := range methods.NumMethod() {
 		if name := methods.Method(i).Name; !reads[name] && !tested[name] {
@@ -180,4 +197,9 @@ func TestSweepNotifiesWhenWindowsChange(t *testing.T) {
 	if !received(ch) {
 		t.Error("a moved window isn't a change")
 	}
+}
+
+func addDecision(ctx context.Context, st Store) error {
+	_, err := st.AddDecision(ctx, decision.Decision{Track: "a", Asker: decision.AgentAsker, Question: "Merge?"})
+	return err
 }

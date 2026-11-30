@@ -62,7 +62,7 @@ func newDaemonCmd(version string) *cobra.Command {
 			load := func() (settings.Settings, error) { return settings.Load(paths.Settings) }
 			notices := &notifier.Notifier{Tmux: c, Session: sessionName, Settings: load, Log: logger.Printf}
 			err = daemon.Run(ctx, daemon.Config{
-				Paths: paths, Version: version, Session: sessionName, Tmux: c, Home: home, Log: logger,
+				Paths: paths, Version: version, Session: sessionName, Tmux: c, UI: daemon.TmuxUI{Tmux: c}, Home: home, Log: logger,
 				Tracks: &tracks.Service{
 					Store:     tracks.Watched(db, changes),
 					Changes:   changes,

@@ -20,6 +20,9 @@ type Notice struct {
 	// isn't on screen when the track is, so it's told even then, and
 	// it's told once a run already, so no quiet time holds it back.
 	Train bool
+	// Inbox says a decision waits in the Relay Station: it isn't in the
+	// track's window either, so it's told whatever the window.
+	Inbox bool
 }
 
 // statusNotice is the notice for a track named name whose status went

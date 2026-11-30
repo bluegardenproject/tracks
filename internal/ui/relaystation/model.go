@@ -1,6 +1,7 @@
 // Package relaystation is the Relay Station: a track's relay, oldest
-// first, read only, in a popup over the track (see docs/design/trains.md).
-// The daemon's messages reach it as Loaded; it draws and scrolls them.
+// first, read only, in a popup over the track (see docs/design/trains.md);
+// above it the track's open decisions, which the user answers here. The
+// daemon's messages reach it as Loaded; it draws and scrolls them.
 package relaystation
 
 import (
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/ui/style"
@@ -25,7 +27,9 @@ type Loaded struct {
 	Messages []relay.Message
 	// Waiting are the messages still waiting for their pointer.
 	Waiting []int64
-	Err     error
+	// Decisions are the track's open decisions, oldest first.
+	Decisions []decision.Decision
+	Err       error
 }
 
 // wheelStep is how many lines a turn of the mouse wheel scrolls.
@@ -44,11 +48,13 @@ type Model struct {
 	height   int
 	loaded   bool
 	err      string
+	inbox    inbox
+	acts     Actions
 }
 
 // New returns the Relay Station drawn in t, its times read against now.
 func New(t theme.Theme, now func() time.Time) Model {
-	return Model{palette: style.New(t), now: now, waiting: map[int64]bool{}, open: map[int64]bool{}, selected: -1}
+	return Model{palette: style.New(t), now: now, waiting: map[int64]bool{}, open: map[int64]bool{}, selected: -1, inbox: newInbox()}
 }
 
 // Init implements tea.Model.
@@ -67,7 +73,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case Loaded:
 		return m.load(msg), nil
+	case answeredMsg:
+		return m.answered(msg), nil
 	case tea.KeyPressMsg:
+		if m.inbox.focused {
+			return m.inboxKey(msg)
+		}
 		return m.key(msg.String())
 	case tea.MouseWheelMsg:
 		switch msg.Mouse().Button {
@@ -78,7 +89,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseClickMsg:
 		mouse := msg.Mouse()
-		if i := m.messageAt(mouse.Y); i >= 0 && mouse.Button == tea.MouseLeft {
+		if mouse.Button != tea.MouseLeft {
+			break
+		}
+		if c := m.inboxClick(mouse.X, mouse.Y); c >= 0 {
+			m.inbox.focused = true
+			m.inbox.control = c
+			return m.press(c)
+		}
+		if i := m.messageAt(mouse.Y); i >= 0 {
 			m.selected = i
 			return m.toggle(), nil
 		}
@@ -94,6 +113,7 @@ func (m Model) load(l Loaded) Model {
 		m.err = l.Err.Error()
 		return m
 	}
+	m = m.loadDecisions(l.Decisions)
 	follow := !m.loaded || m.atEnd() && m.selected == len(m.msgs)-1
 	var selectedID int64
 	if m.selected >= 0 && m.selected < len(m.msgs) {
@@ -121,6 +141,8 @@ func (m Model) key(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc", "q", "ctrl+c":
 		return m, tea.Quit
+	case "tab":
+		m.inbox.focused = len(m.inbox.decisions) > 0
 	case "up", "k":
 		return m.selectAt(max(0, m.selected-1)), nil
 	case "down", "j":
@@ -185,6 +207,7 @@ func (m Model) messageAt(y int) int {
 	if m.err != "" {
 		return -1
 	}
+	y -= m.inboxHeight()
 	line := y - 1 + m.top
 	l := m.layout()
 	if y < 1 || y > m.rows() || line >= len(l.owner) {
@@ -193,9 +216,9 @@ func (m Model) messageAt(y int) int {
 	return l.owner[line]
 }
 
-// rows is how many body lines the frame shows: the popup less its
-// border and the hint row.
-func (m Model) rows() int { return max(0, m.height-3) }
+// rows is how many body lines the relay's frame shows: the popup less
+// the inbox, its border and the hint row.
+func (m Model) rows() int { return max(0, m.height-3-m.inboxHeight()) }
 
 func (m Model) maxTop() int { return max(0, len(m.layout().lines)-m.rows()) }
 

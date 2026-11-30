@@ -51,7 +51,7 @@ func TestNotificationToggles(t *testing.T) {
 	if !strings.Contains(plainView(m), "Not notifying when a track opens a PR.") {
 		t.Errorf("toggling an event should say what changed:\n%s", plainView(m))
 	}
-	if m = settle(m, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyDown}); m.settings.generalFocus != len(notifyRows) {
+	if m = settle(m, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyDown}); m.settings.generalFocus != len(notifyRows) {
 		t.Errorf("focus went to %d past the last toggle", m.settings.generalFocus)
 	}
 	if notify.saves != 2 {

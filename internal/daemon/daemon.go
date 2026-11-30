@@ -47,6 +47,9 @@ type Config struct {
 		Tell(client, msg string) error
 	}
 	Session string
+	// UI tells Tracks' UI from agents, for the user's answers to
+	// decisions; nil refuses every answer.
+	UI UI
 	// Home is where the Claude helpers are installed.
 	Home string
 	Log  *log.Logger
@@ -170,6 +173,9 @@ func Run(ctx context.Context, c Config) error {
 				}
 				if err := c.Tracks.SyncTrains(ctx); err != nil {
 					c.Log.Printf("showing the tracks' trains: %v", err)
+				}
+				if err := c.Tracks.RemindDecisions(ctx); err != nil {
+					c.Log.Printf("reminding the user of decisions: %v", err)
 				}
 				proxier.start(pollCtx, syncProxy)
 			}

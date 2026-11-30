@@ -7,10 +7,10 @@ import (
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
-// statuses are t's track status, its PR status and its errors' status;
-// the last two have no Label when it has none.
+// statuses are t's track status, its PR status, its errors' status and
+// its open decisions'; the last three have no Label when it has none.
 func statuses(t source.Track) []track.Status {
-	return []track.Status{t.Status, t.PRStatus, t.FailureStatus}
+	return []track.Status{t.Status, t.PRStatus, t.FailureStatus, t.DecisionStatus}
 }
 
 // statusBadges are t's statuses as badges, those it has, with a gap in

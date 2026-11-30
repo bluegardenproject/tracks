@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -95,11 +96,19 @@ func (m Model) trainsBody() ([]block, []string) {
 	return blocks, notice
 }
 
-// signalsBody is the Signals frame's inside: the Relay Station and its
-// count of new messages, each PR with open comments and its button, and
-// the notice of a click on them.
+// signalsBody is the Signals frame's inside: the open decisions, each
+// opening the Relay Station; the Relay Station and its count of new
+// messages; each PR with open comments and its button; and the notice of
+// a click on them.
 func (m Model) signalsBody() ([]block, []string) {
 	inner := m.width - 4
+	var decisions []block
+	for _, d := range m.signals.Decisions {
+		head := m.attentionText(fmt.Sprintf("Decide #%d", d.Number))
+		line := head + m.mutedText(" · "+cutTo(d.Question, max(1, inner-lipgloss.Width(head)-4)))
+		decisions = append(decisions, block{lines: []string{line},
+			items: []item{{row: 0, width: lipgloss.Width(line), kind: targetRelayStation, from: 2}}})
+	}
 	line := m.item("Relay Station")
 	switch n := m.signals.RelayNew; {
 	case n > 99:
@@ -114,7 +123,7 @@ func (m Model) signalsBody() ([]block, []string) {
 		station.items = append(station.items, item{row: len(station.lines), width: b.Width(), kind: targetCollectSignals})
 		station.lines = append(station.lines, " "+b.View(m.palette))
 	}
-	blocks := []block{station}
+	blocks := append(decisions, station)
 	for _, pr := range m.signals.PRs {
 		bl := block{lines: []string{m.item(cutTo(pr.PR, inner))}}
 		if pr.Sent {
