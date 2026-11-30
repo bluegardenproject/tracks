@@ -68,9 +68,10 @@ func groupLiving(ps string, pgid int) bool {
 	return false
 }
 
-// StopPane stops p's dev server, its whole process group, and closes
-// the pane. A pane whose server ended runs only its shell, which
-// closing the pane ends.
+// StopPane stops p's dev server or check, its whole process group, and
+// closes the pane. A pane whose server ended runs only its shell, which
+// closing the pane ends; a check's pane says "failed", never "exited",
+// so its group is stopped.
 func (w TmuxWindows) StopPane(p tmux.Pane) error {
 	live, ok, err := livePane(w.Tmux, p.ID)
 	if err != nil {
