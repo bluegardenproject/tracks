@@ -63,14 +63,52 @@ func Waits(name, doing string, left []track.Track) string {
 		name, noun, doing, strings.Join(parts, ", "))
 }
 
-// why says what keeps side track t unsettled.
-func why(t track.Track) string {
+// OnMerge decides what Tracks does with side track t once its pull
+// request at url merged, when it ends side tracks on merge: it ends t
+// when t is open and its other pull requests are merged or closed, as
+// `tracks side end` would leave it settled. Otherwise why says what
+// keeps it open, "" when there's nothing to tell, as for one that ended.
+func OnMerge(t track.Track, url string) (end bool, why string) {
+	if !Is(t) || !t.Open() {
+		return false, ""
+	}
+	switch open := openPRs(t, url); len(open) {
+	case 0:
+		return true, ""
+	case 1:
+		return false, "its PR " + open[0] + " is still open"
+	default:
+		return false, "its PRs " + strings.Join(open, ", ") + " are still open"
+	}
+}
+
+// openPRs are the numbers of t's pull requests not merged or closed,
+// but the one at except, if any.
+func openPRs(t track.Track, except string) []string {
 	var open []string
 	for _, pr := range t.PRs {
-		if !pr.State.Settled() {
+		if !pr.State.Settled() && (except == "" || pr.URL != except) {
 			open = append(open, fmt.Sprintf("#%d", pr.Number))
 		}
 	}
+	return open
+}
+
+// HasPR reports whether one of sides has the pull request at url.
+func HasPR(sides []track.Track, url string) bool {
+	for _, t := range sides {
+		for _, pr := range t.PRs {
+			if pr.URL == url {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// why says what keeps side track t unsettled.
+func why(t track.Track) string {
+	open := openPRs(t, "")
 	prs := ""
 	switch len(open) {
 	case 0:

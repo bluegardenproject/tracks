@@ -23,11 +23,11 @@ type githubState struct {
 }
 
 // githubHit is a choice on the section: its row and its policy, -1 for
-// none. The replies toggle is row githubToggle, choice 0.
+// none. A toggle is row githubToggle+i, choice 0.
 type githubHit struct{ row, choice int }
 
-// githubToggle is the focus, and the row of a githubHit, of the toggle
-// below the policies.
+// githubToggle is the focus, and the row of a githubHit, of the first
+// toggle below the policies; the others follow it.
 var githubToggle = len(githubRows)
 
 var githubRows = []struct{ event, label string }{
@@ -53,9 +53,27 @@ const (
 )
 
 const (
-	githubToggleLabel = "Ask before replying to human comments on PRs"
-	githubToggleHelp  = "On: the PR comments flow shows you its replies to people before it posts them. Off: it posts them on its own. Replies to bots never ask."
+	githubEndLabel     = "End a side track once its PR merges"
+	githubEndHelp      = "On: when a side track's PR merges and it has no other PR open, Tracks ends it, as tracks side end does, and tells the main track. Its worktree and branch stay."
+	githubRepliesLabel = "Ask before replying to human comments on PRs"
+	githubRepliesHelp  = "On: the PR comments flow shows you its replies to people before it posts them. Off: it posts them on its own. Replies to bots never ask."
 )
+
+// githubToggles are the toggles below the policies, in order: what each
+// says, what its notice says once switched on or off, and its setting.
+var githubToggles = []struct {
+	label, help, on, off string
+	get                  func(settings.GitHub) bool
+	set                  func(*settings.GitHub, *bool)
+}{
+	{githubEndLabel, githubEndHelp, "Ending side tracks once their PR merges.", "Leaving side tracks open once their PR merges.",
+		settings.GitHub.EndsOnMerge, func(g *settings.GitHub, v *bool) { g.EndOnMerge = v }},
+	{githubRepliesLabel, githubRepliesHelp, "Asking you before replying to people on PRs.", "Replying to people on PRs without asking you.",
+		settings.GitHub.AsksBeforeHumanReplies, func(g *settings.GitHub, v *bool) { g.AskBeforeHumanReplies = v }},
+}
+
+// githubLast is the last row, and focus, of the section.
+var githubLast = githubToggle + len(githubToggles) - 1
 
 var githubHelp = []string{
 	"Handle automatically: Tracks tells the side track to handle it, and the main track as information.",
@@ -151,18 +169,20 @@ func (m Model) setGitHubPolicy(row, choice int) (Model, tea.Cmd) {
 	return m.saveGitHub()
 }
 
-// toggleHumanReplies switches asking before replying to people and
-// saves it.
-func (m Model) toggleHumanReplies() (Model, tea.Cmd) {
+// toggleGitHub switches toggle i and saves it: on is the default, so
+// it's left unset.
+func (m Model) toggleGitHub(i int) (Model, tea.Cmd) {
 	g := &m.settings.github
-	on := !g.github.AsksBeforeHumanReplies()
-	g.github.AskBeforeHumanReplies = nil
+	t := githubToggles[i]
+	on := !t.get(g.github)
+	var v *bool
 	if !on {
-		g.github.AskBeforeHumanReplies = &on
+		v = &on
 	}
-	text := "Replying to people on PRs without asking you."
+	t.set(&g.github, v)
+	text := t.off
 	if on {
-		text = "Asking you before replying to people on PRs."
+		text = t.on
 	}
 	m.settings.notice = notice{text: text}
 	return m.saveGitHub()
@@ -176,12 +196,12 @@ func (m Model) githubKey(key string) (Model, tea.Cmd) {
 		g.focus = max(0, g.focus-1)
 		return m, nil
 	case "down", "j", "tab":
-		g.focus = min(githubToggle, g.focus+1)
+		g.focus = min(githubLast, g.focus+1)
 		return m, nil
 	}
-	if g.focus == githubToggle {
+	if g.focus >= githubToggle {
 		if key == "enter" || key == "space" {
-			return m.toggleHumanReplies()
+			return m.toggleGitHub(g.focus - githubToggle)
 		}
 		return m, nil
 	}
@@ -241,19 +261,21 @@ func (m Model) githubView(width int) (lines []string, laid []githubLaid) {
 		}
 		lines = append(lines, line)
 	}
-	box, color := "[ ]", theme.BorderDefault
-	if g.github.AsksBeforeHumanReplies() {
-		box = "[x]"
+	for i, t := range githubToggles {
+		box, color := "[ ]", theme.BorderDefault
+		if t.get(g.github) {
+			box = "[x]"
+		}
+		toggle := githubHit{githubToggle + i, 0}
+		if g.hover == toggle || s.editing && g.focus == toggle.row {
+			color = theme.BorderFocus
+		}
+		label := cut(t.label, max(0, width-4))
+		lines = append(lines, "")
+		laid = append(laid, githubLaid{toggle, len(lines), 0, 4 + lipgloss.Width(label)})
+		lines = append(lines, m.fg(color).Render(box)+" "+m.fg(theme.TextDefault).Render(label))
+		lines = append(lines, wrap(theme.TextMuted, t.help)...)
 	}
-	toggle := githubHit{githubToggle, 0}
-	if g.hover == toggle || s.editing && g.focus == githubToggle {
-		color = theme.BorderFocus
-	}
-	label := cut(githubToggleLabel, max(0, width-4))
-	lines = append(lines, "")
-	laid = append(laid, githubLaid{toggle, len(lines), 0, 4 + lipgloss.Width(label)})
-	lines = append(lines, m.fg(color).Render(box)+" "+m.fg(theme.TextDefault).Render(label))
-	lines = append(lines, wrap(theme.TextMuted, githubToggleHelp)...)
 	lines = append(lines, "")
 	for _, h := range githubHelp {
 		if h == "" {
@@ -285,8 +307,8 @@ func (m Model) githubClick(bx, by int) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.settings.github.focus = hit.row
-	if hit.row == githubToggle {
-		return m.toggleHumanReplies()
+	if hit.row >= githubToggle {
+		return m.toggleGitHub(hit.row - githubToggle)
 	}
 	return m.setGitHubPolicy(hit.row, hit.choice)
 }

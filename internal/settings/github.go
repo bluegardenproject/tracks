@@ -10,7 +10,14 @@ type GitHub struct {
 	// AskBeforeHumanReplies has the PR comments flow show the user its
 	// replies to people before posting them; nil means on.
 	AskBeforeHumanReplies *bool `yaml:"ask_before_human_replies,omitempty"`
+	// EndOnMerge has Tracks end a side track once its PR merges, when
+	// nothing else keeps it open; nil means on.
+	EndOnMerge *bool `yaml:"end_on_merge,omitempty"`
 }
+
+// EndsOnMerge reports whether Tracks ends a side track once its PR
+// merges.
+func (g GitHub) EndsOnMerge() bool { return g.EndOnMerge == nil || *g.EndOnMerge }
 
 // AsksBeforeHumanReplies reports whether the PR comments flow asks the
 // user before it replies to a person. A bot's comments never ask.
