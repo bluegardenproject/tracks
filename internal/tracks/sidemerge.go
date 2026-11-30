@@ -77,9 +77,10 @@ func (e *echoes) of(ctx context.Context, id, url string) bool {
 	return side.HasPR(sides, url)
 }
 
-// dropEchoes drops from found the merges and events a poll found on a
-// main track's copy of its side tracks' PRs, once it saved them all:
-// the side tracks' tell them, and restack on them, once.
+// dropEchoes drops from found the merges, events and changes a poll
+// found on a main track's copy of its side tracks' PRs, once it saved
+// them all: the side tracks' tell them, notify of them, and restack on
+// them, once.
 func (s *Service) dropEchoes(ctx context.Context, found *pollFound) {
 	e := &echoes{s: s}
 	merged := found.merged[:0]
@@ -96,4 +97,11 @@ func (s *Service) dropEchoes(ctx context.Context, found *pollFound) {
 		}
 	}
 	found.events = events
+	changes := found.changes[:0]
+	for _, c := range found.changes {
+		if !e.of(ctx, c.id, c.pr.URL) {
+			changes = append(changes, c)
+		}
+	}
+	found.changes = changes
 }
