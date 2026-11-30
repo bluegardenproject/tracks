@@ -50,6 +50,9 @@ func newCheckCmd() *cobra.Command {
 				}
 				if repo != "" {
 					checks = slices.DeleteFunc(checks, func(ch tracks.RepoCheck) bool { return ch.Repo != repo })
+					if len(checks) == 0 {
+						return fmt.Errorf("this track has no checks in a repo named %s", repo)
+					}
 				}
 				return listChecks(c.OutOrStdout(), checks)
 			}

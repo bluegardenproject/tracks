@@ -182,6 +182,10 @@ func closePanes(ctx context.Context, out io.Writer, t *tmux.Client, w trackwin.I
 			if err = endReviewer(ctx, w.Track, trackwin.HandleOf(w.Track, p.Session)); err != nil {
 				err = windows.EndPane(p)
 			}
+		case p.Role == trackwin.RoleCheck && !strings.HasPrefix(p.State, tracks.CheckFailed):
+			// The check runs in the pane's own process group, which
+			// EndPane leaves to the pane's closing.
+			err = windows.StopPane(p)
 		default:
 			err = windows.EndPane(p)
 		}
