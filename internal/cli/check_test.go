@@ -47,7 +47,7 @@ func TestFormatChecks(t *testing.T) {
 	if got := formatChecks(results); got != want {
 		t.Errorf("formatChecks =\n%s\nwant\n%s", got, want)
 	}
-	if got := failedChecks(results); !slices.Equal(got, []string{"test", "e2e"}) {
+	if got := failedChecks(results); !slices.Equal(got, []string{"test in api", "e2e in api"}) {
 		t.Errorf("failedChecks = %q", got)
 	}
 }

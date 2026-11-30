@@ -143,7 +143,7 @@ func failedChecks(results []tracks.CheckResult) []string {
 	var out []string
 	for _, r := range results {
 		if r.State != tracks.CheckPassed {
-			out = append(out, r.Name)
+			out = append(out, r.Name+" in "+r.Repo)
 		}
 	}
 	return out

@@ -326,3 +326,20 @@ func TestChecksRefuseOtherKinds(t *testing.T) {
 		t.Errorf("a Review track's agent is told of checks: %+v", f.engine.spec.Checks)
 	}
 }
+
+func TestPaneRunning(t *testing.T) {
+	for _, c := range []struct {
+		pane tmux.Pane
+		want bool
+	}{
+		{tmux.Pane{Role: trackwin.RoleCheck, State: "running"}, true},
+		{tmux.Pane{Role: trackwin.RoleCheck}, true},
+		{tmux.Pane{Role: trackwin.RoleCheck, State: "failed 3"}, false},
+		{tmux.Pane{Role: trackwin.RoleDevServer, State: "running"}, true},
+		{tmux.Pane{Role: trackwin.RoleDevServer, State: "exited 1"}, false},
+	} {
+		if got := paneRunning(c.pane); got != c.want {
+			t.Errorf("paneRunning(%+v) = %v; want %v", c.pane, got, c.want)
+		}
+	}
+}
