@@ -151,6 +151,10 @@ func TestMCPEndToEnd(t *testing.T) {
 	if m, err := st.RelayMessage(ctx, main.ID, a); err != nil || m.ReplyTo != q.ID {
 		t.Errorf("the answer as kept %+v, %v; want it to reply to #%d", m, err, q.ID)
 	}
+	if got, isErr := sideAgent.tool("relay_send", map[string]any{"to": "track", "kind": "answer", "body": "Hm.", "reply_to": 0}); !isErr ||
+		!strings.Contains(got, "isn't a message's number") {
+		t.Errorf("relay_send with reply_to 0 = %q, error %v; want it refused", got, isErr)
+	}
 
 	stranger := startMCP(t, main.ID, agents.NewToken(), "")
 	if got, isErr := stranger.tool("relay_read", nil); !isErr || !strings.Contains(got, "doesn't know this agent's token") {
