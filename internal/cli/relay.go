@@ -127,7 +127,11 @@ func newRelayShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(c.OutOrStdout(), relay.Lead+"\n\n"+relay.Format(m, true))
+			lead := relay.Lead
+			if relay.FromUser(m) {
+				lead = relay.UserLead
+			}
+			_, err = fmt.Fprintln(c.OutOrStdout(), lead+"\n\n"+relay.Format(m, true))
 			return err
 		},
 	}

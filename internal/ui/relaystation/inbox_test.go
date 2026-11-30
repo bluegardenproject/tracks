@@ -189,3 +189,29 @@ func TestALongBodyFolds(t *testing.T) {
 		t.Errorf("b should show more of it:\n%s", out)
 	}
 }
+
+func TestABodysOwnIndentStays(t *testing.T) {
+	d := merge(3)
+	d.Body = "The order:\n  - #283\n  - #284"
+	out := plain(inboxRun(&answers{}, 80, 40, withDecisions(d)))
+	col := func(text string) int {
+		for _, line := range strings.Split(out, "\n") {
+			if i := strings.Index(line, text); i >= 0 {
+				return len([]rune(line[:i]))
+			}
+		}
+		t.Fatalf("%q not drawn:\n%s", text, out)
+		return -1
+	}
+	if col("- #283") != col("The order:")+2 {
+		t.Errorf("an indented body line should keep its indent under the inbox's:\n%s", out)
+	}
+}
+
+func TestAnErrorHidesTheInbox(t *testing.T) {
+	rec := &answers{}
+	m := inboxRun(rec, 80, 40, withDecisions(merge(3)), Loaded{Err: errors.New("the daemon stopped")}, enter)
+	if len(rec.sent) != 0 || strings.Contains(plain(m), "Your decision") {
+		t.Errorf("with the relay unreadable, Enter sent %+v:\n%s", rec.sent, plain(m))
+	}
+}
