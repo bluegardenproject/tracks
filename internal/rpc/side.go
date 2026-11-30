@@ -50,6 +50,9 @@ type SideTrack struct {
 	PRs []string `json:"prs,omitempty"`
 	// Ended says it has ended: its window is closed.
 	Ended bool `json:"ended,omitempty"`
+	// Waits are the numbers of the questions it asked its main track
+	// that the main track hasn't answered.
+	Waits []int64 `json:"waits,omitempty"`
 }
 
 // SideListResult is a main track's side tracks. Main is a side track's

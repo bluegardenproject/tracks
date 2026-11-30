@@ -61,11 +61,12 @@ func TestPrintSides(t *testing.T) {
 	b.Reset()
 	err := printSides(&b, []rpc.SideTrack{
 		{Name: "relay-store", Handle: "side-000123", Status: "active"},
-		{Name: "relay-cli", Handle: "side-000456", Status: "done", PR: "PR open", PRs: []string{"https://github.com/o/r/pull/231"}},
+		{Name: "relay-cli", Handle: "side-000456", Status: "done", PR: "PR open", PRs: []string{"https://github.com/o/r/pull/231"},
+			Waits: []int64{371, 375}},
 	})
-	want := "NAME         HANDLE        STATUS  PR\n" +
-		"relay-store  @side-000123  active  -\n" +
-		"relay-cli    @side-000456  done    PR open https://github.com/o/r/pull/231\n"
+	want := "NAME         HANDLE        STATUS  WAITS FOR                   PR\n" +
+		"relay-store  @side-000123  active  -                           -\n" +
+		"relay-cli    @side-000456  done    your answers to #371, #375  PR open https://github.com/o/r/pull/231\n"
 	if err != nil || b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}

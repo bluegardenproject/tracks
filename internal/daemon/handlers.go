@@ -246,6 +246,11 @@ func (c Config) reopen(ctx context.Context, call *rpc.Call) (any, error) {
 			c.Log.Printf("reopened %s, %s", r.ID, r.Name)
 		}
 	}
+	if told, err := c.Tracks.TellReopened(context.WithoutCancel(ctx), reopened); err != nil {
+		c.Log.Printf("telling the reopened tracks what waits on them: %v", err)
+	} else if len(told) > 0 {
+		c.Log.Printf("told what waits on them: %s", strings.Join(told, ", "))
+	}
 	return reopened, err
 }
 
