@@ -30,12 +30,13 @@ var checkPoll = 300 * time.Millisecond
 // tailBytes is how much of a log's end Tail reads.
 const tailBytes = 64 << 10
 
-// checkRun is a check running in a track: its command, and its result
-// once done is closed.
+// checkRun is a check running in a track: its command, and its result,
+// or why it couldn't start, once done is closed.
 type checkRun struct {
 	command string
 	done    chan struct{}
 	result  CheckResult
+	err     error
 }
 
 // runCheck runs c in a pane of window and waits for it, or for ctx; a
@@ -55,24 +56,35 @@ func (s *Service) runCheck(ctx context.Context, id, window string, c plannedChec
 		return res, err
 	}
 	r := &checkRun{command: c.command, done: make(chan struct{})}
-	log, err := s.startCheck(id, window, c, several)
-	if err != nil {
-		s.checkMu.Unlock()
-		return CheckResult{}, err
-	}
 	if s.checkRuns == nil {
 		s.checkRuns = map[string]*checkRun{}
 	}
 	s.checkRuns[key] = r
 	s.checkMu.Unlock()
+	// Starting may wait on an old pane's processes: the run is known
+	// meanwhile, so others wait for it without holding checkMu.
+	log, err := s.startCheck(id, window, c, several)
+	if err != nil {
+		s.endRun(key, r, CheckResult{}, err)
+		return CheckResult{}, err
+	}
 	go s.watchCheck(key, r, window, c, log)
 	return waitRun(ctx, r)
+}
+
+// endRun records r's result and lets its waiters go.
+func (s *Service) endRun(key string, r *checkRun, res CheckResult, err error) {
+	r.result, r.err = res, err
+	s.checkMu.Lock()
+	delete(s.checkRuns, key)
+	s.checkMu.Unlock()
+	close(r.done)
 }
 
 func waitRun(ctx context.Context, r *checkRun) (CheckResult, error) {
 	select {
 	case <-r.done:
-		return r.result, nil
+		return r.result, r.err
 	case <-ctx.Done():
 		return CheckResult{}, ctx.Err()
 	}
@@ -127,12 +139,8 @@ func (s *Service) watchCheck(key string, r *checkRun, window string, c plannedCh
 	started := time.Now()
 	state, code := s.awaitCheck(window, c.key(), log, started.Add(checkTimeout))
 	tail, _ := readTail(log)
-	r.result = CheckResult{Repo: c.Repo, Name: c.Name, Command: c.command, State: state, Code: code,
-		Took: time.Since(started).Round(time.Second), Tail: tail, Log: log}
-	s.checkMu.Lock()
-	delete(s.checkRuns, key)
-	s.checkMu.Unlock()
-	close(r.done)
+	s.endRun(key, r, CheckResult{Repo: c.Repo, Name: c.Name, Command: c.command, State: state, Code: code,
+		Took: time.Since(started).Round(time.Second), Tail: tail, Log: log}, nil)
 }
 
 // awaitCheck polls until the run of the check with key ends, and says
@@ -230,9 +238,11 @@ func (s *Service) checkCommand(id string, c plannedCheck, log string) string {
 		"printf '\\033[1m$ %s\\033[0m\\n' " + shellx.Quote(c.command) + "\n" +
 		"{\n" + run + "} 2>&1 | tee " + shellx.Quote(log) + "\n" +
 		"code=$(cat " + shellx.Quote(exit+".tmp") + " 2>/dev/null || echo 1)\n" +
+		// The failed state goes first: once the exit code is there, the
+		// pane may be stopped, and it only runs a shell from here on.
+		`[ "$code" -eq 0 ] || tmux set-option -p -t "$TMUX_PANE" ` + trackwin.StateOption + ` "` + CheckFailed + ` $code" 2>/dev/null` + "\n" +
 		"mv " + shellx.Quote(exit+".tmp") + " " + shellx.Quote(exit) + " 2>/dev/null || printf '%s\\n' \"$code\" > " + shellx.Quote(exit) + "\n" +
 		"[ \"$code\" -eq 0 ] && exit 0\n" +
-		`tmux set-option -p -t "$TMUX_PANE" ` + trackwin.StateOption + ` "` + CheckFailed + ` $code" 2>/dev/null` + "\n" +
 		"printf '\\nCheck %s failed (exit %s).\\n' " + shellx.Quote(c.Name) + ` "$code"` + "\n" +
 		"exec ${SHELL:-bash} -l"
 	env := "TRACKS_ID=" + shellx.Quote(id) + " TRACKS_SOCKET_DIR=" + shellx.Quote(s.SocketDir)
