@@ -1,6 +1,7 @@
 package side
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -25,6 +26,54 @@ func TestSettled(t *testing.T) {
 		if got := Settled(tc.t); got != tc.want {
 			t.Errorf("%s: settled %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestOnMerge(t *testing.T) {
+	ended := track.State{ClosedAt: time.UnixMilli(1)}
+	pr := func(n int, s track.PRState) track.PR {
+		return track.PR{Number: n, State: s, URL: fmt.Sprintf("https://github.com/acme/api/pull/%d", n)}
+	}
+	const merged = "https://github.com/acme/api/pull/1"
+	st := func(state track.State, prs ...track.PR) track.Track {
+		return track.Track{Parent: "main", Side: "side-000123", State: state, PRs: prs}
+	}
+	for _, tc := range []struct {
+		name string
+		t    track.Track
+		end  bool
+		why  string
+	}{
+		{"its one PR, read before it merged", st(track.State{}, pr(1, track.PROpen)), true, ""},
+		{"its PR merged, the others settled", st(track.State{}, pr(1, track.PRMerged), pr(2, track.PRClosed), pr(3, track.PRMerged)), true, ""},
+		{"another PR open", st(track.State{}, pr(1, track.PRMerged), pr(2, track.PROpen)), false, "its PR #2 is still open"},
+		{"two more, one a draft", st(track.State{}, pr(1, track.PRMerged), pr(2, track.PRDraft), pr(3, track.PROpen)), false, "its PRs #2, #3 are still open"},
+		{"ended already", st(ended, pr(1, track.PRMerged)), false, ""},
+		{"ended, another PR open", st(ended, pr(1, track.PRMerged), pr(2, track.PROpen)), false, ""},
+		{"not a side track", track.Track{PRs: []track.PR{pr(1, track.PRMerged)}}, false, ""},
+	} {
+		if end, why := OnMerge(tc.t, merged); end != tc.end || why != tc.why {
+			t.Errorf("%s: end %v, %q; want %v, %q", tc.name, end, why, tc.end, tc.why)
+		}
+	}
+}
+
+func TestHasPR(t *testing.T) {
+	sides := []track.Track{
+		{PRs: []track.PR{{URL: "https://github.com/acme/api/pull/1"}}},
+		{PRs: []track.PR{{URL: "https://github.com/acme/api/pull/2"}, {URL: "https://github.com/acme/web/pull/3"}}},
+	}
+	for url, want := range map[string]bool{
+		"https://github.com/acme/api/pull/1": true,
+		"https://github.com/acme/web/pull/3": true,
+		"https://github.com/acme/web/pull/1": false,
+	} {
+		if got := HasPR(sides, url); got != want {
+			t.Errorf("%s: %v, want %v", url, got, want)
+		}
+	}
+	if HasPR(nil, "https://github.com/acme/api/pull/1") {
+		t.Error("no side tracks have a PR")
 	}
 }
 

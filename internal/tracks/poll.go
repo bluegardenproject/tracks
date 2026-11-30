@@ -26,6 +26,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 	defer func() {
 		// Saved is saved: told even when the poll is cancelled.
 		done := context.WithoutCancel(ctx)
+		s.dropEchoes(done, found)
 		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events))
 	}()
 	tracks, err := s.branchTracks(ctx)
@@ -296,11 +297,17 @@ type polledEvent struct {
 	e ghEvent
 }
 
-// tellEvents tells events, which a poll found, once it restacked.
+// tellEvents tells events, which a poll found, once it restacked. A
+// side track whose PR merged is ended first, when Settings → GitHub
+// says to, and its merge event says whether it was.
 func (s *Service) tellEvents(ctx context.Context, events []polledEvent) error {
 	var errs []error
 	for _, pe := range events {
-		errs = append(errs, s.githubEvent(ctx, pe.t, pe.e))
+		e := pe.e
+		if e.Kind == eventMerged {
+			e.Body += s.endOnMerge(ctx, pe.t, e.PR)
+		}
+		errs = append(errs, s.githubEvent(ctx, pe.t, e))
 	}
 	return errors.Join(errs...)
 }
