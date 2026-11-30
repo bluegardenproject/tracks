@@ -20,7 +20,10 @@ the v2.0.0 release; git history keeps them.
   Phase 2: side tracks, child
   tracks a main track orchestrates to write code in parallel, on its
   relay, grouped under it in the Station; the main track starts, lists and
-  ends them (`tracks side new|list|end`).
+  ends them (`tracks side new|list|end`). Phase 3: autonomous side tracks,
+  handled by the main track alone; the user decides only what's theirs.
+  Step 1 (side tracks' states wake the main track, `tracks side restart`)
+  is being built.
 - **Agent protocol (v2)** ([docs/design/protocol.md](design/protocol.md)):
   planning. Decided 2026-11-27: plugins as packages of `train` and `track`
   components in a `tracks-plugins` repo, code in declared slots, a Plugins
