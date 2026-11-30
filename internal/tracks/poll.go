@@ -114,7 +114,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 			if err != nil {
 				return err
 			}
-			found.changes = append(found.changes, prChange{b.t.ID, b.t.Name, pr, was})
+			found.change(prChange{b.t.ID, b.t.Name, pr, was})
 			var post *track.Track
 			if b.t.Open() || side.Is(b.t) {
 				post = &b.t
@@ -154,7 +154,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		if err != nil {
 			return err
 		}
-		found.changes = append(found.changes, prChange{p.TrackID, "", p.PR, was})
+		found.change(prChange{p.TrackID, "", p.PR, was})
 		if err := s.prHealth(ctx, p.TrackID, p.PR, was, post, found); err != nil {
 			return err
 		}
@@ -177,6 +177,13 @@ type prChange struct {
 	id, name string
 	pr       track.PR
 	was      track.PRState
+}
+
+// change keeps c when it's a change to notify of.
+func (f *pollFound) change(c prChange) {
+	if _, ok := prNotice(c.id, c.name, c.pr, c.was); ok {
+		f.changes = append(f.changes, c)
+	}
 }
 
 // notifyChanges notifies of changes, which a poll found.
