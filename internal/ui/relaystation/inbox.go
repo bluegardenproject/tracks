@@ -94,6 +94,8 @@ func (m Model) inboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	if in.control == in.replyField() {
 		switch key {
+		case "ctrl+c":
+			return m, tea.Quit
 		case "esc", "up", "shift+tab":
 			in.control = 0
 			in.reply.Blur()
