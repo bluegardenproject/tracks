@@ -110,6 +110,9 @@ func newRelayShowCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			msg, err := messageNumber(args[0])
+			if err == nil && msg == 0 {
+				err = fmt.Errorf("%q isn't a message's number", args[0])
+			}
 			if err != nil {
 				return err
 			}

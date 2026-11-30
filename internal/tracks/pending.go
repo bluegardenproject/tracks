@@ -5,32 +5,28 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/side"
-	"github.com/bluegardenproject/tracks/internal/track"
 )
 
-// Unanswered are the questions main track id's side tracks asked it
-// that it hasn't answered, oldest first.
+// Unanswered are the questions main track id's open side tracks asked
+// it that it hasn't answered, oldest first: an ended side track waits
+// for nothing, and can't be sent an answer.
 func (s *Service) Unanswered(ctx context.Context, id string) ([]side.Question, error) {
 	sides, err := s.Store.SideTracks(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return s.unanswered(ctx, id, sides)
-}
-
-// unanswered are the questions sides, side tracks of main track id,
-// asked it that it hasn't answered, oldest first.
-func (s *Service) unanswered(ctx context.Context, id string, sides []track.Track) ([]side.Question, error) {
-	if len(sides) == 0 {
+	var handles []string
+	for _, st := range sides {
+		if st.Open() {
+			handles = append(handles, st.Side)
+		}
+	}
+	if len(handles) == 0 {
 		return nil, nil
 	}
 	log, err := s.Store.RelayLog(ctx, id)
 	if err != nil {
 		return nil, err
-	}
-	handles := make([]string, len(sides))
-	for i, st := range sides {
-		handles[i] = st.Side
 	}
 	return side.Unanswered(log, handles), nil
 }
@@ -38,17 +34,7 @@ func (s *Service) unanswered(ctx context.Context, id string, sides []track.Track
 // pending is what waits on main track id: the questions its open side
 // tracks asked it that it hasn't answered.
 func (s *Service) pending(ctx context.Context, id string) (side.Pending, error) {
-	sides, err := s.Store.SideTracks(ctx, id)
-	if err != nil {
-		return side.Pending{}, err
-	}
-	var open []track.Track
-	for _, st := range sides {
-		if st.Open() {
-			open = append(open, st)
-		}
-	}
-	qs, err := s.unanswered(ctx, id, open)
+	qs, err := s.Unanswered(ctx, id)
 	return side.Pending{Questions: qs}, err
 }
 
