@@ -121,3 +121,14 @@ func TestTrainsScroll(t *testing.T) {
 type errorString string
 
 func (e errorString) Error() string { return string(e) }
+
+// A lone block too tall for its frame is cut to the frame's rows, none
+// kept for a line below that nothing would need.
+func TestALoneTallBlockTakesEveryRow(t *testing.T) {
+	m := New(Config{Theme: theme.Default()})
+	tall := block{lines: []string{"a", "b", "c", "d", "e"}, items: []item{{row: 2, kind: targetTrain}, {row: 3, kind: targetTrain}}}
+	body, items, limit := m.fit([]block{tall}, nil, 3, 0)
+	if strings.Join(body, "") != "abc" || len(items) != 1 || limit != 0 {
+		t.Errorf("fit = %q, %d items, limit %d; want a, b and c, the third row's item alone, no scrolling", body, len(items), limit)
+	}
+}

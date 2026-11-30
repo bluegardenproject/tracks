@@ -75,7 +75,7 @@ func (m Model) fit(blocks []block, pinned []string, rows, offset int) (body []st
 		total += len(b.lines)
 	}
 	room := rows - len(body)
-	if total > room && show {
+	if total > room && show && len(rest) > 1 {
 		room--
 	}
 	shown := 0
