@@ -108,13 +108,19 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					To, Kind, Body string
 					Outcome        relay.Outcome
 					Refs           []string
-					ReplyTo        int64 `json:"reply_to"`
+					ReplyTo        *int64 `json:"reply_to"`
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return "", err
 				}
+				var reply int64
+				if a.ReplyTo != nil {
+					if reply = *a.ReplyTo; reply <= 0 {
+						return "", fmt.Errorf("%d isn't a message's number", reply)
+					}
+				}
 				m, err := client.RelaySend(ctx, id, a.To, relay.Kind(a.Kind), a.Body,
-					relay.Fields{Outcome: a.Outcome, Refs: a.Refs, ReplyTo: a.ReplyTo})
+					relay.Fields{Outcome: a.Outcome, Refs: a.Refs, ReplyTo: reply})
 				if err != nil {
 					return "", err
 				}
