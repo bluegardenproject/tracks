@@ -945,8 +945,8 @@ track's policy has Tracks tell it (built, step 4).
 ## Phase 3: Autonomous side tracks
 
 **Status:** agreed in discussion (2026-11-30). Step 1 (#291) and the
-Platform change (#290) are built; step 2 (#295) and step 5 are being
-built.
+Platform change (#290) and step 2 (#295) are built; steps 3 and 5
+are being built.
 
 Side tracks are run by their main track, not by the user: started,
 answered, re-reviewed, rebased, promoted, ended, restarted by it. The
@@ -987,10 +987,39 @@ needed the user for:
    one. With the Platform hiding ended side tracks beside it.
 2. **End on merge**, a setting beside Settings → GitHub's policies; and
    one `@github` message per event, the side track's.
-3. **A decision inbox**: the main track asks the user as a gate in the
-   Relay Station (approve, deny, or an answer), with a notification,
-   instead of in its chat; the first of protocol.md's programmable
-   messages.
+3. **A decision inbox**: the main track asks the user in the Relay
+   Station instead of in its chat, with a notification; the first of
+   protocol.md's programmable messages. Decided (2026-11-30):
+   - **A decision** is a question, a body (such as proposed wording),
+     refs, and options ("Approve / Deny", "A / B / C"), with a reply
+     field and **Chat about this** (switches to the track's window)
+     always offered. No snooze.
+   - **Who asks:** a main track or plain Work track (`tracks decide`,
+     the MCP tool `ask_user`), and Tracks itself (step 5's checks in a
+     Review track, step 4's gates). Side tracks ask their main track,
+     which brings a question to the user only if it can't settle it;
+     trains don't ask. Asking returns at once; the answer arrives as a
+     relay message and wakes the agent.
+   - **Not noisy:** a decision that's the user's under "Who decides
+     what" goes to the inbox; a question in a conversation the user is
+     having stays in the chat.
+   - **Per track:** open decisions at the top of the track's Relay
+     Station, a badge on its row in the Station, first under Signals.
+     A desktop notification when one arrives, and one reminder after an
+     hour while it's open.
+   - **Only the user answers:** an answer is the user's words, so the
+     agent takes it as an instruction, not fenced data. Answers come
+     only from Tracks' UI; the daemon refuses one from an agent's
+     process, CLI or MCP.
+   - **Open until** answered, withdrawn by its asker (answered in the
+     chat, say), or its track ends. Stored, so a restart keeps it.
+   - **Answers name their question:** `reply_to` on relay messages
+     (`tracks relay send --kind answer --reply-to <number>`), so Tracks
+     knows which questions are still open; `tracks side list` shows
+     them.
+   - **After a restart,** Tracks tells each main track once what's
+     open: side tracks' unanswered questions and decisions waiting for
+     the user.
 4. **Merge order and merge gates**: "merge #283, #284, #285 in this
    order once CI is green: approve?", on 3.
 5. **Checks Tracks runs**: `tracks check [name] [-- args]` (and an MCP
