@@ -22,6 +22,8 @@ const (
 	RoleTerminal  = "terminal"
 	RoleDevServer = "dev-server"
 	RoleSetup     = "setup"
+	// RoleCheck runs one of a repo's checks, for tracks check.
+	RoleCheck = "check"
 	// RoleReviewer is a track's reviewer, in a train's session.
 	RoleReviewer = "reviewer"
 )
@@ -185,6 +187,25 @@ func AddTerminal(t Tmux, window string) (string, error) {
 func AddSetup(t Tmux, window, dir string, p Process) (string, error) {
 	pane, err := add(t, window, dir, RoleSetup, p)
 	if errors.Is(err, ErrPaneClosed) {
+		return pane, nil
+	}
+	return pane, err
+}
+
+// AddCheck adds a pane running p, a repo's check, to the bottom of
+// window's right column, in dir, with its key. The agent pane keeps
+// focus. A check that finished before its pane was labelled closed its
+// pane, which is fine: it left its exit code behind.
+func AddCheck(t Tmux, window, dir string, p Process, key string) (string, error) {
+	pane, err := add(t, window, dir, RoleCheck, p)
+	if errors.Is(err, ErrPaneClosed) {
+		return pane, nil
+	}
+	if err != nil {
+		return pane, err
+	}
+	err = t.SetPaneOption(pane, "@tracks_key", key)
+	if err != nil && gone(t, window, pane) {
 		return pane, nil
 	}
 	return pane, err

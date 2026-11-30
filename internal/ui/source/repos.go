@@ -17,6 +17,8 @@ type (
 	FieldError = repos.FieldError
 	// DevServer is a repo's dev server.
 	DevServer = store.DevServer
+	// Check is a repo's check.
+	Check = store.Check
 )
 
 // Port modes of a dev server.
@@ -28,6 +30,9 @@ const (
 
 // ServerField is the FieldError field of dev server i's field.
 func ServerField(i int, field string) string { return repos.ServerField(i, field) }
+
+// CheckField is the FieldError field of check i's field.
+func CheckField(i int, field string) string { return repos.CheckField(i, field) }
 
 // DefaultBase is the base branch of a repo saved without one.
 const DefaultBase = repos.DefaultBase

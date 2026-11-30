@@ -46,6 +46,7 @@ func newRoot(version string) *cobra.Command {
 		newPanesCmd(),
 		newCloseCmd(),
 		newSetupCmd(),
+		newCheckCmd(),
 		newUpCmd(),
 		newDownCmd(),
 		newLogsCmd(),

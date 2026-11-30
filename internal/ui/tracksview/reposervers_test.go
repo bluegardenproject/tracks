@@ -66,7 +66,10 @@ func TestAddingSetupAndServers(t *testing.T) {
 		t.Fatalf("%d servers after removing the first; want 1", len(m.repos.form.servers))
 	}
 
-	m = press(t, m, "Save")
+	for m.repos.form.focus != fieldSave {
+		m = settle(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	got := f.entries[0].Repo
 	want := []source.DevServer{{Name: "storybook", PortMode: source.PortAssigned}}
 	if got.Setup != "pnpm install" || !slices.Equal(got.Servers, want) {

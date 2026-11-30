@@ -66,6 +66,8 @@ func TestPaneActivity(t *testing.T) {
 		{tmux.Pane{Role: trackwin.RoleDevServer, PID: 30}, "running"},
 		{tmux.Pane{Role: trackwin.RoleSetup, PID: 30, State: "running"}, "setup running"},
 		{tmux.Pane{Role: trackwin.RoleSetup, PID: 30, State: "failed 2"}, "setup failed 2"},
+		{tmux.Pane{Role: trackwin.RoleCheck, PID: 30, State: "running"}, "check running"},
+		{tmux.Pane{Role: trackwin.RoleCheck, PID: 30, State: "failed 3"}, "check failed 3"},
 	} {
 		if got := paneActivity(tc.pane, snap); got != tc.want {
 			t.Errorf("paneActivity(%+v) = %q, want %q", tc.pane, got, tc.want)

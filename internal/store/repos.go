@@ -20,8 +20,10 @@ type Repo struct {
 	CodeOwner string
 	// Prefix goes before the name of a track in this repo and at most
 	// one other, as typed with a space after it; "" for none.
-	Prefix    string
-	Servers   []DevServer
+	Prefix  string
+	Servers []DevServer
+	// Checks are what tracks check runs, in their order.
+	Checks    []Check
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -50,8 +52,12 @@ func (s *Store) Repos(ctx context.Context) ([]Repo, error) {
 	if err != nil {
 		return nil, err
 	}
+	checks, err := s.checks(ctx, "")
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
-		out[i].Servers = servers[out[i].ID]
+		out[i].Servers, out[i].Checks = servers[out[i].ID], checks[out[i].ID]
 	}
 	return out, nil
 }
@@ -66,11 +72,15 @@ func (s *Store) Repo(ctx context.Context, id int64) (Repo, error) {
 		return Repo{}, err
 	}
 	servers, err := s.devServers(ctx, "WHERE repo_id = ?", id)
-	r.Servers = servers[id]
+	if err != nil {
+		return Repo{}, err
+	}
+	checks, err := s.checks(ctx, "WHERE repo_id = ?", id)
+	r.Servers, r.Checks = servers[id], checks[id]
 	return r, err
 }
 
-// AddRepo stores r and its dev servers as a new repo and returns it
+// AddRepo stores r, its dev servers and its checks as a new repo and returns it
 // with its ID and times.
 func (s *Store) AddRepo(ctx context.Context, r Repo) (Repo, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -92,14 +102,17 @@ func (s *Store) AddRepo(ctx context.Context, r Repo) (Repo, error) {
 	if err := putDevServers(ctx, tx, id, r.Servers); err != nil {
 		return Repo{}, err
 	}
+	if err := putChecks(ctx, tx, id, r.Checks); err != nil {
+		return Repo{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Repo{}, err
 	}
 	return s.Repo(ctx, id)
 }
 
-// UpdateRepo stores r's fields under its ID, replacing its dev servers,
-// and returns the result.
+// UpdateRepo stores r's fields under its ID, replacing its dev servers
+// and checks, and returns the result.
 func (s *Store) UpdateRepo(ctx context.Context, r Repo) (Repo, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -118,6 +131,9 @@ func (s *Store) UpdateRepo(ctx context.Context, r Repo) (Repo, error) {
 		return Repo{}, ErrNotFound
 	}
 	if err := putDevServers(ctx, tx, r.ID, r.Servers); err != nil {
+		return Repo{}, err
+	}
+	if err := putChecks(ctx, tx, r.ID, r.Checks); err != nil {
 		return Repo{}, err
 	}
 	if err := tx.Commit(); err != nil {

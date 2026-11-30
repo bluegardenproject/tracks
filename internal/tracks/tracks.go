@@ -176,6 +176,8 @@ type Service struct {
 	Setups SetupPanes
 	// Servers runs the repos' dev servers; nil runs none.
 	Servers ServerPanes
+	// Checkers runs the repos' checks; nil runs none.
+	Checkers CheckPanes
 	// Snapshot reads the processes and the ports they listen on; nil
 	// asks the system.
 	Snapshot func(ctx context.Context) (procs.Snapshot, error)
@@ -219,6 +221,10 @@ type Service struct {
 	// serverMu keeps one Up or Down looking at and changing panes at a
 	// time, so a server never starts twice.
 	serverMu sync.Mutex
+	// checkMu guards checkRuns, the checks running, by track and key, so
+	// a check never runs twice at once in a track.
+	checkMu   sync.Mutex
+	checkRuns map[string]*checkRun
 	// reporting keeps one Report reading and writing a state at a time.
 	reporting sync.Mutex
 	// episodes are the open side tracks' statuses since they last
@@ -480,6 +486,14 @@ func (w TmuxWindows) AddSetup(window, dir string, p trackwin.Process) error {
 }
 
 func (w TmuxWindows) ClosePane(pane string) error { return w.Tmux.KillPane(pane) }
+
+func (w TmuxWindows) AddCheck(window, dir string, p trackwin.Process, key string) error {
+	pane, err := trackwin.AddCheck(w.Tmux, window, dir, p, key)
+	if err != nil && pane != "" {
+		_ = w.Tmux.KillPane(pane)
+	}
+	return err
+}
 
 func (w TmuxWindows) Respawn(window string, s trackwin.Spec) (trackwin.Window, error) {
 	return trackwin.Respawn(w.Tmux, window, s)

@@ -255,6 +255,12 @@ func (m Model) pressField(field formField) (Model, tea.Cmd) {
 	if f.isInput(field) {
 		return m.leaveField(1)
 	}
+	if i, k, ok := field.check(); ok {
+		if i < len(f.checks) && k == checkRemove {
+			return m, f.removeCheck(i)
+		}
+		return m, nil
+	}
 	if i, k, ok := field.server(); ok && i < len(f.servers) {
 		switch k {
 		case serverMode:
@@ -272,6 +278,8 @@ func (m Model) pressField(field formField) (Model, tea.Cmd) {
 		return m, f.removeSetup()
 	case fieldAddServer:
 		return m, f.addServer()
+	case fieldAddCheck:
+		return m, f.addCheck()
 	case fieldDrafts:
 		f.drafts = !f.drafts
 	case fieldSave, fieldPromptSave:

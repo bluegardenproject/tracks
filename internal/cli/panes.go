@@ -251,13 +251,15 @@ func trackPanes(t *tmux.Client, w trackwin.Info) ([]tmux.Pane, error) {
 	return column, nil
 }
 
-// paneLabel names p's role, and its server or setup.
+// paneLabel names p's role, and its server or check.
 func paneLabel(p tmux.Pane) string {
 	switch {
 	case p.Role == trackwin.RoleDevServer && p.Key != "":
 		return "dev server " + p.Key
 	case p.Role == trackwin.RoleDevServer:
 		return "dev server"
+	case p.Role == trackwin.RoleCheck && p.Key != "":
+		return "check " + p.Key
 	case p.Role == trackwin.RoleReviewer && trackwin.HandleOf(p.Track, p.Session) != "":
 		return "reviewer @" + trackwin.HandleOf(p.Track, p.Session)
 	}
@@ -291,6 +293,10 @@ func paneActivity(p tmux.Pane, snap procs.Snapshot) string {
 		parts = append(parts, "setup running")
 	case p.Role == trackwin.RoleSetup:
 		parts = append(parts, "setup "+p.State)
+	case p.Role == trackwin.RoleCheck && strings.HasPrefix(p.State, tracks.CheckFailed):
+		parts = append(parts, "check "+p.State)
+	case p.Role == trackwin.RoleCheck:
+		parts = append(parts, "check running")
 	case p.Role == trackwin.RoleDevServer && strings.HasPrefix(p.State, tracks.ServerExited):
 		parts = append(parts, "stopped ("+p.State+")")
 	case p.Role == trackwin.RoleDevServer:

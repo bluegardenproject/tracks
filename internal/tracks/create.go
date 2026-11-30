@@ -145,7 +145,7 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 	start, err := engine.Command(setup.spec(agents.Spec{
 		Track: t, Program: info.Program, Auto: conf.AutoMode(), DraftPRs: drafts, Side: s.sideSpec(ctx, t),
 		SocketDir: s.SocketDir, BinDir: s.BinDir, Setup: s.hasSetup(ctx, t.Repos),
-		DevServers: s.hasDevServers(ctx, t.Repos),
+		DevServers: s.hasDevServers(ctx, t.Repos), Checks: s.checkSpec(ctx, t),
 	}))
 	if err != nil {
 		removeWorktrees()
