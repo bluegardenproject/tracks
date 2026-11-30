@@ -22,9 +22,9 @@ type inboxDrawn struct {
 }
 
 // inboxHeight is the inbox frame's height, its borders included; 0
-// without decisions.
+// without decisions, or while an error hides it.
 func (m Model) inboxHeight() int {
-	if len(m.inbox.decisions) == 0 {
+	if len(m.inbox.decisions) == 0 || m.err != "" {
 		return 0
 	}
 	return len(m.drawInbox().lines) + 2
@@ -87,24 +87,22 @@ func (m Model) drawInbox() inboxDrawn {
 	}
 
 	var body []string
-	if b := strings.TrimSpace(d.Body); b != "" {
-		body = append([]string{""}, strings.Split(lipgloss.Wrap(clean(b), width, ""), "\n")...)
+	if b := strings.Trim(d.Body, "\n"); strings.TrimSpace(b) != "" {
+		body = []string{""}
+		for _, line := range strings.Split(lipgloss.Wrap(clean(b), width, ""), "\n") {
+			body = append(body, indent+m.fg(theme.TextDefault).Render(line))
+		}
 	}
 	room := m.inboxRows() - len(head) - len(foot)
-	if len(body) > room {
-		keep := max(0, room-1)
+	switch {
+	case len(body) > room && room <= 0:
+		body = nil
+	case len(body) > room:
+		keep := room - 1
 		more := len(body) - keep
 		body = append(body[:keep], indent+m.fg(theme.TextFaint).Render(fmt.Sprintf("… %d more lines · b shows all", more)))
-		if room <= 0 {
-			body = nil
-		}
-	} else if in.unfold && len(body) > 0 {
+	case in.unfold && len(body) > 0:
 		body = append(body, indent+m.fg(theme.TextFaint).Render("b folds"))
-	}
-	for i, line := range body {
-		if line != "" && !strings.HasPrefix(line, indent) {
-			body[i] = indent + m.fg(theme.TextDefault).Render(line)
-		}
 	}
 
 	out := inboxDrawn{lines: append(append(head, body...), foot...)}
@@ -142,7 +140,7 @@ func (m Model) inboxFrame() []string {
 // button's index, or the reply field.
 func (m Model) inboxClick(x, y int) int {
 	h := m.inboxHeight()
-	if h == 0 || y < 1 || y >= h-1 {
+	if h == 0 || m.err != "" || y < 1 || y >= h-1 {
 		return -1
 	}
 	drawn := m.drawInbox()

@@ -2,10 +2,10 @@ package tracks
 
 import (
 	"context"
-	"github.com/bluegardenproject/tracks/internal/decision"
 	"sync"
 	"time"
 
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"

@@ -76,7 +76,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case answeredMsg:
 		return m.answered(msg), nil
 	case tea.KeyPressMsg:
-		if m.inbox.focused {
+		if m.inbox.focused && m.err == "" {
 			return m.inboxKey(msg)
 		}
 		return m.key(msg.String())
