@@ -145,6 +145,10 @@ func TestHeldGitHubEventsInSignals(t *testing.T) {
 	if sig, err := f.svc.Signals(ctx, "r"); err != nil || !sig.Held {
 		t.Errorf("Signals %+v, %v; want them held, for Collect messages", sig, err)
 	}
+	f.svc.setHeld("r", []relay.Message{{From: relay.UserHandle}})
+	if sig, err := f.svc.Signals(ctx, "r"); err != nil || !sig.Held {
+		t.Errorf("Signals %+v, %v; want the user's answer held, for Collect messages", sig, err)
+	}
 	f.svc.setHeld("r", nil)
 	if sig, err := f.svc.Signals(ctx, "r"); err != nil || sig.Held {
 		t.Errorf("Signals %+v, %v; want nothing held", sig, err)

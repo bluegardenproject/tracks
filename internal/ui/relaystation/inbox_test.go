@@ -215,3 +215,24 @@ func TestAnErrorHidesTheInbox(t *testing.T) {
 		t.Errorf("with the relay unreadable, Enter sent %+v:\n%s", rec.sent, plain(m))
 	}
 }
+
+func TestManyOptionsWrap(t *testing.T) {
+	d := merge(3)
+	d.Options = []string{"Merge #283, then #284", "Merge #284, then #283", "Merge both at once", "Hold both", "Close #284"}
+	rec := &answers{}
+	m := inboxRun(rec, 60, 40, withDecisions(d))
+	out := plain(m)
+	for _, o := range append(d.Options, "Chat about this") {
+		if !strings.Contains(out, " "+o+" ") {
+			t.Errorf("option %q cut off:\n%s", o, out)
+		}
+	}
+	for y, line := range strings.Split(out, "\n") {
+		if x := strings.Index(line, " Close #284 "); x >= 0 {
+			inboxRun(rec, 60, 40, withDecisions(d), tea.MouseClickMsg{X: len([]rune(line[:x])) + 1, Y: y, Button: tea.MouseLeft})
+		}
+	}
+	if len(rec.sent) != 1 || rec.sent[0].Option != "Close #284" {
+		t.Errorf("a click on a button of the second row sent %+v", rec.sent)
+	}
+}

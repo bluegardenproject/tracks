@@ -146,8 +146,8 @@ func runOf(runs []reviewerRunState, handle string) string {
 
 // Signals are what a track's Platform shows under Signals: its PRs with
 // open comments, how many relay messages the user hasn't seen, and
-// whether @github's events wait for a held pointer, which Collect
-// messages sends.
+// whether @github's events or the user's answers wait for a held
+// pointer, which Collect messages sends: neither has a train's row.
 type Signals struct {
 	PRs      []PRSignal
 	RelayNew int
@@ -167,7 +167,8 @@ func (s *Service) Signals(ctx context.Context, id string) (Signals, error) {
 	s.mu.Lock()
 	prs := prSignals(t, s.comments[id])
 	s.mu.Unlock()
-	return Signals{PRs: prs, RelayNew: n, Held: s.heldFrom(id, relay.GitHubHandle)}, nil
+	held := s.heldFrom(id, relay.GitHubHandle) || s.heldFrom(id, relay.UserHandle)
+	return Signals{PRs: prs, RelayNew: n, Held: held}, nil
 }
 
 // trainsKey is what of trains a Platform shows, to tell a change.

@@ -98,6 +98,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.press(c)
 		}
 		if i := m.messageAt(mouse.Y); i >= 0 {
+			m.inbox.focused, m.inbox.control = false, 0
+			m.inbox.reply.Blur()
 			m.selected = i
 			return m.toggle(), nil
 		}
