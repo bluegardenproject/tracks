@@ -37,7 +37,7 @@ func indicators(rows int) bool { return rows >= 3 }
 // blocks: the first block from which the rest fit, under the line that
 // says how many are above. The last block always shows.
 func maxOffset(blocks []block, rows int) int {
-	if len(blocks) == 0 {
+	if len(blocks) == 0 || rows <= 0 {
 		return 0
 	}
 	rest := 0
