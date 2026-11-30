@@ -108,7 +108,7 @@ func (s *Service) reviewerTrain(id string, run reviewerRunState) (train.Train, b
 		return train.Train{}, false
 	}
 	return train.Train{Track: id, Handle: run.handle, Agent: train.Reviewer, Engine: engineName(run.sess),
-		Target: run.target, Status: status, Outcome: outcome, Held: s.heldFrom(id, run.handle)}, true
+		Target: run.target, Status: status, Outcome: outcome, Held: s.heldFrom(id, run.handle), Asking: f.Asking}, true
 }
 
 // EndTrain ends track id's train handle and closes its pane, as its End
