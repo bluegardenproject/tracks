@@ -19,7 +19,7 @@ import (
 func newSideCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "side",
-		Short: "start, list and end this track's side tracks",
+		Short: "start, list, end and restart this track's side tracks",
 		Long: "A side track is a Work track this track, its main track, starts to write code in parallel: its own " +
 			"worktree, branch, window, agent, review and pull request. It joins this track's relay with a handle " +
 			"of its own, reports there, and reads what this track sends it. Run inside a track: the main track " +
@@ -31,7 +31,7 @@ func newSideCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(newSideNewCmd(), newSideListCmd(), newSideEndCmd())
+	cmd.AddCommand(newSideNewCmd(), newSideListCmd(), newSideEndCmd(), newSideRestartCmd())
 	return cmd
 }
 
@@ -146,6 +146,31 @@ func newSideEndCmd() *cobra.Command {
 				return err
 			}
 			_, err = fmt.Fprintf(c.OutOrStdout(), "Ended %s, @%s.\n", st.Name, st.Handle)
+			return err
+		},
+	}
+}
+
+func newSideRestartCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "restart <handle>",
+		Short: "start the agent of one of this track's side tracks again once it exited",
+		Long: "Starts the agent of a side track of this track again, by its handle or a prefix only it has, " +
+			"as tracks restart does for a track: in its pane, on the same session. Only once its agent exited; " +
+			"Tracks tells this track on the relay when one does.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			client, id, err := trackClient("side restart")
+			if err != nil {
+				return err
+			}
+			st, err := client.SideRestart(c.Context(), id, args[0], func(step string) {
+				fmt.Fprintln(c.ErrOrStderr(), step)
+			})
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(c.OutOrStdout(), "Restarted %s, @%s.\n", st.Name, st.Handle)
 			return err
 		},
 	}

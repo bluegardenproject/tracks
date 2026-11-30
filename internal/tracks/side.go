@@ -151,12 +151,41 @@ func (s *Service) sideNotice(ctx context.Context, t track.Track, e track.Event) 
 // window closes, and its worktrees and record stay, so the Station can
 // resume it. It returns the side track.
 func (s *Service) EndSide(ctx context.Context, id, to string) (track.Track, error) {
+	st, err := s.sideOf(ctx, id, to, "ends")
+	if err != nil {
+		return st, err
+	}
+	if !st.Open() {
+		return st, Problem("@" + st.Side + ", side track " + st.Name + ", has already ended.")
+	}
+	return st, s.End(ctx, st.ID)
+}
+
+// RestartSide starts the agent of main track id's side track named to
+// again, as Restart does a track's, once it exited. It returns the side
+// track.
+func (s *Service) RestartSide(ctx context.Context, id, to string, progress func(string)) (track.Track, error) {
+	st, err := s.sideOf(ctx, id, to, "restarts")
+	if err != nil {
+		return st, err
+	}
+	if !st.Open() {
+		return st, Problem("@" + st.Side + ", side track " + st.Name + ", has ended: the user can resume it on the Station.")
+	}
+	_, err = s.Restart(ctx, st.ID, progress)
+	return st, err
+}
+
+// sideOf is main track id's side track named to, its handle or a prefix
+// only one of its side tracks has, for the main track to act on as
+// does says: "ends", "restarts".
+func (s *Service) sideOf(ctx context.Context, id, to, does string) (track.Track, error) {
 	main, err := s.relayTrack(ctx, id)
 	if err != nil {
 		return track.Track{}, err
 	}
 	if side.Is(main) {
-		return track.Track{}, Problem(main.Name + " is a side track: only its main track ends side tracks.")
+		return track.Track{}, Problem(main.Name + " is a side track: only its main track " + does + " side tracks.")
 	}
 	sides, err := s.Store.SideTracks(ctx, main.ID)
 	if err != nil {
@@ -173,9 +202,5 @@ func (s *Service) EndSide(ctx context.Context, id, to string) (track.Track, erro
 	case err != nil:
 		return track.Track{}, Problem("No side track of " + main.Name + " is called " + to + ": tracks side list lists them.")
 	}
-	st := sides[slices.IndexFunc(sides, func(st track.Track) bool { return st.Side == handle })]
-	if !st.Open() {
-		return st, Problem("@" + handle + ", side track " + st.Name + ", has already ended.")
-	}
-	return st, s.End(ctx, st.ID)
+	return sides[slices.IndexFunc(sides, func(st track.Track) bool { return st.Side == handle })], nil
 }

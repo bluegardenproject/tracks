@@ -5,11 +5,12 @@ import "context"
 // SideNew makes a side track, as Create makes a track: a method of its
 // own, so a daemon from before side tracks refuses it rather than make
 // a track that isn't one. SideList lists a main track's side tracks;
-// SideEnd ends one of them.
+// SideEnd ends one of them, SideRestart starts its agent again.
 const (
-	SideNew  = "side-new"
-	SideList = "side-list"
-	SideEnd  = "side-end"
+	SideNew     = "side-new"
+	SideList    = "side-list"
+	SideEnd     = "side-end"
+	SideRestart = "side-restart"
 )
 
 // SideEndParams names the side track to end: its main track, and its
@@ -24,6 +25,13 @@ type SideEndResult struct {
 	Name   string `json:"name"`
 	Handle string `json:"handle"`
 }
+
+// SideRestartParams names the side track whose agent to start again, as
+// SideEndParams names one to end; SideRestartResult is that side track.
+type (
+	SideRestartParams = SideEndParams
+	SideRestartResult = SideEndResult
+)
 
 // SideTrack is one of a main track's side tracks, as tracks side list
 // shows it.
@@ -72,4 +80,11 @@ func (c Client) Sides(ctx context.Context, id string) (SideListResult, error) {
 func (c Client) SideEnd(ctx context.Context, id, handle string) (SideEndResult, error) {
 	var r SideEndResult
 	return r, c.Call(ctx, SideEnd, SideEndParams{ID: id, Handle: handle}, &r, nil)
+}
+
+// SideRestart starts the agent of main track id's side track handle
+// again, and returns the side track.
+func (c Client) SideRestart(ctx context.Context, id, handle string, progress func(string)) (SideRestartResult, error) {
+	var r SideRestartResult
+	return r, c.Call(ctx, SideRestart, SideRestartParams{ID: id, Handle: handle}, &r, progress)
 }

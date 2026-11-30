@@ -391,38 +391,133 @@ func TestMainTrackEndsItsSideTrack(t *testing.T) {
 	}
 }
 
-// A side track that turns to needing the user, or fails, tells its main
-// track with an event that wakes its agent; the change alone, once.
-func TestSideTrackStatusTellsItsMainTrack(t *testing.T) {
+// A side track that needs someone tells its main track with an event
+// that wakes its agent, once an episode: as its agent exits, and once
+// it has waited for an answer for a minute.
+func TestWatchSidesTellsTheMainTrack(t *testing.T) {
 	ctx := context.Background()
 	f, main, st := sideFixture(t)
-	events := func() []string {
+	now := time.UnixMilli(1_790_000_000_000)
+	f.svc.Now = func() time.Time { return now }
+	pr := track.PR{URL: "https://github.com/acme/api/pull/7", Repo: "acme/api", Number: 7, State: track.PRDraft}
+	if _, err := f.store.AddPR(ctx, st.ID, pr, now); err != nil {
+		t.Fatal(err)
+	}
+	events := func() []relay.Message {
 		t.Helper()
-		msgs, err := f.store.RelayUnread(ctx, main.ID, relay.TrackHandle)
+		msgs, err := f.svc.RelayRead(ctx, main.ID, relay.TrackHandle)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out []string
+		var out []relay.Message
 		for _, m := range msgs {
 			if m.Kind == relay.Event && m.From == relay.TracksHandle {
-				out = append(out, m.Body)
+				out = append(out, m)
 			}
 		}
 		return out
 	}
-	for _, e := range []track.Event{track.AgentWaiting, track.AgentWaiting, track.AgentWorking, track.AgentFailed} {
-		if err := f.svc.Report(ctx, st.ID, e); err != nil {
+	step := func(d time.Duration, es ...track.Event) []relay.Message {
+		t.Helper()
+		now = now.Add(d)
+		for _, e := range es {
+			if err := f.svc.Report(ctx, st.ID, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := f.svc.WatchSides(ctx); err != nil {
 			t.Fatal(err)
 		}
+		return events()
 	}
-	want := []string{side.NeedsUser(st), side.Failed(st)}
-	if got := events(); !slices.Equal(got, want) {
-		t.Errorf("main track's relay events %q; want %q", got, want)
+	events()
+	if got := step(0, track.AgentWaiting); len(got) != 0 {
+		t.Errorf("a prompt just opened: %+v; want no event yet", got)
+	}
+	if got := step(30*time.Second, track.AgentWorking, track.AgentWaiting); len(got) != 0 {
+		t.Errorf("a prompt answered, another opened: %+v; want no event yet", got)
+	}
+	if got := step(50 * time.Second); len(got) != 0 {
+		t.Errorf("the new prompt waited 50s: %+v; want no event yet", got)
+	}
+	got := step(10 * time.Second)
+	if len(got) != 1 || got[0].To != relay.TrackHandle || got[0].Outcome != relay.NeedsInput ||
+		!slices.Equal(got[0].Refs.PRs, []string{pr.URL}) || !strings.Contains(got[0].Body, "tell the user") {
+		t.Fatalf("a prompt waited a minute: %+v; want one event to @track, needs-input, about its PR", got)
+	}
+	if got := step(time.Hour); len(got) != 0 {
+		t.Errorf("waiting on: %+v; want no second event", got)
+	}
+
+	for i := range f.windows.windows {
+		if f.windows.windows[i].Track == st.ID {
+			f.windows.windows[i].Exit = "137"
+		}
+	}
+	got = step(time.Second, track.AgentFailed)
+	if len(got) != 1 || got[0].Outcome != "" || !strings.Contains(got[0].Body, "code 137") ||
+		!strings.Contains(got[0].Body, "tracks side restart "+st.Side) {
+		t.Fatalf("its agent failed: %+v; want one event with its code and the restart", got)
+	}
+	if got := step(time.Hour); len(got) != 0 {
+		t.Errorf("failed on: %+v; want no second event", got)
+	}
+	f.svc.episodes = nil
+	if got := step(time.Second); len(got) != 0 {
+		t.Errorf("after the daemon started again: %+v; want the failure told once", got)
+	}
+
+	got = step(time.Second, track.Resumed, track.AgentExited)
+	if len(got) != 1 || !strings.Contains(got[0].Body, "agent exited") {
+		t.Errorf("restarted, then exited: %+v; want one event", got)
 	}
 	if err := f.svc.Report(ctx, main.ID, track.AgentWaiting); err != nil {
 		t.Fatal(err)
 	}
-	if got := events(); len(got) != len(want) {
-		t.Errorf("a main track's own status posted %q", got[len(want):])
+	if got := step(time.Hour); len(got) != 0 {
+		t.Errorf("a main track's own status posted %+v", got)
+	}
+}
+
+// A main track restarts its own side track's agent once it exited, and
+// no other.
+func TestRestartSide(t *testing.T) {
+	ctx := context.Background()
+	f, main, st := sideFixture(t)
+	var problem Problem
+	exit := func(code string) {
+		for i := range f.windows.windows {
+			if f.windows.windows[i].Track == st.ID {
+				f.windows.windows[i].Exit = code
+			}
+		}
+	}
+	if _, err := f.svc.RestartSide(ctx, main.ID, st.Side, func(string) {}); err == nil || !strings.HasSuffix(err.Error(), "'s agent is still running.") {
+		t.Errorf("restarting a running side track: %v", err)
+	}
+	if _, err := f.svc.RestartSide(ctx, st.ID, st.Side, func(string) {}); !errors.As(err, &problem) || !strings.Contains(err.Error(), "only its main track restarts") {
+		t.Errorf("a side track restarting one: %v; want a Problem", err)
+	}
+	if _, err := f.svc.RestartSide(ctx, main.ID, "side-nope", func(string) {}); !errors.As(err, &problem) || !strings.Contains(err.Error(), "tracks side list") {
+		t.Errorf("an unknown handle: %v; want a Problem pointing to the list", err)
+	}
+
+	exit("0")
+	if _, err := f.svc.CheckExits(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.RestartSide(ctx, main.ID, "@"+st.Side, func(string) {})
+	if err != nil || got.ID != st.ID || len(f.windows.respawned) != 1 {
+		t.Fatalf("RestartSide: %+v, %v, respawned %d; want its agent started again", got, err, len(f.windows.respawned))
+	}
+	if saved, _ := f.store.Track(ctx, st.ID); saved.Status() != track.Active {
+		t.Errorf("after RestartSide the side track is %s; want active", saved.Status().ID)
+	}
+
+	if _, err := f.svc.EndSide(ctx, main.ID, st.Side); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.RestartSide(ctx, main.ID, st.Side, func(string) {}); !errors.As(err, &problem) || !strings.Contains(err.Error(), "has ended") {
+		t.Errorf("an ended side track: %v; want a Problem", err)
 	}
 }

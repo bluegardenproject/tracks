@@ -17,6 +17,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/procs"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
+	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/tmux"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -220,6 +221,11 @@ type Service struct {
 	serverMu sync.Mutex
 	// reporting keeps one Report reading and writing a state at a time.
 	reporting sync.Mutex
+	// episodes are the open side tracks' statuses since they last
+	// changed, and whether their main tracks heard of them; episodeMu
+	// guards them.
+	episodeMu sync.Mutex
+	episodes  map[string]side.Episode
 	// siblingMu keeps one side track's message to another counting and
 	// adding at a time, so a pair never passes its limit.
 	siblingMu sync.Mutex
