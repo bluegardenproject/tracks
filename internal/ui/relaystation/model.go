@@ -95,6 +95,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c := m.inboxClick(mouse.X, mouse.Y); c >= 0 {
 			m.inbox.focused = true
 			m.inbox.control = c
+			if c != m.inbox.replyField() {
+				m.inbox.reply.Blur()
+			}
 			return m.press(c)
 		}
 		if i := m.messageAt(mouse.Y); i >= 0 {
@@ -115,8 +118,10 @@ func (m Model) load(l Loaded) Model {
 		m.err = l.Err.Error()
 		return m
 	}
-	m = m.loadDecisions(l.Decisions)
+	// Before the inbox changes the relay's height, which moves its end.
 	follow := !m.loaded || m.atEnd() && m.selected == len(m.msgs)-1
+	m.err = ""
+	m = m.loadDecisions(l.Decisions)
 	var selectedID int64
 	if m.selected >= 0 && m.selected < len(m.msgs) {
 		selectedID = m.msgs[m.selected].ID

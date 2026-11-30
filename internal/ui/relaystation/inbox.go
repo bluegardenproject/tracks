@@ -74,6 +74,7 @@ func (m Model) loadDecisions(ds []decision.Decision) Model {
 		in.current = 0
 		in.control, in.unfold, in.notice = 0, false, ""
 		in.reply.SetValue("")
+		in.reply.Blur()
 	}
 	switch {
 	case len(ds) == 0:
