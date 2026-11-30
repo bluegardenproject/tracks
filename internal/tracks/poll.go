@@ -27,6 +27,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		// Saved is saved: told even when the poll is cancelled.
 		done := context.WithoutCancel(ctx)
 		s.dropEchoes(done, found)
+		s.notifyChanges(done, found.changes)
 		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events))
 	}()
 	tracks, err := s.branchTracks(ctx)
@@ -113,7 +114,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 			if err != nil {
 				return err
 			}
-			s.notify(prNotice(b.t.ID, b.t.Name, pr, was))
+			found.changes = append(found.changes, prChange{b.t.ID, b.t.Name, pr, was})
 			var post *track.Track
 			if b.t.Open() || side.Is(b.t) {
 				post = &b.t
@@ -153,9 +154,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		if err != nil {
 			return err
 		}
-		if err := s.notifyPR(ctx, p.TrackID, p.PR, was); err != nil {
-			return err
-		}
+		found.changes = append(found.changes, prChange{p.TrackID, "", p.PR, was})
 		if err := s.prHealth(ctx, p.TrackID, p.PR, was, post, found); err != nil {
 			return err
 		}
@@ -164,10 +163,31 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 }
 
 // pollFound is what a poll found on the PRs it saved: their merges, to
-// restack on, and their events, to tell once it restacked.
+// restack on, their events, to tell once it restacked, and their
+// changes of state, to notify of.
 type pollFound struct {
-	merged []mergedPR
-	events []polledEvent
+	merged  []mergedPR
+	events  []polledEvent
+	changes []prChange
+}
+
+// prChange is track id's PR pr, which was in state was; name is the
+// track's, "" until it's looked up.
+type prChange struct {
+	id, name string
+	pr       track.PR
+	was      track.PRState
+}
+
+// notifyChanges notifies of changes, which a poll found.
+func (s *Service) notifyChanges(ctx context.Context, changes []prChange) {
+	for _, c := range changes {
+		if c.name != "" {
+			s.notify(prNotice(c.id, c.name, c.pr, c.was))
+			continue
+		}
+		_ = s.notifyPR(ctx, c.id, c.pr, c.was)
+	}
 }
 
 // mergedPR is a PR a poll saw merge, track id's.

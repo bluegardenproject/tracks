@@ -21,6 +21,7 @@ func (s *Service) SeePRs(ctx context.Context, id string, urls []string) error {
 	} else if err != nil {
 		return err
 	}
+	echo := &echoes{s: s}
 	for _, u := range urls {
 		pr, ok := track.ParsePR(u)
 		if !ok || reviewed(t, pr) {
@@ -30,7 +31,8 @@ func (s *Service) SeePRs(ctx context.Context, id string, urls []string) error {
 		if err != nil {
 			return err
 		}
-		if added {
+		// Its side track's PR, announced: the side track's notified.
+		if added && !echo.of(ctx, id, pr.URL) {
 			s.notify(prNotice(id, t.Name, pr, ""))
 		}
 	}

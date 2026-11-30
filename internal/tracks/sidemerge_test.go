@@ -292,3 +292,39 @@ func TestMergeEndNote(t *testing.T) {
 		}
 	}
 }
+
+// The user is notified of a side track's PR once, as the side track's,
+// though the main track's agent announced it too.
+func TestASideTracksPRNotifiesOnce(t *testing.T) {
+	ctx := context.Background()
+	f, main, st := sideFixture(t)
+	var told []string
+	f.svc.Notify = func(n Notice) {
+		if n.Event == settings.NotifyPROpened || n.Event == settings.NotifyPRSettled {
+			told = append(told, n.Title)
+		}
+	}
+	gh := &fakeGitHub{}
+	f.svc.GitHub = gh
+	pr, _ := track.ParsePR("https://github.com/acme/api/pull/231")
+	pr.State = track.PROpen
+	pr.Health = track.Health{Base: "main", HeadBranch: st.Repos[0].Branch}
+	gh.branches = map[string][]track.PR{st.Repos[0].Branch: {pr}}
+	// Its agent's `gh pr create`, then the main track's TRACKS_PR_URL=.
+	for _, id := range []string{st.ID, main.ID} {
+		if err := f.svc.SeePRs(ctx, id, []string{pr.URL}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	merge(gh, st.Repos[0].Branch, pr)
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Tracks: relay-store opened a PR", "Tracks: relay-store's PR was merged"}
+	if strings.Join(told, "\n") != strings.Join(want, "\n") {
+		t.Errorf("notified:\n%s\nwant\n%s", strings.Join(told, "\n"), strings.Join(want, "\n"))
+	}
+}
