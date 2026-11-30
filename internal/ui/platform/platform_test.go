@@ -24,8 +24,7 @@ func update(t *testing.T, m tea.Model, msgs ...tea.Msg) tea.Model {
 }
 
 func view(m tea.Model) string {
-	lines, _ := m.(Model).layout()
-	return escapes.ReplaceAllString(strings.Join(lines, "\n"), "")
+	return escapes.ReplaceAllString(strings.Join(m.(Model).layout().lines, "\n"), "")
 }
 
 // rowOf is the first row showing text.
@@ -40,10 +39,10 @@ func rowOf(t *testing.T, m tea.Model, text string) int {
 	return -1
 }
 
-var size = tea.WindowSizeMsg{Width: 26, Height: 20}
+var size = tea.WindowSizeMsg{Width: 26, Height: 32}
 
 func TestPlatformShowsTheTrainsAndSignals(t *testing.T) {
-	m := update(t, New(Config{Theme: theme.Default()}), size, loadedMsg{
+	m := update(t, New(Config{Theme: theme.Default()}), tea.WindowSizeMsg{Width: 26, Height: 40}, loadedMsg{
 		trains: []Entry{
 			{Handle: "reviewer-527192", Status: track.Done, Outcome: train.Blocked},
 			{Handle: "watch-000001", Status: track.ActionRequired},
@@ -51,15 +50,15 @@ func TestPlatformShowsTheTrainsAndSignals(t *testing.T) {
 		signals: Signals{RelayNew: 2, PRs: []PR{{Index: 0, PR: "PR #12", Action: "solve 3 comments"}, {Index: 1, PR: "PR #13", Action: "sent to the agent", Sent: true}}},
 	})
 	v := view(m)
-	for _, want := range []string{"╭─ Platform ", "reviewer-527192", " done   blocked ", " action required ",
+	for _, want := range []string{"╭─ Grand Central ", "╭─ Trains ", "reviewer-527192", " done   blocked ", " action required ",
 		"╭─ Signals ", "Relay Station · 2 new", "PR #12", " solve 3 comments ", "PR #13", "sent to the agent"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("missing %q:\n%s", want, v)
 		}
 	}
 	lines := strings.Split(v, "\n")
-	if len(lines) != 20 {
-		t.Errorf("%d lines, want the pane's 20", len(lines))
+	if len(lines) != 40 {
+		t.Errorf("%d lines, want the pane's 40", len(lines))
 	}
 	for i, l := range lines {
 		if w := len([]rune(l)); w != 26 {
@@ -72,11 +71,11 @@ func TestThePlatformShowsWithoutTrains(t *testing.T) {
 	m := update(t, New(Config{Theme: theme.Default()}), size, loadedMsg{})
 	v := view(m)
 	lines := strings.Split(v, "\n")
-	if !strings.HasPrefix(lines[0], "╭─ Platform ") || !strings.Contains(lines[1], "│ Trains ") || !strings.Contains(lines[2], "│ empty ") ||
-		!strings.Contains(lines[4], "│ Side Tracks ") || !strings.Contains(lines[5], "│ empty ") || !strings.HasPrefix(lines[10], "╭─ Signals ") {
-		t.Errorf("without trains or side tracks, the Platform says empty under each heading, over Signals, each half the pane:\n%s", v)
+	if !strings.HasPrefix(lines[0], "╭─ Grand Central ") || !strings.Contains(lines[1], "│ empty ") ||
+		!strings.HasPrefix(lines[16], "╭─ Trains ") || !strings.Contains(lines[17], "│ empty ") || !strings.HasPrefix(lines[24], "╭─ Signals ") {
+		t.Errorf("without trains or side tracks, Grand Central and Trains say empty, over Signals:\n%s", v)
 	}
-	if !strings.Contains(lines[11], "│ Relay Station ") {
+	if !strings.Contains(lines[25], "│ Relay Station ") {
 		t.Errorf("without messages, Signals still shows the Relay Station:\n%s", v)
 	}
 	if e := view(update(t, New(Config{Theme: theme.Default()}), size, loadedMsg{err: errors.New("the daemon is gone")})); !strings.Contains(e, "Couldn't read the") || strings.Contains(e, "empty") {
@@ -89,17 +88,17 @@ func TestThePlatformShowsWithoutTrains(t *testing.T) {
 // is muted.
 func TestThePlatformsColours(t *testing.T) {
 	m := update(t, New(Config{Theme: theme.Default()}), size, loadedMsg{signals: Signals{PRs: []PR{{PR: "PR #12", Action: "solve 1 comment"}}}})
-	raw := strings.Join(func() []string { l, _ := m.(Model).layout(); return l }(), "\n")
+	raw := strings.Join(m.(Model).layout().lines, "\n")
 	p := m.(Model).palette
 	fg := func(tok theme.Token, s string) string { return lipgloss.NewStyle().Foreground(p.Color(tok)).Render(s) }
-	for _, want := range []string{fg(theme.BorderDefault, "Platform"), fg(theme.BorderDefault, "Signals"), fg(theme.TextMuted, "empty"),
+	for _, want := range []string{fg(theme.BorderDefault, "Grand Central"), fg(theme.BorderDefault, "Trains"), fg(theme.BorderDefault, "Signals"), fg(theme.TextMuted, "empty"),
 		fg(theme.TableTextDefault, "Relay Station"), fg(theme.TableTextDefault, "PR #12")} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("missing %q in\n%q", want, raw)
 		}
 	}
 	m = update(t, m, loadedMsg{trains: []Entry{{Handle: "reviewer-1", Status: track.Done}}})
-	raw = strings.Join(func() []string { l, _ := m.(Model).layout(); return l }(), "\n")
+	raw = strings.Join(m.(Model).layout().lines, "\n")
 	if want := fg(theme.TableTextDefault, "reviewer-1"); !strings.Contains(raw, want) {
 		t.Errorf("a train's handle isn't in the Station's list colour: %q", raw)
 	}
@@ -268,36 +267,37 @@ func TestTheRelayStationLine(t *testing.T) {
 	}
 }
 
-// A click on a train's handle or badges opens it; the border, the blank
-// rows, Collect messages and below the list don't. A held train's
-// button pushes the trains after it down a row.
+// click is a left click at x, y, its call run and its result taken.
+func click(t *testing.T, m tea.Model, x, y int) (tea.Model, bool) {
+	t.Helper()
+	m, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if cmd == nil {
+		return m, false
+	}
+	if msg := cmd(); msg != nil {
+		m = update(t, m, msg)
+	}
+	return m, true
+}
+
+// A click on a train's handle or badges opens it; the borders, Collect
+// messages and below the list don't. A held train's button pushes the
+// trains after it down a row.
 func TestAClickOpensTheTrain(t *testing.T) {
 	var opened []string
-	m := New(Config{Theme: theme.Default(), Open: func(h string) { opened = append(opened, h) }})
-	var tm tea.Model = m
-	for _, msg := range []tea.Msg{tea.WindowSizeMsg{Width: 26, Height: 20}, loadedMsg{trains: []Entry{
-		{Handle: "reviewer-527192", Status: track.Active, Held: true}, {Handle: "watch-000001", Status: track.Done}}}} {
-		tm, _ = tm.Update(msg)
+	var m tea.Model = update(t, New(Config{Theme: theme.Default(), Open: func(h string) { opened = append(opened, h) }}),
+		tea.WindowSizeMsg{Width: 26, Height: 40}, loadedMsg{trains: []Entry{
+			{Handle: "reviewer-527192", Status: track.Active, Held: true}, {Handle: "watch-000001", Status: track.Done}}})
+	first, collect, second := rowOf(t, m, "reviewer-527192"), rowOf(t, m, "Collect messages"), rowOf(t, m, "watch-000001")
+	if collect != first+2 || second != first+3 {
+		t.Fatalf("want each train on two rows, the held one's button under them:\n%s", view(m))
 	}
-	click := func(y int) {
-		t.Helper()
-		var cmd tea.Cmd
-		tm, cmd = tm.Update(tea.MouseClickMsg{X: 4, Y: y, Button: tea.MouseLeft})
-		if cmd != nil {
-			if msg := cmd(); msg != nil {
-				if _, ok := msg.(actedMsg); ok {
-					tm, _ = tm.Update(msg)
-				}
-			}
-		}
-	}
-	// Row 1 is the Trains heading, 4 Collect messages.
-	for _, y := range []int{0, 1, 2, 3, 5, 6, 7, 8, 11} {
-		click(y)
+	for _, y := range []int{0, first - 1, first, first + 1, collect, second, second + 1, second + 2, 39} {
+		m, _ = click(t, m, 4, y)
 	}
 	for _, x := range []int{0, 25} {
-		if _, cmd := tm.Update(tea.MouseClickMsg{X: x, Y: 2, Button: tea.MouseLeft}); cmd != nil {
-			t.Errorf("a click on the frame's border, column %d, opened a train", x)
+		if _, did := click(t, m, x, first); did {
+			t.Errorf("a click on the frame's border, column %d, did something", x)
 		}
 	}
 	want := "reviewer-527192 reviewer-527192 watch-000001 watch-000001"
@@ -310,24 +310,22 @@ func TestAClickOpensTheTrain(t *testing.T) {
 // open over one client.
 func TestAClickWhileOpeningIsDropped(t *testing.T) {
 	var opened int
-	m := New(Config{Theme: theme.Default(), Open: func(string) { opened++ }})
-	var tm tea.Model = m
-	for _, msg := range []tea.Msg{tea.WindowSizeMsg{Width: 26, Height: 12}, loadedMsg{trains: []Entry{{Handle: "reviewer-527192"}}}} {
-		tm, _ = tm.Update(msg)
-	}
-	tm, first := tm.Update(tea.MouseClickMsg{X: 3, Y: 2, Button: tea.MouseLeft})
-	tm, second := tm.Update(tea.MouseClickMsg{X: 3, Y: 2, Button: tea.MouseLeft})
+	var m tea.Model = update(t, New(Config{Theme: theme.Default(), Open: func(string) { opened++ }}),
+		size, loadedMsg{trains: []Entry{{Handle: "reviewer-527192"}}})
+	y := rowOf(t, m, "reviewer-527192")
+	m, first := m.Update(tea.MouseClickMsg{X: 3, Y: y, Button: tea.MouseLeft})
+	m, second := m.Update(tea.MouseClickMsg{X: 3, Y: y, Button: tea.MouseLeft})
 	if first == nil || second != nil {
 		t.Fatalf("first %v, second %v; want the first click only", first != nil, second != nil)
 	}
-	tm, _ = tm.Update(first())
-	if _, again := tm.Update(tea.MouseClickMsg{X: 3, Y: 2, Button: tea.MouseLeft}); again == nil || opened != 1 {
+	m, _ = m.Update(first())
+	if _, again := m.Update(tea.MouseClickMsg{X: 3, Y: y, Button: tea.MouseLeft}); again == nil || opened != 1 {
 		t.Errorf("after the overlay closed: a click opens again (%v), opened %d", again != nil, opened)
 	}
 }
 
-// A Signals click's notice shows under Signals, not in the Platform's
-// frame above it.
+// A Signals click's notice shows under Signals, not in the frames above
+// it.
 func TestASignalsNoticeShowsInSignals(t *testing.T) {
 	m := update(t, New(Config{Theme: theme.Default(), OpenRelayStation: func() error { return errors.New("no client") }}), size,
 		loadedMsg{trains: []Entry{{Handle: "reviewer-1", Status: track.Done}}})
@@ -339,72 +337,48 @@ func TestASignalsNoticeShowsInSignals(t *testing.T) {
 	}
 }
 
-// The Platform and Signals each take half the pane, Signals an odd row;
-// a list longer than its half is cut, and its hidden rows don't click.
-func TestHalfAndHalf(t *testing.T) {
-	var opened []string
-	m := update(t, New(Config{Theme: theme.Default(), Open: func(h string) { opened = append(opened, h) }}),
-		tea.WindowSizeMsg{Width: 26, Height: 11}, loadedMsg{trains: []Entry{
-			{Handle: "reviewer-527192", Status: track.Active}, {Handle: "watch-000001", Status: track.Done}}})
-	lines := strings.Split(view(m), "\n")
-	if len(lines) != 11 || !strings.HasPrefix(lines[4], "╰") || !strings.HasPrefix(lines[5], "╭─ Signals ") || !strings.HasPrefix(lines[10], "╰") {
-		t.Fatalf("want the Platform in rows 0-4, Signals in 5-10:\n%s", view(m))
-	}
-	if strings.Contains(view(m), "watch-000001") {
-		t.Errorf("the second train fits no more, yet shows:\n%s", view(m))
-	}
-	for y := range 11 {
-		if _, cmd := m.Update(tea.MouseClickMsg{X: 4, Y: y, Button: tea.MouseLeft}); cmd != nil {
-			cmd()
-		}
-	}
-	if got := strings.Join(opened, " "); got != "reviewer-527192 reviewer-527192" {
-		t.Errorf("opened %q; want the first train's two rows only", got)
-	}
-}
-
-// Side tracks show under their heading, after the trains, with the
-// Station's badges; a click on one switches to its window, and why it
-// couldn't shows.
+// Side tracks show in Grand Central, above Trains, with the Station's
+// badges; a click on one switches to its window, and why it couldn't
+// shows there.
 func TestSideTracks(t *testing.T) {
 	var opened []string
 	m := update(t, New(Config{Theme: theme.Default(), OpenSide: func(id string) error {
 		opened = append(opened, id)
 		return errors.New("its window is closed")
-	}}), tea.WindowSizeMsg{Width: 26, Height: 30}, loadedMsg{
-		trains: []Entry{{Handle: "reviewer-527192", Status: track.Done}},
+	}}), size, loadedMsg{
+		trains: []Entry{{Handle: "reviewer-527192", Status: track.Active}},
 		sides: []Side{
 			{ID: "a", Name: "relay-store", Status: track.Active},
 			{ID: "b", Name: "relay-cli", Status: track.Done, PR: track.PRsOpen},
 		},
 	})
 	v := view(m)
-	trains, sides := strings.Index(v, "Trains"), strings.Index(v, "Side Tracks")
-	if trains < 0 || sides < trains || strings.Index(v, "reviewer-527192") > sides || strings.Index(v, "relay-store") < sides {
-		t.Fatalf("want the trains under Trains, then the side tracks under Side Tracks:\n%s", v)
+	trains := strings.Index(v, "╭─ Trains")
+	if !strings.HasPrefix(v, "╭─ Grand Central") || strings.Index(v, "relay-store") > trains || strings.Index(v, "reviewer-527192") < trains {
+		t.Fatalf("want the side tracks in Grand Central, then the trains in Trains:\n%s", v)
 	}
-	if !strings.Contains(v, " done   PR open ") || strings.Contains(v, "empty") {
-		t.Errorf("want relay-cli's badges, and no empty:\n%s", v)
+	if !strings.Contains(v, " done   PR open ") || strings.Contains(v, "empty") || rowOf(t, m, "relay-cli") != rowOf(t, m, "relay-store")+2 {
+		t.Errorf("want relay-cli's badges, no empty, and each side track on two rows:\n%s", v)
 	}
 	for _, text := range []string{"relay-store", "relay-cli"} {
-		next, cmd := m.Update(tea.MouseClickMsg{X: 4, Y: rowOf(t, m, text), Button: tea.MouseLeft})
-		if cmd == nil {
+		next, did := click(t, m, 4, rowOf(t, m, text))
+		if !did {
 			t.Fatalf("a click on %s did nothing", text)
 		}
-		m = update(t, next, cmd())
+		m = next
 	}
 	if strings.Join(opened, " ") != "a b" {
 		t.Errorf("switched to %q, want a b", opened)
 	}
 	v = view(m)
-	if n := strings.Count(v, "its window is closed"); n != 1 || strings.Index(v, "its window is closed") > strings.Index(v, "Signals") {
-		t.Errorf("why it couldn't switch shows %d times, want once, under Side Tracks:\n%s", n, v)
+	if n := strings.Count(v, "its window is closed"); n != 1 || strings.Index(v, "its window is closed") > strings.Index(v, "╭─ Trains") {
+		t.Errorf("why it couldn't switch shows %d times, want once, in Grand Central:\n%s", n, v)
 	}
 	if v := view(update(t, m, loadedMsg{})); strings.Contains(v, "its window is closed") {
 		t.Errorf("with the side tracks gone, their notice stayed:\n%s", v)
 	}
-	if _, cmd := m.Update(tea.MouseClickMsg{X: 4, Y: rowOf(t, m, "Side Tracks"), Button: tea.MouseLeft}); cmd != nil {
-		t.Error("a click on the heading did something")
+	if _, did := click(t, m, 4, 0); did {
+		t.Error("a click on the frame's title did something")
 	}
 }
 
@@ -418,35 +392,29 @@ func TestASideTracksLongStatus(t *testing.T) {
 	if !strings.Contains(v, " action required ") || !strings.Contains(v, "│   PR open ") {
 		t.Fatalf("want the status, then the PR's badge on a row of its own:\n%s", v)
 	}
-	_, cmd := m.Update(tea.MouseClickMsg{X: 4, Y: rowOf(t, m, "PR open"), Button: tea.MouseLeft})
-	if cmd == nil {
-		t.Fatal("a click on the PR's row did nothing")
-	}
-	if cmd(); opened != 1 {
-		t.Errorf("switched %d times, want once", opened)
+	if _, did := click(t, m, 4, rowOf(t, m, "PR open")); !did || opened != 1 {
+		t.Errorf("a click on the PR's row switched %d times, want once", opened)
 	}
 }
 
-// A side track shows its main track under Main Track, instead of Side
-// Tracks, and its button switches to the main track's window.
+// A side track shows its main track under Main Track, in Grand
+// Central's place, and its button switches to the main track's window.
 func TestBackToMainTrack(t *testing.T) {
 	var opened []string
 	m := update(t, New(Config{Theme: theme.Default(), OpenSide: func(id string) error {
 		opened = append(opened, id)
 		return nil
-	}}), tea.WindowSizeMsg{Width: 26, Height: 30}, loadedMsg{
+	}}), size, loadedMsg{
 		sides: []Side{{ID: "main-1", Name: "api-cache", Main: true}},
 	})
 	v := view(m)
-	if !strings.Contains(v, "Main Track") || !strings.Contains(v, "api-cache") || !strings.Contains(v, "Back to main track") ||
-		strings.Contains(v, "Side Tracks") {
-		t.Fatalf("want Main Track, its name and the button, and no Side Tracks:\n%s", v)
+	if !strings.HasPrefix(v, "╭─ Main Track") || !strings.Contains(v, "api-cache") || !strings.Contains(v, "Back to main track") ||
+		strings.Contains(v, "Grand Central") {
+		t.Fatalf("want Main Track, its name and the button, and no Grand Central:\n%s", v)
 	}
-	next, cmd := m.Update(tea.MouseClickMsg{X: 4, Y: rowOf(t, m, "Back to main track"), Button: tea.MouseLeft})
-	if cmd == nil {
+	if _, did := click(t, m, 4, rowOf(t, m, "Back to main track")); !did {
 		t.Fatal("a click on Back to main track did nothing")
 	}
-	update(t, next, cmd())
 	if strings.Join(opened, " ") != "main-1" {
 		t.Errorf("switched to %q, want main-1", opened)
 	}

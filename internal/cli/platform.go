@@ -67,14 +67,18 @@ func newPlatformCmd(version string) *cobra.Command {
 }
 
 // platformEntries are trains, from the daemon, as the Platform shows
-// them.
+// them: the ones still in use alone (train.Listed).
 func platformEntries(trains []rpc.Train, err error) ([]uiplatform.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]uiplatform.Entry, len(trains))
-	for i, t := range trains {
-		out[i] = uiplatform.Entry{Handle: t.Handle, Status: train.StatusOf(t.StatusID), Outcome: train.StatusOf(t.OutcomeID), Held: t.Held}
+	var out []uiplatform.Entry
+	for _, t := range trains {
+		status := train.StatusOf(t.StatusID)
+		if !train.Listed(status, t.Asking, t.Held) {
+			continue
+		}
+		out = append(out, uiplatform.Entry{Handle: t.Handle, Status: status, Outcome: train.StatusOf(t.OutcomeID), Held: t.Held})
 	}
 	return out, nil
 }
