@@ -33,6 +33,12 @@ func TestUnanswered(t *testing.T) {
 	if got, err := f.svc.Unanswered(ctx, a.ID); err != nil || got != nil {
 		t.Errorf("a side track's Unanswered = %v, %v; want none", got, err)
 	}
+	if err := f.svc.Report(ctx, a.ID, track.Ended); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.Unanswered(ctx, main.ID); err != nil || got != nil {
+		t.Errorf("Unanswered with the asker ended = %v, %v; want none", got, err)
+	}
 }
 
 // reopenAll closes every window, as Tracks closing does, then has the
