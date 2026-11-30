@@ -562,7 +562,7 @@ the PRs and the conflicts.
 | Worktree | Its track's, read only | Its own, on a branch of its own |
 | Review and PR | None | Its own `tracks review`, its own PR |
 | In the Station | No | Yes, under its main track |
-| On the main track's Platform | Yes, as a train | Yes, under "Side tracks"; a click switches to its window |
+| On the main track's Platform | Yes, as a train | Yes, under "Side tracks" while it's open (Phase 3); a click switches to its window |
 | On the relay | Yes | Yes, with a handle, `side-000123` by default |
 
 A **main track** is any track with a side track; there's no kind of its
@@ -941,6 +941,56 @@ track's policy has Tracks tell it (built, step 4).
   of the agents.
 - **A cap** on side tracks running at once, a setting: each is a full
   agent with its own reviewer, and the cost adds up.
+
+## Phase 3: Autonomous side tracks
+
+**Status:** agreed in discussion (2026-11-30); step 1 and the Platform
+change are being built.
+
+Side tracks are run by their main track, not by the user: started,
+answered, re-reviewed, rebased, promoted, ended, restarted by it. The
+user hears from the main track, and only about what's theirs to decide.
+So side tracks needn't be easy to reach everywhere: the Station lists
+them all, and the Platform shows only those still open (ended ones are
+hidden; a "3 ended side tracks" hint may come later).
+
+### What needed the user, the first time it ran
+
+The first parallel run (protocol.md's three build steps, 2026-11-27)
+needed the user for:
+
+| What happened | Who acted | What lets the main track handle it |
+|---|---|---|
+| The reviewer's model was switched off; reviews ended in `error` twice | the user, in Settings | the main track learns the review *errored*, not "blocked"; the user gets a notification, since it's the setup, not the code |
+| Migrations merged out of order (they're counted by position) | the user merging, the main track renumbering | a merge order the main track declares, enforced by a gate (step 4) |
+| Prompt wording waiting for the user's OK | the user | a decision inbox (step 3) |
+| Merged side tracks stayed open | the user, then the main track (`tracks side end`) | a setting: end a side track once its PR merges (step 2) |
+| Each merge came as two `@github` messages, the PR's and the side track's | noise | one message per event (step 2) |
+| A side track waiting on a permission prompt, or whose agent exited | nobody noticed: the main track only got "joined" and "left" notices, which don't wake it | events that wake the main track, and `tracks side restart` (step 1) |
+
+### Who decides what
+
+- **The main track, alone**: starting, answering, re-running reviews,
+  rebasing, promoting drafts, ending settled side tracks, restarting
+  exited ones.
+- **The user, through the main track**: merging, prompt and golden-file
+  changes, product decisions, a permission prompt in a side track's
+  window.
+
+### Order
+
+1. **Side tracks' states wake the main track**: `action_required` (after
+   about a minute), `exited` and `error` as events from @tracks to
+   @track, once per episode; `tracks side restart <handle>` for an exited
+   one. With the Platform hiding ended side tracks beside it.
+2. **End on merge**, a setting beside Settings → GitHub's policies; and
+   one `@github` message per event, the side track's.
+3. **A decision inbox**: the main track asks the user as a gate in the
+   Relay Station (approve, deny, or an answer), with a notification,
+   instead of in its chat; the first of protocol.md's programmable
+   messages.
+4. **Merge order and merge gates**: "merge #283, #284, #285 in this
+   order once CI is green: approve?", on 3.
 
 ## Open
 
