@@ -197,7 +197,9 @@ func planChecks(all []RepoCheck, name, repo string, args []string) ([]plannedChe
 			continue
 		}
 		command, err := check.Expand(c.check(), args)
-		if err != nil {
+		if err != nil && severalRepos(all) {
+			return nil, Problem(fmt.Sprintf("In repo %s: %v", c.Repo, err))
+		} else if err != nil {
 			return nil, Problem(err.Error())
 		}
 		out = append(out, plannedCheck{c, command})
