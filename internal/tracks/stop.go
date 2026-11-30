@@ -69,9 +69,8 @@ func groupLiving(ps string, pgid int) bool {
 }
 
 // StopPane stops p's dev server or check, its whole process group, and
-// closes the pane. A pane whose server ended runs only its shell, which
-// closing the pane ends; a check's pane says "failed", never "exited",
-// so its group is stopped.
+// closes the pane. A pane whose server ended, or whose check failed,
+// runs only its shell, which closing the pane ends.
 func (w TmuxWindows) StopPane(p tmux.Pane) error {
 	live, ok, err := livePane(w.Tmux, p.ID)
 	if err != nil {
@@ -80,7 +79,7 @@ func (w TmuxWindows) StopPane(p tmux.Pane) error {
 	if !ok {
 		return nil
 	}
-	if !live.Dead && live.PID > 1 && serverState(live) == ServerRunning {
+	if !live.Dead && live.PID > 1 && paneRunning(live) {
 		if err := stopGroup(live.PID, stopGrace); err != nil {
 			return err
 		}
@@ -94,7 +93,16 @@ func (w TmuxWindows) StopPane(p tmux.Pane) error {
 	return nil
 }
 
-// StopServers stops the dev servers in window, all at once.
+// paneRunning reports whether p, a dev server's or a check's pane, still
+// runs its command rather than only a shell.
+func paneRunning(p tmux.Pane) bool {
+	if p.Role == trackwin.RoleCheck {
+		return !strings.HasPrefix(p.State, CheckFailed)
+	}
+	return serverState(p) == ServerRunning
+}
+
+// StopServers stops the dev servers and checks in window, all at once.
 func (w TmuxWindows) StopServers(window string) error {
 	panes, err := w.Tmux.ListPanes(window)
 	if err != nil {
@@ -103,7 +111,7 @@ func (w TmuxWindows) StopServers(window string) error {
 	var wg sync.WaitGroup
 	errs := make([]error, len(panes))
 	for i, p := range panes {
-		if p.Role != trackwin.RoleDevServer {
+		if p.Role != trackwin.RoleDevServer && p.Role != trackwin.RoleCheck {
 			continue
 		}
 		wg.Go(func() { errs[i] = w.StopPane(p) })
