@@ -97,7 +97,7 @@ func (s *Service) startCheck(id, window string, c plannedCheck, several bool) (s
 		return "", err
 	}
 	if p, ok := checkPane(panes, c.key()); ok {
-		if err := s.Checkers.ClosePane(p.ID); err != nil {
+		if err := s.Checkers.StopPane(p); err != nil {
 			return "", err
 		}
 	}
