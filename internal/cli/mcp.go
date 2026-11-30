@@ -177,9 +177,10 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			Description: "Run one of the checks the user declared for this track's repos, such as its tests or its " +
 				"linter, in a pane of the track outside your sandbox, and wait for it: at most " +
 				fmtDuration(tracks.CheckTimeout) + ". name picks the check; without one, every check runs in turn. " +
-				"args go to a check whose command takes them, each quoted. It returns how it went, the last lines of " +
+				"args go to a check whose command takes them, each quoted; repo narrows to one repo's checks. " +
+				"It returns how it went, the last lines of " +
 				"its output and the path of the whole log. If the call is stopped before the result comes, call it " +
-				"again with the same name and args: it waits for the run under way instead of starting another. " +
+				"again with the same name, args and repo: it waits for the run under way instead of starting another. " +
 				"check_list lists the checks.",
 			Schema: map[string]any{
 				"type": "object",
