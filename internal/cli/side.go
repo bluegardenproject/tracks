@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -112,7 +113,7 @@ func sideRequest(f sideNewFlags, task string) (tracks.Request, error) {
 func newSideListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
-		Short: "list this track's side tracks: their handle, status and pull requests",
+		Short: "list this track's side tracks: their handle, status, the questions they wait on and their pull requests",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			client, id, err := trackClient("side list")
@@ -183,7 +184,7 @@ func printSides(w io.Writer, sides []rpc.SideTrack) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tHANDLE\tSTATUS\tPR")
+	fmt.Fprintln(tw, "NAME\tHANDLE\tSTATUS\tWAITS FOR\tPR")
 	for _, s := range sides {
 		pr := s.PR
 		if pr == "" {
@@ -192,7 +193,7 @@ func printSides(w io.Writer, sides []rpc.SideTrack) error {
 		if len(s.PRs) > 0 {
 			pr += " " + strings.Join(s.PRs, " ")
 		}
-		fmt.Fprintf(tw, "%s\t@%s\t%s\t%s\n", s.Name, s.Handle, s.Status, pr)
+		fmt.Fprintf(tw, "%s\t@%s\t%s\t%s\t%s\n", s.Name, s.Handle, s.Status, cmp.Or(side.WaitsFor(s.Waits), "-"), pr)
 	}
 	return tw.Flush()
 }

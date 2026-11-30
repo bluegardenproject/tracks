@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/bluegardenproject/tracks/internal/rpc"
+	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/tracks"
 )
@@ -36,10 +37,14 @@ func (c Config) sideList(ctx context.Context, call *rpc.Call) (any, error) {
 	} else if ok && mainID != "" {
 		out.Main = &rpc.SideTrack{ID: mainID, Name: name}
 	}
+	asked, err := c.Tracks.Unanswered(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	for _, t := range sides {
 		status, pr := t.Status(), track.PRStatus(t.PRs)
 		st := rpc.SideTrack{ID: t.ID, Name: t.Name, Title: t.Title, Handle: t.Side, Status: status.Label, PR: pr.Label,
-			StatusID: status.ID, PRID: pr.ID, Ended: !t.Open()}
+			StatusID: status.ID, PRID: pr.ID, Ended: !t.Open(), Waits: side.Asked(asked, t.Side)}
 		for _, pr := range t.PRs {
 			st.PRs = append(st.PRs, pr.URL)
 		}
