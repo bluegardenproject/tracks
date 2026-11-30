@@ -50,6 +50,8 @@ func TestWaitsFor(t *testing.T) {
 func TestRestarted(t *testing.T) {
 	const how = " tracks relay show <number> prints a question; answer it with " +
 		"tracks relay send --to <handle> --kind answer --reply-to <number>."
+	const decide = " The user's answer comes as a relay message from @user; tracks decide --withdraw <number> " +
+		"takes back a decision that's settled meanwhile."
 	for _, tc := range []struct {
 		name string
 		p    Pending
@@ -61,6 +63,11 @@ func TestRestarted(t *testing.T) {
 		{"side tracks in the order they asked", Pending{Questions: []Question{{371, "side-2"}, {372, "side-1"}, {380, "side-2"}}},
 			"Tracks started again, and this is still open: @side-2 waits for your answers to #371, #380; " +
 				"@side-1 waits for your answer to #372." + how},
+		{"a decision", Pending{Decisions: []int64{3}},
+			"Tracks started again, and this is still open: the user hasn't answered decision #3 yet, in the Relay Station." + decide},
+		{"questions and decisions", Pending{Questions: []Question{{371, "side-1"}}, Decisions: []int64{3, 5}},
+			"Tracks started again, and this is still open: @side-1 waits for your answer to #371; " +
+				"the user hasn't answered decisions #3, #5 yet, in the Relay Station." + how + decide},
 	} {
 		got, ok := Restarted(tc.p)
 		if ok != (tc.want != "") || got != tc.want {

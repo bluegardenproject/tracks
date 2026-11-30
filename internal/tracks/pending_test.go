@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -143,5 +144,36 @@ func TestTellReopened(t *testing.T) {
 	}
 	if told := reopenAll(t, f); told != nil {
 		t.Errorf("with nothing open, told %q", told)
+	}
+}
+
+func TestTellReopenedNamesTheDecisions(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	plain, err := f.svc.Create(ctx, Request{Kind: track.Work, Name: "plain", Repos: []string{"api"}, Prompt: "Alone"}, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.svc.Decide(ctx, plain.Track.ID, decision.Request{Question: "Ship it?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if told := reopenAll(t, f); !slices.Equal(told, []string{plain.Track.Name}) {
+		t.Errorf("told %q, want the plain Work track", told)
+	}
+	unread, err := f.store.RelayUnread(ctx, plain.Track.ID, relay.TrackHandle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("the user hasn't answered decision #%d yet", d.ID)
+	if len(unread) == 0 || !strings.Contains(unread[len(unread)-1].Body, want) {
+		t.Errorf("unread %+v; want an event saying %q", unread, want)
+	}
+	// Answered, nothing waits: the next restart says nothing.
+	if _, err := f.svc.AnswerDecision(ctx, plain.Track.ID, d.ID, decision.Answer{Reply: "Yes."}); err != nil {
+		t.Fatal(err)
+	}
+	if told := reopenAll(t, f); told != nil {
+		t.Errorf("told %q after the answer, want no one", told)
 	}
 }

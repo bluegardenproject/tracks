@@ -3,6 +3,7 @@ package tracks
 import (
 	"context"
 
+	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/side"
 )
@@ -32,10 +33,25 @@ func (s *Service) Unanswered(ctx context.Context, id string) ([]side.Question, e
 }
 
 // pending is what waits on main track id: the questions its open side
-// tracks asked it that it hasn't answered.
+// tracks asked it that it hasn't answered, and its decisions waiting for
+// the user.
 func (s *Service) pending(ctx context.Context, id string) (side.Pending, error) {
 	qs, err := s.Unanswered(ctx, id)
-	return side.Pending{Questions: qs}, err
+	if err != nil {
+		return side.Pending{}, err
+	}
+	open, err := s.Store.TrackDecisions(ctx, id, true)
+	if err != nil {
+		return side.Pending{}, err
+	}
+	p := side.Pending{Questions: qs}
+	// Tracks' own decisions are Tracks' to follow, not the agent's.
+	for _, d := range open {
+		if d.Asker == decision.AgentAsker {
+			p.Decisions = append(p.Decisions, d.ID)
+		}
+	}
+	return p, nil
 }
 
 // TellReopened tells each track Reopen reopened, other than its side

@@ -58,15 +58,15 @@ func WaitsFor(ids []int64) string {
 }
 
 // Pending is what waits on a main track: the questions its side tracks
-// asked it that it hasn't answered. What else waits on it (the decisions
-// waiting for the user, trains.md's Phase 3 step 3) goes here too, and
-// into Restarted.
+// asked it that it hasn't answered, and the numbers of its decisions
+// waiting for the user (trains.md's Phase 3 step 3).
 type Pending struct {
 	Questions []Question
+	Decisions []int64
 }
 
 // Empty reports whether nothing waits.
-func (p Pending) Empty() bool { return len(p.Questions) == 0 }
+func (p Pending) Empty() bool { return len(p.Questions) == 0 && len(p.Decisions) == 0 }
 
 // Restarted is the event that tells a main track, as Tracks reopens it,
 // what waits on it; false when nothing does.
@@ -80,11 +80,33 @@ func Restarted(p Pending) (string, bool) {
 			handles = append(handles, q.Handle)
 		}
 	}
-	waits := make([]string, len(handles))
-	for i, h := range handles {
-		waits[i] = "@" + h + " waits for " + WaitsFor(Asked(p.Questions, h))
+	waits := make([]string, 0, len(handles)+1)
+	for _, h := range handles {
+		waits = append(waits, "@"+h+" waits for "+WaitsFor(Asked(p.Questions, h)))
 	}
-	return "Tracks started again, and this is still open: " + strings.Join(waits, "; ") + ". " +
-		"tracks relay show <number> prints a question; answer it with " +
-		"tracks relay send --to <handle> --kind answer --reply-to <number>.", true
+	if len(p.Decisions) > 0 {
+		waits = append(waits, "the user hasn't answered "+decisions(p.Decisions)+" yet, in the Relay Station")
+	}
+	out := "Tracks started again, and this is still open: " + strings.Join(waits, "; ") + "."
+	if len(p.Questions) > 0 {
+		out += " tracks relay show <number> prints a question; answer it with " +
+			"tracks relay send --to <handle> --kind answer --reply-to <number>."
+	}
+	if len(p.Decisions) > 0 {
+		out += " The user's answer comes as a relay message from @user; tracks decide --withdraw <number> " +
+			"takes back a decision that's settled meanwhile."
+	}
+	return out, true
+}
+
+// decisions names decision numbers ids: "decision #3", "decisions #3, #5".
+func decisions(ids []int64) string {
+	nums := make([]string, len(ids))
+	for i, id := range ids {
+		nums[i] = fmt.Sprintf("#%d", id)
+	}
+	if len(ids) == 1 {
+		return "decision " + nums[0]
+	}
+	return "decisions " + strings.Join(nums, ", ")
 }
