@@ -158,7 +158,7 @@ func (s *Service) awaitCheck(window, key, log string, deadline time.Time) (state
 		}
 		if time.Now().After(deadline) {
 			if open {
-				_ = s.Checkers.ClosePane(p.ID)
+				_ = s.Checkers.StopPane(p)
 			}
 			return CheckTimedOut, 0
 		}

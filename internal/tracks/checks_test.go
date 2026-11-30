@@ -36,7 +36,7 @@ func TestPlanChecks(t *testing.T) {
 		{"lint", "", []string{"x"}, nil, "takes no arguments"},
 		{"", "", []string{"x"}, nil, "Arguments go to one check"},
 		{"e2e", "", nil, nil, "no check e2e. Its checks: lint, test."},
-		{"lint", "api", nil, nil, "no check lint"},
+		{"lint", "api", nil, nil, "Repo api has no check lint. Its checks: test."},
 		{"test", "docs", nil, nil, "no checks in a repo named docs"},
 	} {
 		got, err := planChecks(all, c.name, c.repo, c.args)
@@ -110,6 +110,8 @@ func (f *fakeChecks) ClosePane(pane string) error {
 	}
 	return nil
 }
+
+func (f *fakeChecks) StopPane(p tmux.Pane) error { return f.ClosePane(p.ID) }
 
 func (f *fakeChecks) count() int {
 	f.mu.Lock()
