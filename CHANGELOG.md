@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.14.0](https://github.com/bluegardenproject/tracks/compare/v3.13.0...v3.14.0) (2026-12-01)
+
+
+### Features
+
+* **models:** type a custom model in every picker; drop Tracks' model check ([44749c3](https://github.com/bluegardenproject/tracks/commit/44749c35d357e48e25cc45445461788728661914))
+
 ## [3.13.0](https://github.com/bluegardenproject/tracks/compare/v3.12.1...v3.13.0) (2026-12-01)
 
 
