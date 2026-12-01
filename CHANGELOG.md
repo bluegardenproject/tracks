@@ -1,5 +1,67 @@
 # Changelog
 
+## [3.12.0](https://github.com/bluegardenproject/tracks/compare/v3.11.0...v3.12.0) (2026-12-01)
+
+
+### Features
+
+* **agents:** tell agents about decisions, reply-to and checks ([b223deb](https://github.com/bluegardenproject/tracks/commit/b223deb079a5ee83dadf4fb1b0ac6fb3aacdaec6))
+* **agents:** tell agents about Tracks' MCP tools, outcomes and side-track events ([33ccf02](https://github.com/bluegardenproject/tracks/commit/33ccf02c26ee9d59ee1762a252ece08eb939b939))
+* **check:** checks Tracks runs, tracks check and check_run ([eea5043](https://github.com/bluegardenproject/tracks/commit/eea5043b6c60cb68689e6f3852fef23d36ae5cb6))
+* **decisions:** the decision inbox, Phase 3 step 3 ([1893704](https://github.com/bluegardenproject/tracks/commit/18937049704883797a12ee371ad9875785a49bd6))
+* **platform:** Grand Central, Trains and Signals, each scrolling ([96cbe1c](https://github.com/bluegardenproject/tracks/commit/96cbe1c6246d1579da79a2b0284ab6b45ce6543f))
+* **platform:** hide ended side tracks ([f2ad606](https://github.com/bluegardenproject/tracks/commit/f2ad60633d0c73297e4f19f18e2afeb3d7b99cd1))
+* **relay:** answers name their question with reply_to ([86383df](https://github.com/bluegardenproject/tracks/commit/86383dff8d6af0c35b72b8495095c17fe637fb78))
+* **side:** end a side track on merge; one [@github](https://github.com/github) message per event ([f32e41d](https://github.com/bluegardenproject/tracks/commit/f32e41d02d1483bffe1f7ff824e1a839e8ec9e06))
+* **side:** open questions in side list and after a restart ([4cccf14](https://github.com/bluegardenproject/tracks/commit/4cccf14a3497c8306d08debed340c61461d3b052))
+* **side:** wake the main track when a side track needs someone; tracks side restart ([957921b](https://github.com/bluegardenproject/tracks/commit/957921b464ea3be4910c5fc033221b21ccf7b260))
+
+
+### Bug Fixes
+
+* **agents:** a check's "takes arguments" goes inside its parentheses ([002b52b](https://github.com/bluegardenproject/tracks/commit/002b52b901daca2dddc472c27dcbbcb72a06dfee))
+* **check:** {args} inside a quoted $(...) is quoted too ([d0d701d](https://github.com/bluegardenproject/tracks/commit/d0d701ddf3b1539a6a717d47c5e42fb9eab03c91))
+* **check:** a new run stops the old check pane's process group ([f9aff70](https://github.com/bluegardenproject/tracks/commit/f9aff70a9fd2df93e5b3253cc25fb1b914618b6a))
+* **check:** check_run takes repo; stop a timed-out check's process group ([a1a466f](https://github.com/bluegardenproject/tracks/commit/a1a466ff473d97b20e11e353704bce4decda5477))
+* **check:** ending a track stops its running checks ([11ab741](https://github.com/bluegardenproject/tracks/commit/11ab741b7ff80594e3b9aedc6f9f5e5dedeb5f43))
+* **check:** refuse {args} inside backticks ([e59500b](https://github.com/bluegardenproject/tracks/commit/e59500b14ae9ba0a2f66d8bac3e5a77eba18be23))
+* **check:** start a check outside the run lock; failed state before exit code ([da2f293](https://github.com/bluegardenproject/tracks/commit/da2f293fe952316547c6917bba7efc65bbd14459))
+* **check:** tracks close stops a running check's process group ([936a37b](https://github.com/bluegardenproject/tracks/commit/936a37b7565ed4c1deb5fa3284d3ffa11e62e7ec))
+* **decisions:** a paste goes into the reply; no reminder while a track's window is closed ([2d2324a](https://github.com/bluegardenproject/tracks/commit/2d2324abfb248f27d0716bd598fc5d8351354085))
+* **decisions:** held answers in Signals, option buttons wrap, focus follows clicks ([bae8f31](https://github.com/bluegardenproject/tracks/commit/bae8f31210fc79c0fd4b76a58896bd80d86faf92))
+* **decisions:** no decision on an ended track; --withdraw takes [#3](https://github.com/bluegardenproject/tracks/issues/3); Ctrl+C in the reply quits ([2a93261](https://github.com/bluegardenproject/tracks/commit/2a93261f3f5e9804177ab5fdcde74763459cc732))
+* **decisions:** the relay follows as the inbox opens; a short popup keeps the relay ([8089ebc](https://github.com/bluegardenproject/tracks/commit/8089ebc8f53069509299bd7f7df7952a058c9a5a))
+* **decisions:** the restart event names the agent's decisions only; the relay keeps its end as the inbox resizes ([4623b91](https://github.com/bluegardenproject/tracks/commit/4623b911144455d73f991e1b4140708ad315014e))
+* **decisions:** the review's warns: relay show's lead, a body's indent, the inbox under an error ([439b04d](https://github.com/bluegardenproject/tracks/commit/439b04d17edb44872467a1f03ea4adbe02b9ec79))
+* **mcp:** relay_send refuses reply_to 0 ([429598a](https://github.com/bluegardenproject/tracks/commit/429598a75a5fbbb0318129a48e69ff1da8570a3c))
+* **platform:** a frame with no rows inside doesn't scroll ([42fc620](https://github.com/bluegardenproject/tracks/commit/42fc62099264a317612b000a2175340c4b2d9c7f))
+* **platform:** a lone tall block takes every row; Asking in the trains key ([4e666f5](https://github.com/bluegardenproject/tracks/commit/4e666f5d665b4f00e0d9765d8e2ce98b0027d4c9))
+* **relay:** an empty --reply-to is refused, not ignored ([a2ead0f](https://github.com/bluegardenproject/tracks/commit/a2ead0f6b08634071a115494a8f5823936f28a03))
+* **side:** notify of a side track's PR once ([466699d](https://github.com/bluegardenproject/tracks/commit/466699d9df8d1295106837a7afd14bfb9be0d564))
+* **side:** only open side tracks wait for an answer; relay show refuses an empty number ([76a20a9](https://github.com/bluegardenproject/tracks/commit/76a20a941bb8e7f59953e023b6e3907efed2fc0c))
+* **store:** repo checks are migration 0031 again ([7306f01](https://github.com/bluegardenproject/tracks/commit/7306f01479d06a96f28296cd68534da47bd97e20))
+* **store:** repo checks are migration 0033, after main's 0032 ([fcf68ef](https://github.com/bluegardenproject/tracks/commit/fcf68ef66ea5e02c71094be374ea73bd75404559))
+
+
+### Performance Improvements
+
+* **side:** queue only the PR changes to notify of ([39e7ede](https://github.com/bluegardenproject/tracks/commit/39e7ede7f2e529b9a91eb6692e7b2bfb70bd1755))
+
+
+### Code Refactoring
+
+* **decisions:** drop the WaitingDecisions seam: side.Pending carries them now ([bf82c0e](https://github.com/bluegardenproject/tracks/commit/bf82c0e5189eaf3f7f1a18163499a42188d99a9b))
+
+
+### Documentation
+
+* **relay:** [@user](https://github.com/user)'s only messages are the user's answers ([ae5eb51](https://github.com/bluegardenproject/tracks/commit/ae5eb51c96dd03057e24e4b6f0e32fb6263ec20e))
+* **trains:** Phase 3 step 1 is built ([9b9b23e](https://github.com/bluegardenproject/tracks/commit/9b9b23e99d9c5f65d71501da23899eacc61990d4))
+* **trains:** Phase 3 step 3, the decision inbox, decided ([32b33b2](https://github.com/bluegardenproject/tracks/commit/32b33b2e2d5df24326858ab023ae107fd2c528c4))
+* **trains:** Phase 3 step 5, checks Tracks runs, decided ([86e3422](https://github.com/bluegardenproject/tracks/commit/86e342233742a6f934943b2f24ed3a892e49fd71))
+* **trains:** Phase 3, autonomous side tracks ([8695099](https://github.com/bluegardenproject/tracks/commit/8695099677d54cc32fbc5ee9d6a82976ba4ae270))
+* **trains:** Phase 3, what [#286](https://github.com/bluegardenproject/tracks/issues/286) already reports and checks Tracks runs ([8b324e2](https://github.com/bluegardenproject/tracks/commit/8b324e2a7cac66f23a5a246202542a5b8bbb49dd))
+
 ## [3.11.0](https://github.com/bluegardenproject/tracks/compare/v3.10.0...v3.11.0) (2026-11-27)
 
 
