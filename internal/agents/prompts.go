@@ -197,18 +197,19 @@ const DevServersContract = "" +
 	"may be expected while other work is pending."
 
 // ChecksContract is in the prompt of a Work track whose repos declare
-// checks: each is named as `<name> (<repo>)`, with ", takes arguments"
-// when it takes some. "" for none.
+// checks: each is named as `<name> (<repo>)`, or `<name> (<repo>, takes
+// arguments)` when it takes some. "" for none.
 func ChecksContract(checks []RepoCheck) string {
 	if len(checks) == 0 {
 		return ""
 	}
 	list := make([]string, len(checks))
 	for i, c := range checks {
-		list[i] = c.Name + " (" + c.Repo + ")"
+		list[i] = c.Name + " (" + c.Repo
 		if c.TakesArgs {
 			list[i] += ", takes arguments"
 		}
+		list[i] += ")"
 	}
 	return "**Checks.** This track's repos declare checks Tracks runs for " +
 		"you, outside your sandbox: " + strings.Join(list, ", ") + ". " +
