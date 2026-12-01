@@ -35,8 +35,8 @@ type Spec struct {
 	// agent runs through tracks.
 	DevServers bool
 	// Checks are the checks of the track's repos the agent can run with
-	// tracks check, in their order; none where its kind can't. No prompt
-	// names them yet: that wording is a golden change of its own.
+	// tracks check, in their order; none where its kind can't. The
+	// prompt names them.
 	Checks []RepoCheck
 	// SocketDir is where the daemon listens, and BinDir goes first on
 	// the pane's PATH.

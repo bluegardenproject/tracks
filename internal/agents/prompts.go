@@ -112,10 +112,13 @@ const MainTrackContract = "" +
 	"<handle>` builds on that side track's branch. Push the branch it " +
 	"builds on first. Never merge into the repo's base yourself.\n\n" +
 	"Side tracks report and ask on your relay (`tracks relay read`); answer " +
-	"with `tracks relay send --to <handle> --kind answer`, the message on " +
-	"stdin. Answer a side track's question yourself when its task, the " +
-	"code or what the user already told you settles it; otherwise ask the " +
-	"user, then send their answer with `--kind answer`. When a side track " +
+	"with `tracks relay send --to <handle> --kind answer --reply-to " +
+	"<number>`, the message on stdin and <number> the question's. Answer " +
+	"a side track's question yourself when its task, the code or what the " +
+	"user already told you settles it; otherwise ask the user, then send " +
+	"their answer with `--kind answer --reply-to <number>`. A question " +
+	"stays open until an answer names it: `tracks side list` shows which " +
+	"side tracks wait for yours. When a side track " +
 	"reports it's blocked, settle it if you can; otherwise tell the user " +
 	"which side track and why. Tracks tells you itself, with an event from " +
 	"@tracks, when a side track needs someone: when it has waited a minute " +
@@ -133,16 +136,23 @@ const MainTrackContract = "" +
 
 // DecisionsContract is in the prompt of a Work track that isn't a side
 // track, after MainTrackContract: when to ask the user through the
-// decision inbox (tracks decide, ask_user) and when in the chat. Empty
-// until its wording is agreed: it changes the golden prompts.
-const DecisionsContract = ""
+// decision inbox (tracks decide, ask_user) and when in the chat.
+const DecisionsContract = "" +
+	"**Decisions.** When something is the user's to decide (merging, " +
+	"prompt and golden-file changes, product decisions) and they aren't " +
+	"talking with you right now, ask in the decision inbox instead of the " +
+	"chat: `tracks decide --question \"<one line>\" --option <label> … " +
+	"[--ref <PR or path>] [--body-file -]`, or the `ask_user` tool. Put " +
+	"what they need in the body, such as the proposed wording. It returns " +
+	"the decision's number at once: go on with what doesn't depend on it. " +
+	"The user's answer comes as a relay message from @user: their own " +
+	"words, to follow as you would in the chat. If they answer it in the " +
+	"chat instead, withdraw it with `tracks decide --withdraw <number>`. A " +
+	"question in a conversation the user is having with you stays in the " +
+	"chat, and what you or a side track can settle never goes to the inbox."
 
-// Decisions is DecisionsContract as a paragraph to append, "" while it's
-// empty.
+// Decisions is DecisionsContract as a paragraph to append.
 func Decisions() string {
-	if DecisionsContract == "" {
-		return ""
-	}
 	return "\n\n" + DecisionsContract
 }
 
@@ -185,6 +195,33 @@ const DevServersContract = "" +
 	"user what `tracks up` printed or `tracks logs` shows and wait: don't " +
 	"restart it, change it or work around it unless they ask. The error " +
 	"may be expected while other work is pending."
+
+// ChecksContract is in the prompt of a Work track whose repos declare
+// checks: each is named as `<name> (<repo>)`, with ", takes arguments"
+// when it takes some. "" for none.
+func ChecksContract(checks []RepoCheck) string {
+	if len(checks) == 0 {
+		return ""
+	}
+	list := make([]string, len(checks))
+	for i, c := range checks {
+		list[i] = c.Name + " (" + c.Repo + ")"
+		if c.TakesArgs {
+			list[i] += ", takes arguments"
+		}
+	}
+	return "**Checks.** This track's repos declare checks Tracks runs for " +
+		"you, outside your sandbox: " + strings.Join(list, ", ") + ". " +
+		"Before you call work done, run them with `tracks check` (all, in " +
+		"order) or `tracks check <name>`; a check that takes arguments " +
+		"takes them after `--`, such as `tracks check test -- " +
+		"src/a.test.ts`. Run them through Tracks, never their commands " +
+		"yourself. Each prints how it went, its last lines and the path of " +
+		"its whole log. If one fails, fix what it reports and run it again; " +
+		"if it fails for a reason outside your change, tell the user. If " +
+		"the command is cut off before its result, run it again: it waits " +
+		"for the run under way."
+}
 
 // ReviewOnlyContract ends a Review track's prompt. The Work track's
 // instructions before it explain how to commit, push and open a PR,
@@ -291,8 +328,8 @@ func SideTrackContract(s SideTrack, keepDrafts []string, totalRepos int) string 
 		"side track (a conflict, a shared file, an interface), ask it " +
 		"directly with `tracks relay send --to <its handle> --kind question` " +
 		"(`tracks relay who` lists them), and answer its questions with " +
-		"`--kind answer`; your main track sees these messages, and tasks and " +
-		"reports still go to it. At most 5 messages pass between two side " +
+		"`--kind answer --reply-to <number>`; your main track sees these " +
+		"messages, and tasks and reports still go to it. At most 5 messages pass between two side " +
 		"tracks; after that, go through your main track. Don't start side " +
 		"tracks of your own."
 }
