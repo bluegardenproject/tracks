@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.16.0](https://github.com/bluegardenproject/tracks/compare/v3.15.0...v3.16.0) (2026-12-01)
+
+
+### Features
+
+* **agents:** tell the main track it can choose side tracks' models ([bec10cb](https://github.com/bluegardenproject/tracks/commit/bec10cb9672a7219f29736c3cbd545ad139baa63))
+* **pr:** watermark PR comments via tracks pr CLI and MCP tools ([c9bd9fd](https://github.com/bluegardenproject/tracks/commit/c9bd9fd908d34c4ac60af7ff1a61d2db76b17dde))
+
+
+### Bug Fixes
+
+* **trains:** keep trains listed until ended, end them when PRs settle ([9ef4253](https://github.com/bluegardenproject/tracks/commit/9ef4253d5d333f089401d5dae33d471d6989cd0f))
+
 ## [3.15.0](https://github.com/bluegardenproject/tracks/compare/v3.14.0...v3.15.0) (2026-12-01)
 
 
