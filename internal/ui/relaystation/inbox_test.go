@@ -10,6 +10,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/theme"
+	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
 var (
@@ -262,5 +263,23 @@ func TestAPasteGoesIntoTheReply(t *testing.T) {
 	inboxRun(rec, 80, 40, withDecisions(merge(3)), down, tea.PasteMsg{Content: "https://github.com/acme/api/pull/284"}, enter)
 	if len(rec.sent) != 1 || rec.sent[0].Reply != "https://github.com/acme/api/pull/284" {
 		t.Errorf("a pasted reply sent %+v", rec.sent)
+	}
+}
+
+func TestTheInboxFrameIsAccentColoured(t *testing.T) {
+	m := inboxRun(&answers{}, 80, 40, withDecisions(merge(3)), tab)
+	top := func(border theme.Token) string {
+		lines := m.drawInbox().lines
+		return widget.BorderTitledFrame(m.palette, m.inboxTitle(), lines, m.width, len(lines)+2, border)[0]
+	}
+	if top(theme.BorderAccent) == top(theme.OverlayBorder) {
+		t.Fatal("the test can't tell the colours apart")
+	}
+	if got := m.inboxFrame()[0]; got != top(theme.BorderAccent) {
+		t.Errorf("unfocused, the inbox frame should use the accent colour: %q", got)
+	}
+	m = inboxRun(&answers{}, 80, 40, withDecisions(merge(3)))
+	if got := m.inboxFrame()[0]; got != top(theme.BorderFocus) {
+		t.Errorf("focused, the inbox frame should use the focus colour: %q", got)
 	}
 }
