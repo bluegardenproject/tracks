@@ -79,11 +79,18 @@ func (s *Service) End(ctx context.Context, id string) error {
 	// stopGrace, which Up and Down on other tracks wait out.
 	s.serverMu.Lock()
 	defer s.serverMu.Unlock()
+	closed := false
 	for _, in := range infos {
 		if in.Track == id {
 			if err := s.Windows.Close(in.Window); err != nil {
 				return err
 			}
+			closed = true
+		}
+	}
+	if !closed {
+		if err := s.Windows.EndHidden(id); err != nil {
+			return err
 		}
 	}
 	if err := s.dropReview(ctx, id, "its track ended"); err != nil {

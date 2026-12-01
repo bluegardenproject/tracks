@@ -11,6 +11,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/agents/claude"
 	"github.com/bluegardenproject/tracks/internal/store"
+	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/train"
 )
 
@@ -136,16 +137,128 @@ func (s *Service) EndTrain(ctx context.Context, id, handle string) (string, erro
 	return s.CloseReviewer(ctx, id, h)
 }
 
-// dropReview removes track id's reviews: their runs, reports and
-// briefs, once their reviewers have gone with the track's window or the
-// tmux server. Each says on the relay that its reviewer left, and why.
+// endSettledTrains ends the trains of every open track whose own pull
+// requests just settled (all merged or closed, at least one), and
+// retries any train deferred on an earlier poll because a question to
+// it waited or it held messages for Collect messages. Trains started
+// after the track's PRs already settled are left alone.
+func (s *Service) endSettledTrains(ctx context.Context, settled []settledPR) error {
+	if s.Reviewers == nil || s.HooksDir == "" {
+		return nil
+	}
+	newly := map[string]bool{}
+	for _, st := range settled {
+		newly[st.id] = true
+	}
+	deferred := s.deferredTrains()
+	if len(newly) == 0 && len(deferred) == 0 {
+		return nil
+	}
+	open, err := s.Store.OpenTracks(ctx)
+	if err != nil {
+		return err
+	}
+	echo := &echoes{s: s}
+	openByID := make(map[string]track.Track, len(open))
+	for _, t := range open {
+		openByID[t.ID] = t
+	}
+	for id := range deferred {
+		if _, ok := openByID[id]; !ok {
+			s.setDeferredTrains(id, nil)
+		}
+	}
+	var errs []error
+	for id, t := range openByID {
+		if !newly[id] && len(deferred[id]) == 0 {
+			continue
+		}
+		prs := ownPRs(ctx, echo, t)
+		if !train.PRsSettled(prs) {
+			s.setDeferredTrains(id, nil)
+			continue
+		}
+		trains, err := s.Trains(ctx, id)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		var keep map[string]bool
+		for _, tr := range trains {
+			if !newly[id] && !deferred[id][tr.Handle] {
+				continue
+			}
+			if train.EndOnSettled(tr, prs) {
+				if _, err := s.EndTrain(ctx, id, tr.Handle); err != nil {
+					errs = append(errs, err)
+				}
+				continue
+			}
+			if keep == nil {
+				keep = map[string]bool{}
+			}
+			keep[tr.Handle] = true
+		}
+		s.setDeferredTrains(id, keep)
+	}
+	return errors.Join(errs...)
+}
+
+// deferredTrains returns a snapshot of trains deferred for ending on
+// earlier polls, by track ID and handle.
+func (s *Service) deferredTrains() map[string]map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.endingTrains) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]bool, len(s.endingTrains))
+	for id, handles := range s.endingTrains {
+		cp := make(map[string]bool, len(handles))
+		for h := range handles {
+			cp[h] = true
+		}
+		out[id] = cp
+	}
+	return out
+}
+
+// setDeferredTrains records handles as the trains deferred for track id,
+// clearing id when handles is empty.
+func (s *Service) setDeferredTrains(id string, handles map[string]bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(handles) == 0 {
+		delete(s.endingTrains, id)
+		return
+	}
+	if s.endingTrains == nil {
+		s.endingTrains = map[string]map[string]bool{}
+	}
+	s.endingTrains[id] = handles
+}
+
+// ownPRs are t's pull requests, without its side tracks' echoes.
+func ownPRs(ctx context.Context, echo *echoes, t track.Track) []track.PR {
+	var out []track.PR
+	for _, pr := range t.PRs {
+		if !echo.of(ctx, t.ID, pr.URL) {
+			out = append(out, pr)
+		}
+	}
+	return out
+}
+
+// dropReview removes track id's trains: their runs, reports and
+// briefs, once their trains have gone with the track's window or the
+// tmux server. Each says on the relay that it left, and why.
 func (s *Service) dropReview(ctx context.Context, id, why string) error {
 	if s.HooksDir == "" {
 		return nil
 	}
 	s.reviewMu.Lock()
 	defer s.reviewMu.Unlock()
-	states, err := s.trainStates(id, train.Reviewer)
+	states, err := s.trainStates(id, "")
 	if err != nil {
 		return err
 	}

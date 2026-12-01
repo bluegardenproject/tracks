@@ -175,7 +175,7 @@ func (s *Service) Signals(ctx context.Context, id string) (Signals, error) {
 func trainsKey(trains []train.Train) string {
 	var b strings.Builder
 	for _, t := range trains {
-		fmt.Fprintf(&b, "%s %s %s %s %s %v %v|", t.Handle, t.Engine, t.Target, t.Status.ID, t.Outcome.ID, t.Held, t.Asking)
+		fmt.Fprintf(&b, "%s %s %s %s %s %v|", t.Handle, t.Engine, t.Target, t.Status.ID, t.Outcome.ID, t.Held)
 	}
 	return b.String()
 }

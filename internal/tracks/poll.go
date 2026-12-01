@@ -28,7 +28,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		done := context.WithoutCancel(ctx)
 		s.dropEchoes(done, found)
 		s.notifyChanges(done, found.changes)
-		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events))
+		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events), s.endSettledTrains(done, found.settled))
 	}()
 	tracks, err := s.branchTracks(ctx)
 	if err != nil {
@@ -163,12 +163,20 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 }
 
 // pollFound is what a poll found on the PRs it saved: their merges, to
-// restack on, their events, to tell once it restacked, and their
-// changes of state, to notify of.
+// restack on, their transitions to merged or closed, to end trains on,
+// their events, to tell once it restacked, and their changes of state,
+// to notify of.
 type pollFound struct {
 	merged  []mergedPR
+	settled []settledPR
 	events  []polledEvent
 	changes []prChange
+}
+
+// settledPR is track id's PR at url that a poll saw become merged or
+// closed.
+type settledPR struct {
+	id, url string
 }
 
 // prChange is track id's PR pr, which was in state was; name is the
@@ -299,6 +307,9 @@ func (s *Service) prHealth(ctx context.Context, id string, pr track.PR, was trac
 		// After the whole poll is saved: a side track stacked on it whose
 		// own PR merged in the same poll has nothing to restack.
 		found.merged = append(found.merged, mergedPR{id, pr})
+	}
+	if pr.State.Settled() && !was.Settled() {
+		found.settled = append(found.settled, settledPR{id, pr.URL})
 	}
 	before := pr.Health
 	if !pr.State.Settled() {

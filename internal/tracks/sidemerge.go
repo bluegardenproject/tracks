@@ -90,6 +90,13 @@ func (s *Service) dropEchoes(ctx context.Context, found *pollFound) {
 		}
 	}
 	found.merged = merged
+	settled := found.settled[:0]
+	for _, st := range found.settled {
+		if !e.of(ctx, st.id, st.url) {
+			settled = append(settled, st)
+		}
+	}
+	found.settled = settled
 	events := found.events[:0]
 	for _, pe := range found.events {
 		if !e.of(ctx, pe.t.ID, pe.e.PR.URL) {

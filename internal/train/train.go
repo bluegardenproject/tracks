@@ -69,19 +69,29 @@ type Train struct {
 	Asking bool
 }
 
-// Listed says whether the Platform lists a train with status: one whose
-// work is over (done, exited, error) leaves the list, unless a question
-// to it waits for its answer or it holds messages for Collect messages.
-// One run again is active, and listed again.
-func Listed(status track.Status, asking, held bool) bool {
-	if asking || held {
-		return true
-	}
-	switch status.ID {
-	case track.Done.ID, track.Exited.ID, track.Error.ID, track.Closed.ID:
+// PRsSettled reports whether prs are all merged or closed, with at
+// least one pull request.
+func PRsSettled(prs []track.PR) bool {
+	if len(prs) == 0 {
 		return false
 	}
+	for _, pr := range prs {
+		if !pr.State.Settled() {
+			return false
+		}
+	}
 	return true
+}
+
+// EndOnSettled reports whether train tr's work is over once its track's
+// pull requests are prs: all of them are merged or closed (at least
+// one), no question to tr waits for its answer, and it holds no
+// messages for Collect messages.
+func EndOnSettled(tr Train, prs []track.PR) bool {
+	if tr.Asking || tr.Held {
+		return false
+	}
+	return PRsSettled(prs)
 }
 
 // A review's outcome, a second badge beside the reviewer's status.
