@@ -111,6 +111,12 @@ const MainTrackContract = "" +
 	"once its review passed and it fits the task you gave it; `--on " +
 	"<handle>` builds on that side track's branch. Push the branch it " +
 	"builds on first. Never merge into the repo's base yourself.\n\n" +
+	"Side tracks run on the model Settings picks. `tracks side models` " +
+	"lists it and the others you may choose with `--engine` and `--model`, " +
+	"if the user allowed any. Choose a cheaper or faster model for " +
+	"mechanical parts (renames, moving code, adding tests to a pattern); " +
+	"leave the default for anything that needs judgment. Without " +
+	"`--engine` and `--model`, a side track runs on the default.\n\n" +
 	"Side tracks report and ask on your relay (`tracks relay read`); answer " +
 	"with `tracks relay send --to <handle> --kind answer --reply-to " +
 	"<number>`, the message on stdin and <number> the question's. Answer " +
