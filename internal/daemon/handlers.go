@@ -146,6 +146,7 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 		rpc.SideList:       c.sideList,
 		rpc.SideEnd:        c.sideEnd,
 		rpc.SideRestart:    c.sideRestart,
+		rpc.SideModels:     c.sideModels,
 		rpc.Signals:        c.signals,
 		rpc.RelaySend:      c.relaySend,
 		rpc.RelayRead:      c.relayRead,

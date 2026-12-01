@@ -1,6 +1,10 @@
 package rpc
 
-import "context"
+import (
+	"context"
+
+	"github.com/bluegardenproject/tracks/internal/side"
+)
 
 // SideNew makes a side track, as Create makes a track: a method of its
 // own, so a daemon from before side tracks refuses it rather than make
@@ -12,6 +16,16 @@ const (
 	SideEnd     = "side-end"
 	SideRestart = "side-restart"
 )
+
+// SideModels lists the models side tracks run on.
+const SideModels = "side-models"
+
+// SideModelsResult is the model side tracks run on by default, and the
+// others the main track may choose.
+type SideModelsResult struct {
+	Default side.Model   `json:"default"`
+	Allowed []side.Model `json:"allowed,omitempty"`
+}
 
 // SideEndParams names the side track to end: its main track, and its
 // handle or a prefix only it has.
@@ -92,4 +106,11 @@ func (c Client) SideEnd(ctx context.Context, id, handle string) (SideEndResult, 
 func (c Client) SideRestart(ctx context.Context, id, handle string, progress func(string)) (SideRestartResult, error) {
 	var r SideRestartResult
 	return r, c.Call(ctx, SideRestart, SideRestartParams{ID: id, Handle: handle}, &r, progress)
+}
+
+// SideModels is the model side tracks run on, and the others a main
+// track may choose.
+func (c Client) SideModels(ctx context.Context) (SideModelsResult, error) {
+	var r SideModelsResult
+	return r, c.Call(ctx, SideModels, nil, &r, nil)
 }

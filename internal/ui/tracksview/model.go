@@ -133,7 +133,7 @@ type Model struct {
 	engines         enginesTab
 	// picker, when set, is open over the window; pickerFor is what it
 	// chooses, and pickerEngine the engine for pickModel,
-	// pickTypeModel, pickTypeEffort and pickReviewerModel.
+	// pickTypeModel, pickTypeEffort, pickReviewerModel and pickSideModel.
 	picker       *widget.Picker
 	pickerFor    int
 	pickerEngine string

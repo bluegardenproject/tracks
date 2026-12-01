@@ -43,7 +43,7 @@ func TestTrackTypeDefaults(t *testing.T) {
 		}
 	}
 
-	m = settle(m, rightKey, downKey, enterKey)
+	m = settle(m, rightKey, rightKey, downKey, enterKey)
 	if view := plainView(m); !strings.Contains(view, "Ask tracks: agent") || !strings.Contains(view, "not added") {
 		t.Fatalf("the agent picker should list Cursor as not added:\n%s", view)
 	}
@@ -55,7 +55,7 @@ func TestTrackTypeDefaults(t *testing.T) {
 		t.Errorf("an agent that isn't added should say so:\n%s", view)
 	}
 
-	m = settle(m, leftKey, downKey, enterKey)
+	m = settle(m, leftKey, leftKey, downKey, enterKey)
 	view = plainView(m)
 	for _, want := range []string{"Work tracks: model", "Claude Code's default: opus", "Sonnet (latest)", "claude-opus-5-5"} {
 		if !strings.Contains(view, want) {
@@ -171,7 +171,8 @@ func TestTrackTypeEffortSwitchingTypes(t *testing.T) {
 	m.settings.types.tracks.Set("ask", &settings.TrackType{Engine: "claude", Effort: "turbo"})
 	m = settle(m, downKey, downKey, downKey)
 	m.settings.types.tracks.Set("work", &settings.TrackType{Engine: "cursor"})
-	m = settle(m, rightKey)
+	m.settings.types.tracks.Set(settings.SideKind, &settings.TrackType{Engine: "cursor"})
+	m = settle(m, rightKey, rightKey)
 	if m.settings.types.focus != typeModel {
 		t.Errorf("onto Ask from a hidden effort, focus %d; want Model, as drawn", m.settings.types.focus)
 	}
