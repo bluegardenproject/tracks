@@ -20,10 +20,10 @@ func (f *fakeTypes) Save(t settings.Tracks) error {
 }
 
 // openTypes opens Settings → Tracks with focus in it, on Claude Code
-// with opus and one model of the user's.
+// with opus.
 func openTypes(t *testing.T) (Model, *fakeTypes) {
 	t.Helper()
-	engines := &fakeEngines{saved: settings.Engines{Claude: &settings.Engine{Model: "opus", Models: []string{"claude-opus-5-5"}}}}
+	engines := &fakeEngines{saved: settings.Engines{Claude: &settings.Engine{Model: "opus"}}}
 	types := &fakeTypes{}
 	m := New(Config{Version: "test", Theme: theme.Default(), Themes: newFakeThemes(), Engines: engines, TrackTypes: types})
 	return settle(m, tea.WindowSizeMsg{Width: 120, Height: 40}, shiftTabKey, downKey, enterKey), types
@@ -57,25 +57,25 @@ func TestTrackTypeDefaults(t *testing.T) {
 
 	m = settle(m, leftKey, leftKey, downKey, enterKey)
 	view = plainView(m)
-	for _, want := range []string{"Work tracks: model", "Claude Code's default: opus", "Sonnet (latest)", "claude-opus-5-5"} {
+	for _, want := range []string{"Work tracks: model", "Claude Code's default: opus", "Sonnet (latest)", "Custom…"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the model picker lacks %q:\n%s", want, view)
 		}
 	}
-	for range 5 {
+	for range 2 {
 		m = settle(m, downKey)
 	}
 	m = settle(m, enterKey)
-	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "claude", Model: "claude-opus-5-5"}) {
+	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "claude", Model: "sonnet"}) {
 		t.Fatalf("saved work = %+v", d)
 	}
-	if m.settings.notice.text != "Work tracks run on Claude Code, model claude-opus-5-5." {
+	if m.settings.notice.text != "Work tracks run on Claude Code, model sonnet." {
 		t.Errorf("notice %q", m.settings.notice.text)
 	}
 
-	m.engines.settings.Claude.Models = nil
-	if view := plainView(m); !strings.Contains(view, "claude-opus-5-5") || !strings.Contains(view, notListed) {
-		t.Errorf("a model the Engines tab dropped should say so:\n%s", view)
+	m.settings.types.tracks.Set("work", &settings.TrackType{Engine: "claude", Model: "typed-model"})
+	if view := plainView(m); !strings.Contains(view, "typed-model") || strings.Contains(view, "not listed") {
+		t.Errorf("a typed model is shown without a warning:\n%s", view)
 	}
 
 	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, enterKey, downKey, enterKey)
@@ -132,8 +132,8 @@ func TestTrackTypeEffort(t *testing.T) {
 		t.Errorf("notice %q", m.settings.notice.text)
 	}
 
-	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, enterKey, downKey, downKey, downKey, downKey, downKey, enterKey)
-	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "claude", Model: "claude-opus-5-5", Effort: "high"}) {
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, enterKey, downKey, downKey, enterKey)
+	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "claude", Model: "sonnet", Effort: "high"}) {
 		t.Errorf("a new model should keep the effort: %+v", d)
 	}
 
@@ -243,5 +243,28 @@ func TestTrackTypePickersKeepTheirEngine(t *testing.T) {
 	m = settle(m, downKey, enterKey)
 	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "cursor", Model: "gpt-5"}) {
 		t.Errorf("a model picked for Cursor after a reload moved Work to Claude Code took its effort: %+v", d)
+	}
+}
+
+func TestTrackTypeModelTypedByHand(t *testing.T) {
+	m, types := openTypes(t)
+	m = settle(m, downKey, downKey, enterKey)
+	if m.picker == nil || m.pickerFor != pickTypeModel {
+		t.Fatalf("the model picker didn't open:\n%s", plainView(m))
+	}
+	for range len(m.picker.Items) - 1 {
+		m = settle(m, downKey)
+	}
+	m = settle(m, enterKey)
+	if view := plainView(m); !m.picker.Entering() || !strings.Contains(view, "Model id:") {
+		t.Fatalf("the Custom row should ask for a model id:\n%s", view)
+	}
+	m = settle(m, tea.PasteMsg{Content: "gemini-4-neon[context=300k,reasoning_effort=medium]"}, enterKey)
+	if m.picker != nil {
+		t.Fatalf("Enter on the typed model left the picker open:\n%s", plainView(m))
+	}
+	want := settings.TrackType{Engine: "claude", Model: "gemini-4-neon[context=300k,reasoning_effort=medium]"}
+	if d := types.saved.Get("work"); d == nil || *d != want {
+		t.Errorf("saved work = %+v; want %+v", d, want)
 	}
 }

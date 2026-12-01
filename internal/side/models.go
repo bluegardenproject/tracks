@@ -45,20 +45,6 @@ func Choose(def Model, allowed []Model, asked *Model) (Model, error) {
 		": `tracks side models` lists them.")
 }
 
-// Offered reports whether model is among the listed ones. "" is the
-// engine's own, which it always offers; with known false the engine
-// can't tell, and the model counts as offered.
-func Offered(listed []string, known bool, model string) bool {
-	return model == "" || !known || slices.Contains(listed, model)
-}
-
-// SwitchedOff is the notice that side track name, @handle, started on
-// used, the Work tracks' default, because wanted isn't offered any more.
-func SwitchedOff(name, handle string, wanted, used Model) string {
-	return "Side track " + name + " (@" + handle + ") started on " + used.Flags() + ", the Work tracks' default: " +
-		wanted.Flags() + " isn't offered any more. The user can pick another in Settings → Tracks."
-}
-
 // Models is what tracks side models tells the main track's agent: the
 // model side tracks run on, and the others it may choose with --engine
 // and --model.

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
-	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/procs"
 	"github.com/bluegardenproject/tracks/internal/relay"
@@ -172,9 +171,6 @@ type Service struct {
 	Settings func() (settings.Settings, error)
 	// Engines are the engines by ID; nil is the real ones.
 	Engines map[string]Engine
-	// Models lists the models an engine offers that lists its own, for a
-	// side track's choice of one; nil asks the engine's CLI.
-	Models func(ctx context.Context, e agents.Engine) ([]agents.Model, error)
 	// SocketDir and BinDir go into every agent pane's environment.
 	SocketDir, BinDir string
 	// Socket is the daemon's socket, which an agent's sandbox has to

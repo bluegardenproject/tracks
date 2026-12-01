@@ -36,14 +36,13 @@ func TestRunsOnPerType(t *testing.T) {
 
 func TestTheFormOffersTheAddedEngines(t *testing.T) {
 	s := settings.Settings{Engines: settings.Engines{
-		Claude: &settings.Engine{Model: "opus", Models: []string{"claude-opus-4-8"}},
+		Claude: &settings.Engine{Model: "opus"},
 	}}
 	got := addedEngines(s)
 	if len(got) != 1 {
 		t.Fatalf("engines %+v", got)
 	}
-	if e := got[0]; e.ID != "claude" || e.Name != "Claude Code" || e.Default != "opus" || len(e.Models) == 0 ||
-		len(e.Added) != 1 || e.Added[0] != "claude-opus-4-8" || e.Lists {
+	if e := got[0]; e.ID != "claude" || e.Name != "Claude Code" || e.Default != "opus" || len(e.Models) == 0 || e.Lists {
 		t.Errorf("Claude Code is offered as %+v", e)
 	}
 	s.Engines.Cursor = &settings.Engine{}

@@ -1,7 +1,5 @@
 package settings
 
-import "slices"
-
 // Engines are the agent CLIs set up on the Engines tab, by engine id.
 // A nil one hasn't been added.
 type Engines struct {
@@ -25,9 +23,8 @@ func (e Engines) DefaultID() string {
 
 // Engine is one engine's settings.
 type Engine struct {
-	Model  string   `yaml:"model,omitempty"`  // the default model; "" is the engine's own
-	Models []string `yaml:"models,omitempty"` // model ids the user added
-	Auto   *bool    `yaml:"auto,omitempty"`   // nil means on
+	Model string `yaml:"model,omitempty"` // the default model; "" is the engine's own
+	Auto  *bool  `yaml:"auto,omitempty"`  // nil means on
 }
 
 // AutoMode reports whether the engine runs without asking first.
@@ -69,7 +66,6 @@ func (e *Engine) clone() *Engine {
 		return nil
 	}
 	c := *e
-	c.Models = slices.Clone(e.Models)
 	if e.Auto != nil {
 		auto := *e.Auto
 		c.Auto = &auto

@@ -270,9 +270,6 @@ func (m Model) reviewerBody(width int) []string {
 		}
 	}
 	model := label("Model") + m.selectField(text, fw, lit(reviewerModel))
-	if name := m.reviewerModel(); name != "" && !m.listed(en, name) {
-		model += m.fg(theme.StateWarningText).Render(cut("  "+notListed, max(0, width-labelWidth-fw-2)))
-	}
 	lines = append(lines, label("Agent")+m.selectField(en.Name, fw, lit(reviewerAgent)), model)
 	lines = append(lines, m.prefixLines(width, fw, lit(reviewerPrefix))...)
 	if m.engines.settings.Get(en.ID) == nil {

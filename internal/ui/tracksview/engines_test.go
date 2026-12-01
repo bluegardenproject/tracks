@@ -103,32 +103,29 @@ func TestOpeningTheTabChecksAgain(t *testing.T) {
 func TestClaudeModels(t *testing.T) {
 	f := &fakeEngines{saved: settings.Engines{Claude: &settings.Engine{}}, found: claudeFound()}
 	m := openEngines(t, f)
-	x, y := cellOf(t, m, "[model id")
-	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	m = settle(typeText(m, "claude-opus-5-5"), enterKey)
-	if got := f.saved.Claude.Models; len(got) != 1 || got[0] != "claude-opus-5-5" {
-		t.Fatalf("saved models %v; want the typed id", got)
-	}
-	m = settle(typeText(m, "opus"), enterKey)
-	if len(f.saved.Claude.Models) != 1 || !strings.Contains(plainView(m), "opus is already listed.") {
-		t.Error("an alias already listed shouldn't be added again")
+	if strings.Contains(plainView(m), "[model id") || strings.Contains(plainView(m), "Add model") {
+		t.Error("the Engines tab shouldn't have a field to add models")
 	}
 
-	x, y = cellOf(t, m, "[ Default")
+	x, y := cellOf(t, m, "[ Default")
 	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	if m.picker == nil || !strings.Contains(plainView(m), "claude-opus-5-5") {
-		t.Fatal("the default model field should open the picker with the added models")
+	if m.picker == nil || !strings.Contains(plainView(m), "Custom…") {
+		t.Fatal("the default model field should open the picker with a Custom row")
 	}
 	m = settle(typeText(m, "sonn"), enterKey)
 	if f.saved.Claude.Model != "sonnet" || m.picker != nil {
 		t.Errorf("filtering to sonnet and Enter saved %q", f.saved.Claude.Model)
 	}
 
-	f.saved.Claude.Model = "claude-opus-5-5"
-	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEscape}, tabKey, shiftTabKey)
-	m = press(t, m, "Remove")
-	if len(f.saved.Claude.Models) != 0 || f.saved.Claude.Model != "" {
-		t.Errorf("removing the default's model saved %+v; want it gone and the default back", f.saved.Claude)
+	x, y = cellOf(t, m, "[ sonnet")
+	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m = settle(typeText(m, "Custom"), enterKey)
+	if m.picker == nil || !m.picker.Entering() {
+		t.Fatalf("Enter on Custom should ask for a model id:\n%s", plainView(m))
+	}
+	m = settle(typeText(m, "claude-opus-5-5"), enterKey)
+	if f.saved.Claude.Model != "claude-opus-5-5" || m.picker != nil {
+		t.Errorf("a typed model saved %q", f.saved.Claude.Model)
 	}
 }
 
@@ -182,9 +179,9 @@ func TestEngineKeysMoveThroughControls(t *testing.T) {
 	if f.saved.Claude == nil || m.engines.focus.kind != ctlModel {
 		t.Fatalf("Enter on Add should add Claude Code and focus its model, focus %+v", m.engines.focus)
 	}
-	m = settle(m, tabKey, tabKey)
-	if m.engines.focus.kind != ctlAddModel {
-		t.Errorf("Tab twice from the model field should reach Add model, got %+v", m.engines.focus)
+	m = settle(m, tabKey)
+	if m.engines.focus.kind != ctlMCP {
+		t.Errorf("Tab from the model field should reach the MCP check, got %+v", m.engines.focus)
 	}
 	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.engines.editing {

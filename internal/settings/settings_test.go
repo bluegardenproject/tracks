@@ -65,14 +65,13 @@ func TestEnginesKeepWhatThisBuildDoesntKnow(t *testing.T) {
 	}
 
 	off := false
-	s.Engines.Claude.Models = []string{"claude-opus-5-5"}
 	s.Engines.Claude.Auto = &off
 	s.Engines.Set("cursor", &Engine{})
 	if err := Save(path, s); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
-	for _, want := range []string{"theme: my_theme", "sandbox: strict # newer", "codex: {}", "claude-opus-5-5", "auto: false", "cursor: {}"} {
+	for _, want := range []string{"theme: my_theme", "sandbox: strict # newer", "codex: {}", "model: opus", "auto: false", "cursor: {}"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("saved file lacks %q:\n%s", want, data)
 		}
@@ -233,5 +232,30 @@ func TestReviewerPrefixKeepsWithTheRest(t *testing.T) {
 	}
 	if (Agents{}).ReviewerPrefix() != "" {
 		t.Error("no reviewer setting has a prefix")
+	}
+}
+
+func TestATypedModelSurvivesARestart(t *testing.T) {
+	const neon = "gemini-4-neon[context=300k,reasoning_effort=medium]"
+	path := filepath.Join(t.TempDir(), "settings.yaml")
+	var s Settings
+	s.Engines.Set("cursor", &Engine{Model: neon})
+	s.Tracks.Set("work", &TrackType{Engine: "cursor", Model: neon})
+	s.Tracks.SideModels = []SideModel{{Engine: "cursor", Model: neon}}
+	if err := Save(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Engines.Cursor == nil || got.Engines.Cursor.Model != neon {
+		t.Errorf("the engine's default after a reload: %+v", got.Engines.Cursor)
+	}
+	if d := got.Tracks.Get("work"); d == nil || d.Model != neon {
+		t.Errorf("Work's model after a reload: %+v", d)
+	}
+	if len(got.Tracks.SideModels) != 1 || got.Tracks.SideModels[0].Model != neon {
+		t.Errorf("the side models after a reload: %+v", got.Tracks.SideModels)
 	}
 }

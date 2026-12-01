@@ -1063,9 +1063,16 @@ needed the user for:
      track's prompt says how to choose: a cheaper or faster model for
      mechanical parts, the default otherwise (golden; the user agrees
      the wording first).
-   - **A model that's switched off:** a side track whose model is no
-     longer offered starts on Work's default instead, and the main track
-     is told in a notice, rather than starting one that fails.
+   - **Any model, listed or typed:** every model picker lists the
+     engine's models and a "Custom…" row to type an id, used as typed
+     and saved to no list. Tracks doesn't check a model against the
+     engine's list (`agent --list-models` leaves out parameterized
+     models such as `gemini-4-neon[context=300k]`). A model that's gone
+     is the CLI's to handle: Claude Code falls back to the
+     organisation's default and says so; Cursor refuses and exits, and
+     the main track hears of that agent exit as of any side track's
+     (`tracks side restart`). A fallback for Cursor is open
+     ([ROADMAP.md](../ROADMAP.md)).
 
 ## Open
 

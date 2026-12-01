@@ -377,6 +377,8 @@ func (m Model) hints() string {
 		keys = []widget.KeyHelp{{Key: "←/→", Help: "choose"}, {Key: "Enter", Help: "press"}, {Key: "Esc", Help: "keep editing"}}
 	case m.picker != nil && m.picker.Ticked != nil:
 		keys = []widget.KeyHelp{{Key: "Type", Help: "to filter"}, {Key: "↑/↓", Help: "select"}, {Key: "Space", Help: "tick"}, {Key: "Enter", Help: "OK"}, {Key: "Esc", Help: "close"}}
+	case m.picker != nil && m.picker.Entering():
+		keys = []widget.KeyHelp{{Key: "Type", Help: "a model id"}, {Key: "Enter", Help: "use it"}, {Key: "Esc", Help: "back"}}
 	case m.picker != nil && m.picker.Filter:
 		keys = []widget.KeyHelp{{Key: "Type", Help: "to filter"}, {Key: "↑/↓", Help: "select"}, {Key: "Enter", Help: "choose"}, {Key: "Esc", Help: "close"}}
 	case m.picker != nil:

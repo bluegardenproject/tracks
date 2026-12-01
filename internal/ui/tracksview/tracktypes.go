@@ -1,7 +1,6 @@
 package tracksview
 
 import (
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,9 +12,9 @@ import (
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
-// notListed is beside a track type's model the Engines tab no longer
-// lists.
-const notListed = "not listed on the Engines tab"
+// customModel is beside the model in use in a picker when no list has
+// it: one typed in.
+const customModel = "custom"
 
 // typesState is Settings → Tracks: each track type's default agent and
 // model. Its focus moves on to the Tracks History group below.
@@ -177,19 +176,6 @@ func (m Model) modelText() string {
 	return "Default"
 }
 
-// listed reports whether the Engines tab lists model for en, as far as
-// it knows: Cursor's list is only known once it's been read.
-func (m Model) listed(en agents.Engine, model string) bool {
-	if conf := m.engines.settings.Get(en.ID); conf != nil && slices.Contains(conf.Models, model) {
-		return true
-	}
-	models, known := m.engines.models[en.ID]
-	if !en.ListsModels {
-		models, known = en.Models, true
-	}
-	return !known || slices.ContainsFunc(models, func(x agents.Model) bool { return x.ID == model })
-}
-
 // typesIntro is the section's text above the types.
 func (m Model) typesIntro(width int) []string {
 	about := "The agent and model each type of track starts with, and for Claude Code its effort. A type you haven't set follows the Engines tab, and side tracks follow Work."
@@ -240,9 +226,6 @@ func (m Model) typesHead(width int) []string {
 			label("Model")+m.fg(theme.TextMuted).Render("Work's"))
 	}
 	model := label("Model") + m.selectField(m.modelText(), fw, lit(typeModel))
-	if name := m.typeModel(); name != "" && !m.listed(en, name) {
-		model += m.fg(theme.StateWarningText).Render(cut("  "+notListed, max(0, width-labelWidth-fw-2)))
-	}
 	lines = append(lines, label("Agent")+m.selectField(en.Name, fw, lit(typeAgent)), model)
 	if m.typeFieldShown(typeEffort) {
 		effort := label("Effort") + m.selectField(m.effortText(), fw, lit(typeEffort))

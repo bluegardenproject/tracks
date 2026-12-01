@@ -66,18 +66,18 @@ func TestPickingTheModel(t *testing.T) {
 	for _, model := range agents.Claude.Models {
 		want = append(want, model.ID+" "+model.Label)
 	}
-	want = append(want, "claude-opus-4-8 added")
+	want = append(want, "Custom… type a model id; not saved to the list")
 	if got := labels(m.picker); len(got) != len(want) || got[0] != want[0] || got[len(got)-1] != want[len(want)-1] {
 		t.Errorf("models %q, want %q", got, want)
 	}
 	if it := m.picker.Items[m.picker.Marked]; it.Label != "opus" {
 		t.Errorf("the type's model isn't marked: %q", it.Label)
 	}
-	m, _ = m.pickerDone(pick(m.picker, len(want)-1))
-	if m.model != "claude-opus-4-8" || m.request().Model != "claude-opus-4-8" {
+	m, _ = m.pickerDone(pick(m.picker, len(want)-2))
+	if m.model != "fable" || m.request().Model != "fable" {
 		t.Errorf("picked %q, requests %q", m.model, m.request().Model)
 	}
-	if m = m.setKind(Ask); m.engine != "claude" || m.model != "claude-opus-4-8" {
+	if m = m.setKind(Ask); m.engine != "claude" || m.model != "fable" {
 		t.Errorf("another type dropped the pick: %s %q", m.engine, m.model)
 	}
 	if !m.dirty() {
@@ -154,7 +154,7 @@ func TestCursorsModelsLoadInTheBackground(t *testing.T) {
 		t.Fatalf("Enter should list again: %q", m.picker.Message)
 	}
 	m, _ = send(m, retry())
-	if got := labels(m.picker); len(got) != 3 || got[1] != "gpt-5 GPT-5" || m.picker.Items[m.picker.Marked].Label != "gpt-5" {
+	if got := labels(m.picker); len(got) != 4 || got[1] != "gpt-5 GPT-5" || m.picker.Items[m.picker.Marked].Label != "gpt-5" {
 		t.Errorf("models %q, marked %d", got, m.picker.Marked)
 	}
 	m, _ = send(m, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -195,5 +195,20 @@ func TestTheRunsOnRowIsOneStop(t *testing.T) {
 		if m, _ = send(m, step.key); m.focus != step.want {
 			t.Fatalf("%s moved to %d, want %d", step.key, m.focus, step.want)
 		}
+	}
+}
+
+func TestTypingACustomModel(t *testing.T) {
+	m := ready(t, nil).setFocus(ctlModel)
+	m, _ = send(m, enter)
+	m.picker.Cursor = len(m.picker.Items) - 1
+	m, _ = send(m, enter)
+	if m.picker == nil || !m.picker.Entering() {
+		t.Fatalf("the Custom row should open the text entry: %+v", m.picker)
+	}
+	m, _ = send(m, tea.PasteMsg{Content: "gemini-4-neon[context=300k,reasoning_effort=medium]"})
+	m, _ = send(m, enter)
+	if m.picker != nil || m.model != "gemini-4-neon[context=300k,reasoning_effort=medium]" || m.request().Model != m.model {
+		t.Errorf("typed model not taken: picker %v, model %q, requests %q", m.picker, m.model, m.request().Model)
 	}
 }

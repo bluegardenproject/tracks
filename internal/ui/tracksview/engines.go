@@ -4,13 +4,10 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/settings"
-	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
 // enginesTab is the Engines tab's state.
@@ -25,8 +22,7 @@ type enginesTab struct {
 	focus    engineControl
 	hover    engineControl
 	offset   int
-	confirm  string          // the engine asking whether to be removed
-	input    textinput.Model // a model id to add to Claude Code's list
+	confirm  string // the engine asking whether to be removed
 	// saving is a save on its way; pending is another one due after it,
 	// so saves land in order.
 	saving, pending bool
@@ -51,18 +47,14 @@ type mcpList struct {
 type engineControl struct {
 	engine string
 	kind   int
-	index  int // the model, for ctlDropModel
 }
 
 // Engine controls.
 const (
-	ctlNone      = iota
-	ctlAdd       // the empty state's framed button
-	ctlCheck     // look for the CLI again
-	ctlModel     // the default model field
-	ctlDropModel // remove an added model
-	ctlInput     // the model id to add
-	ctlAddModel
+	ctlNone  = iota
+	ctlAdd   // the empty state's framed button
+	ctlCheck // look for the CLI again
+	ctlModel // the default model field
 	ctlAuto
 	ctlRemove
 	ctlConfirm // remove, confirmed
@@ -95,11 +87,8 @@ type (
 	enginesSavedMsg struct{ err error }
 )
 
-const modelIDLimit = 120
-
 func newEnginesTab() enginesTab {
-	return enginesTab{checks: map[string]engineCheck{}, models: map[string][]agents.Model{}, mcp: map[string]mcpList{},
-		input: widget.NewInput(modelIDLimit, "model id, such as claude-opus-5-5")}
+	return enginesTab{checks: map[string]engineCheck{}, models: map[string][]agents.Model{}, mcp: map[string]mcpList{}}
 }
 
 // loadEngines reads the engines' settings and looks for every added
@@ -232,10 +221,6 @@ func (m Model) pressEngine(c engineControl) (Model, tea.Cmd) {
 		return m.openModelPicker(c.engine)
 	case ctlMCP:
 		return m.checkMCP(c.engine)
-	case ctlDropModel:
-		return m.dropModel(c.engine, c.index)
-	case ctlInput, ctlAddModel:
-		return m.addModel(c.engine)
 	case ctlAuto:
 		cur := e.settings.Get(c.engine)
 		if cur == nil {
@@ -273,62 +258,9 @@ func (m Model) pressEngine(c engineControl) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// addModel adds the typed model id to id's list.
-func (m Model) addModel(id string) (Model, tea.Cmd) {
-	e := &m.engines
-	en, _ := agents.ByID(id)
-	cur := e.settings.Get(id)
-	model := strings.TrimSpace(e.input.Value())
-	switch {
-	case cur == nil:
-		return m, nil
-	case model == "":
-		e.notice = notice{text: "Type a model id first.", err: true}
-		return m, nil
-	case strings.ContainsAny(model, " \t"):
-		e.notice = notice{text: "A model id has no spaces.", err: true}
-		return m, nil
-	case slices.Contains(cur.Models, model) || slices.ContainsFunc(en.Models, func(b agents.Model) bool { return b.ID == model }):
-		e.notice = notice{text: model + " is already listed.", err: true}
-		return m, nil
-	}
-	e.input.SetValue("")
-	e.notice = notice{text: "Added " + model + "."}
-	return m.editEngine(id, func(s *settings.Engine) { s.Models = append(s.Models, model) })
-}
-
-// dropModel removes id's added model i; a default on it goes back to
-// the engine's own.
-func (m Model) dropModel(id string, i int) (Model, tea.Cmd) {
-	cur := m.engines.settings.Get(id)
-	if cur == nil || i < 0 || i >= len(cur.Models) {
-		return m, nil
-	}
-	model := cur.Models[i]
-	m.engines.notice = notice{text: "Removed " + model + "."}
-	m, cmd := m.editEngine(id, func(s *settings.Engine) {
-		s.Models = slices.Delete(s.Models, i, i+1)
-		if s.Model == model {
-			s.Model = ""
-		}
-	})
-	if left := len(m.engines.settings.Get(id).Models); left > 0 {
-		m = m.focusEngine(engineControl{engine: id, kind: ctlDropModel, index: min(i, left-1)})
-	} else {
-		m = m.focusEngine(engineControl{engine: id, kind: ctlInput})
-	}
-	return m, cmd
-}
-
-// focusEngine moves focus to c, into the input if c is it.
+// focusEngine moves focus to c.
 func (m Model) focusEngine(c engineControl) Model {
-	e := &m.engines
-	e.focus = c
-	if c.kind == ctlInput {
-		e.input.Focus()
-	} else {
-		e.input.Blur()
-	}
+	m.engines.focus = c
 	return m.scrollEngines()
 }
 
@@ -365,7 +297,6 @@ func (m Model) enginesKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m.pressEngine(engineControl{engine: e.confirm, kind: ctlCancel})
 		}
 		e.editing = false
-		e.input.Blur()
 		return m, nil
 	case "tab", "down":
 		return m.moveEngineFocus(1), nil
@@ -373,11 +304,6 @@ func (m Model) enginesKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.moveEngineFocus(-1), nil
 	case "enter":
 		return m.pressEngine(e.focus)
-	}
-	if e.focus.kind == ctlInput {
-		var cmd tea.Cmd
-		e.input, cmd = e.input.Update(msg)
-		return m, cmd
 	}
 	if key == "space" {
 		return m.pressEngine(e.focus)
@@ -396,15 +322,4 @@ func (m Model) moveEngineFocus(step int) Model {
 		return m.focusEngine(hits[0].c)
 	}
 	return m.focusEngine(hits[max(0, min(len(hits)-1, at+step))].c)
-}
-
-// enginesPaste pastes into the model id input when it has focus.
-func (m Model) enginesPaste(msg tea.Msg) (Model, tea.Cmd) {
-	e := &m.engines
-	if !e.editing || e.focus.kind != ctlInput {
-		return m, nil
-	}
-	var cmd tea.Cmd
-	e.input, cmd = e.input.Update(msg)
-	return m, cmd
 }

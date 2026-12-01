@@ -265,6 +265,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.KeyPressMsg:
 			return m.pickerKey(msg.String())
 		case tea.PasteMsg:
+			p := *m.picker
+			p.Paste(msg.Content)
+			m.picker = &p
 			return m, nil
 		}
 	}
@@ -314,8 +317,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.proxyPaste(msg)
 		case m.tab == tabRepositories:
 			return m.repoPaste(msg)
-		case m.tab == tabEngines:
-			return m.enginesPaste(msg)
 		case m.creatorFocused():
 			return m.creatorMsg(msg)
 		case m.editingPrefix():
@@ -331,8 +332,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.proxyPaste(msg)
 		case m.tab == tabRepositories && m.repos.editing:
 			return m.repoPaste(msg)
-		case m.tab == tabEngines:
-			return m.enginesPaste(msg)
 		case m.editingPrefix():
 			return m.agentsPaste(msg)
 		}

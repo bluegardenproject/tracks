@@ -121,7 +121,7 @@ func addedEngines(s settings.Settings) []addtrack.Engine {
 		if conf := s.Engines.Get(e.ID); conf != nil {
 			out = append(out, addtrack.Engine{
 				ID: e.ID, Name: e.Name, Default: conf.Model,
-				Models: e.Models, Added: conf.Models, Lists: e.ListsModels,
+				Models: e.Models, Lists: e.ListsModels,
 			})
 		}
 	}

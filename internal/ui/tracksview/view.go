@@ -153,6 +153,8 @@ func (m Model) hints() string {
 		return "  " + joinKeys(key, text, repoFormKeys)
 	case m.tab == tabRepositories:
 		keys = repoListKeys
+	case m.picker != nil && m.picker.Entering():
+		return "  " + joinKeys(key, text, modelEntryKeys)
 	case m.picker != nil && (m.pickerFor == pickModel || m.pickerFor == pickTypeModel || m.pickerFor == pickReviewerModel || m.pickerFor == pickSideModel):
 		return "  " + joinKeys(key, text, modelPickerKeys)
 	case m.picker != nil:

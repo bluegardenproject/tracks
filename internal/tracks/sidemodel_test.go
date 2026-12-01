@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -18,7 +17,7 @@ func sideModelFixture(t *testing.T) (*fixture, track.Track) {
 	t.Helper()
 	f := newFixture(t)
 	f.engines = settings.Engines{
-		Claude: &settings.Engine{Model: "opus", Models: []string{"claude-opus-5-5"}},
+		Claude: &settings.Engine{Model: "opus"},
 		Cursor: &settings.Engine{Model: "gpt-5"},
 	}
 	f.types.Set("work", &settings.TrackType{Engine: "claude", Model: "sonnet", Effort: "high"})
@@ -93,47 +92,20 @@ func TestSideTrackModelOutsideTheList(t *testing.T) {
 	}
 }
 
-func TestSideTrackModelSwitchedOff(t *testing.T) {
+func TestSideTrackKeepsAModelSettingsAllow(t *testing.T) {
 	f, main := sideModelFixture(t)
-	f.types.Set(settings.SideKind, &settings.TrackType{Engine: "cursor", Model: "gpt-4"})
-	f.types.SideModels = []settings.SideModel{{Engine: "claude", Model: "claude-opus-4-1"}}
-	f.svc.Models = func(_ context.Context, e agents.Engine) ([]agents.Model, error) {
-		if e.ID != "cursor" {
-			t.Errorf("asked %s for its models", e.ID)
-		}
-		return []agents.Model{{ID: "gpt-5"}}, nil
-	}
-	got, err := newSide(f, main, "", "")
-	if err != nil || got.Track.Engine != "claude" || got.Track.Model != "sonnet" || got.Track.Effort != "high" {
-		t.Fatalf("a default that's switched off: %+v, %v; want Work's: claude, sonnet, high", got.Track, err)
-	}
-	bodies := unread(t, f, main)
-	if len(bodies) != 2 || !strings.Contains(bodies[1], "--engine claude --model sonnet") || !strings.Contains(bodies[1], "--engine cursor --model gpt-4 isn't offered any more") {
-		t.Errorf("main track's relay holds %q; want the join and one notice saying what happened", bodies)
-	}
-}
-
-func TestSideTrackModelNotListedForClaude(t *testing.T) {
-	f, main := sideModelFixture(t)
-	f.types.SideModels = []settings.SideModel{{Engine: "claude", Model: "claude-opus-4-1"}, {Engine: "claude", Model: "claude-opus-5-5"}, {Engine: "claude", Model: "haiku"}}
-	for model, wantModel := range map[string]string{"claude-opus-4-1": "sonnet", "claude-opus-5-5": "claude-opus-5-5", "haiku": "haiku"} {
-		got, err := newSide(f, main, "claude", model)
-		if err != nil || got.Track.Model != wantModel {
-			t.Errorf("%s: started on %q, %v; want %q: only models the Engines tab lists are offered", model, got.Track.Model, err, wantModel)
+	f.types.Set(settings.SideKind, &settings.TrackType{Engine: "cursor", Model: "gemini-4-neon[context=300k]"})
+	f.types.SideModels = []settings.SideModel{{Engine: "claude", Model: "claude-opus-5-5"}}
+	for engine, model := range map[string]string{"": "gemini-4-neon[context=300k]", "claude": "claude-opus-5-5"} {
+		got, err := newSide(f, main, engine, model)
+		if err != nil || got.Track.Model != model {
+			t.Errorf("%q: started on %q, %v; want %q as chosen, whatever the engines list", engine, got.Track.Model, err, model)
 		}
 	}
-}
-
-func TestSideTrackModelNobodyCanListIsOffered(t *testing.T) {
-	f, main := sideModelFixture(t)
-	f.types.Set(settings.SideKind, &settings.TrackType{Engine: "cursor", Model: "gpt-4"})
-	f.svc.Models = func(context.Context, agents.Engine) ([]agents.Model, error) { return nil, errors.New("not logged in") }
-	got, err := newSide(f, main, "", "")
-	if err != nil || got.Track.Engine != "cursor" || got.Track.Model != "gpt-4" {
-		t.Errorf("a Cursor whose models can't be listed: %+v, %v; want gpt-4 as chosen", got.Track, err)
-	}
-	if bodies := unread(t, f, main); len(bodies) != 1 {
-		t.Errorf("relay %q; want no notice", bodies)
+	for _, body := range unread(t, f, main) {
+		if strings.Contains(body, "isn't offered") {
+			t.Errorf("relay %q; a model is never swapped out", body)
+		}
 	}
 }
 
