@@ -135,26 +135,6 @@ func TestReminderDue(t *testing.T) {
 	}
 }
 
-func TestWaitingAndSummary(t *testing.T) {
-	at := time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local)
-	ds := []Decision{
-		{ID: 2, State: Open, At: at.Add(time.Minute), Question: "Second?"},
-		{ID: 1, State: Answered, At: at, Question: "Done?"},
-		{ID: 3, State: Open, At: at, Question: "First?"},
-	}
-	waiting := Waiting(ds)
-	if len(waiting) != 2 || waiting[0].ID != 3 || waiting[1].ID != 2 {
-		t.Fatalf("Waiting = %+v, want #3 then #2", waiting)
-	}
-	want := "Decisions waiting for the user, in the Relay Station:\n- #3, asked Nov 30 10:00: First?\n- #2, asked Nov 30 10:01: Second?"
-	if got := Summary(waiting); got != want {
-		t.Errorf("Summary = %q, want %q", got, want)
-	}
-	if Summary(nil) != "" {
-		t.Error("no decisions should say nothing")
-	}
-}
-
 func TestStatus(t *testing.T) {
 	for n, want := range map[int]string{0: "", 1: "1 decision", 3: "3 decisions"} {
 		if got := Status(n); got.Label != want || n > 0 && got.Badge != track.BadgeWarning {

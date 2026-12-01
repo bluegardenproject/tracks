@@ -215,31 +215,6 @@ func ReminderDue(d Decision, now time.Time) bool {
 	return d.State == Open && d.RemindedAt.IsZero() && !now.Before(d.At.Add(RemindAfter))
 }
 
-// Waiting are the open decisions among ds, oldest first.
-func Waiting(ds []Decision) []Decision {
-	var out []Decision
-	for _, d := range ds {
-		if d.State == Open {
-			out = append(out, d)
-		}
-	}
-	slices.SortFunc(out, func(a, b Decision) int { return a.At.Compare(b.At) })
-	return out
-}
-
-// Summary lists ds, the decisions waiting for the user, one line each,
-// for a main track's agent after a restart; "" for none.
-func Summary(ds []Decision) string {
-	if len(ds) == 0 {
-		return ""
-	}
-	lines := []string{"Decisions waiting for the user, in the Relay Station:"}
-	for _, d := range ds {
-		lines = append(lines, fmt.Sprintf("- #%d, asked %s: %s", d.ID, d.At.Local().Format("Jan 2 15:04"), d.Question))
-	}
-	return strings.Join(lines, "\n")
-}
-
 // Opened is what tracks decide prints once d is open.
 func Opened(d Decision) string {
 	return fmt.Sprintf("Decision #%d is open in the Relay Station. The user's answer comes as a relay message from @user; "+
