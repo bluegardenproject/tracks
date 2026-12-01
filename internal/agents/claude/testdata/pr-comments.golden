@@ -97,19 +97,15 @@ nothing did. Don't cite commit hashes: amending and rebasing change them.
   your own, post your replies without asking. Either way, leave people's
   threads for them to resolve.
 
-Reply to a review thread, then resolve it:
+Reply to a review thread with `tracks pr reply <thread-id> --body '…'`
+(add `--resolve` for a bot's thread), or the `pr_reply` MCP tool.
 
-```bash
-gh api graphql -f thread=THREAD_ID -f body='…' -f query='
-mutation($thread: ID!, $body: String!) {
-  addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { url } }
-}'
-gh api graphql -f thread=THREAD_ID -f query='
-mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { isResolved } } }'
-```
+Answer a top-level comment with `tracks pr comment <url> --body '…'`
+(or the `pr_comment` MCP tool), quoting the line you answer.
 
-Answer a top-level comment with `gh pr comment <url> --body '…'`, quoting
-the line you answer.
+Always use `tracks pr` (or its MCP tools) to post PR comments so Tracks
+marks them as its own; never call `gh pr comment` or the reply mutation
+directly.
 
 ## 6. Report
 

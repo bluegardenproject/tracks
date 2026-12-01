@@ -27,6 +27,12 @@ type GitHub interface {
 	ReviewPR(ctx context.Context, pr track.PR) (review.PR, string, []string, error)
 	// PRTitle is pr's title.
 	PRTitle(ctx context.Context, pr track.PR) (string, error)
+	// PRComment posts a watermarked top-level comment on pr and returns
+	// its URL.
+	PRComment(ctx context.Context, pr track.PR, body string) (string, error)
+	// PRReply posts a watermarked reply on a review thread, resolving it
+	// when resolve is true, and returns the reply's URL.
+	PRReply(ctx context.Context, threadID, body string, resolve bool) (string, error)
 }
 
 // ErrNoGH means gh isn't installed, so no PR is checked.

@@ -43,7 +43,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		names = append(names, tool.Name)
 	}
-	if got := strings.Join(names, " "); got != "relay_send ask_user relay_read relay_wait relay_who proxy_status check_run check_list panes_list" {
+	if got := strings.Join(names, " "); got != "relay_send ask_user relay_read relay_wait relay_who proxy_status check_run check_list pr_comment pr_reply panes_list" {
 		t.Errorf("tools %s", got)
 	}
 	if got, err := mcpSocket("/state/tracks"); err != nil || got != "/state/tracks/daemon.sock" {
@@ -86,8 +86,8 @@ func TestMCPEndToEnd(t *testing.T) {
 
 	// The main track's agent finds the daemon where Tracks keeps it.
 	mainAgent := startMCP(t, main.ID, tokens[main.ID], "")
-	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 9 {
-		t.Errorf("tools/list = %v, want 9 tools", tools)
+	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 11 {
+		t.Errorf("tools/list = %v, want 11 tools", tools)
 	}
 	who, isErr := mainAgent.tool("relay_who", nil)
 	if isErr || !strings.Contains(who, "@track") || !strings.Contains(who, "@side-1") {
@@ -109,6 +109,12 @@ func TestMCPEndToEnd(t *testing.T) {
 	}
 	if got, isErr := mainAgent.tool("check_run", map[string]any{"name": "test", "args": []string{"x"}}); !isErr || strings.Contains(got, "token doesn't open") {
 		t.Errorf("check_run = %q, error %v; want the daemon's own error", got, isErr)
+	}
+	if got, isErr := mainAgent.tool("pr_comment", map[string]any{"url": "https://github.com/acme/api/pull/7", "body": "Hi"}); !isErr || strings.Contains(got, "token doesn't open") {
+		t.Errorf("pr_comment = %q, error %v; want the daemon's own error", got, isErr)
+	}
+	if got, isErr := mainAgent.tool("pr_reply", map[string]any{"thread_id": "PRRT_1", "body": "Hi"}); !isErr || strings.Contains(got, "token doesn't open") {
+		t.Errorf("pr_reply = %q, error %v; want the daemon's own error", got, isErr)
 	}
 	// The daemon's notices from its start, then nothing new.
 	if got, isErr := mainAgent.tool("relay_read", nil); isErr {

@@ -83,6 +83,10 @@ const (
 	// Action sends a track's agent the prompt of one of its footer
 	// buttons.
 	Action = "action"
+	// PRComment and PRReply post watermarked comments and review-thread
+	// replies to GitHub pull requests.
+	PRComment = "pr-comment"
+	PRReply   = "pr-reply"
 	// Agent is the track of the agent whose token the call carries.
 	Agent = "agent"
 )
@@ -439,4 +443,23 @@ type ActionResult struct {
 // DismissParams names the track whose errors to clear.
 type DismissParams struct {
 	ID string `json:"id"`
+}
+
+// PRCommentParams is a top-level comment to post on the pull request at URL.
+type PRCommentParams struct {
+	URL  string `json:"url"`
+	Body string `json:"body"`
+}
+
+// PRReplyParams is a reply to post on a pull request review thread,
+// optionally resolving it.
+type PRReplyParams struct {
+	ThreadID string `json:"thread_id"`
+	Body     string `json:"body"`
+	Resolve  bool   `json:"resolve,omitempty"`
+}
+
+// PRCommentResult is the URL of the posted comment or reply.
+type PRCommentResult struct {
+	URL string `json:"url,omitempty"`
 }

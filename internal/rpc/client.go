@@ -341,3 +341,19 @@ func (c Client) Action(ctx context.Context, id, action string) (string, error) {
 func (c Client) DismissFailures(ctx context.Context, id string) error {
 	return c.Call(ctx, DismissFailures, DismissParams{ID: id}, nil, nil)
 }
+
+// PRComment posts a watermarked top-level comment on the pull request
+// at prURL and returns the comment's URL.
+func (c Client) PRComment(ctx context.Context, prURL, body string) (string, error) {
+	var r PRCommentResult
+	err := c.Call(ctx, PRComment, PRCommentParams{URL: prURL, Body: body}, &r, nil)
+	return r.URL, err
+}
+
+// PRReply posts a watermarked reply on a pull request review thread,
+// resolving it when resolve is true, and returns the reply's URL.
+func (c Client) PRReply(ctx context.Context, threadID, body string, resolve bool) (string, error) {
+	var r PRCommentResult
+	err := c.Call(ctx, PRReply, PRReplyParams{ThreadID: threadID, Body: body, Resolve: resolve}, &r, nil)
+	return r.URL, err
+}
