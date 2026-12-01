@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/ui/style"
@@ -29,7 +30,9 @@ type Loaded struct {
 	Waiting []int64
 	// Decisions are the track's open decisions, oldest first.
 	Decisions []decision.Decision
-	Err       error
+	// Plans are the track's merge plans, oldest first; active ones show.
+	Plans []mergeplan.Plan
+	Err   error
 }
 
 // wheelStep is how many lines a turn of the mouse wheel scrolls.
@@ -49,6 +52,7 @@ type Model struct {
 	loaded   bool
 	err      string
 	inbox    inbox
+	plans    plansPanel
 	acts     Actions
 }
 
@@ -75,6 +79,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.load(msg), nil
 	case answeredMsg:
 		return m.answered(msg), nil
+	case planCancelledMsg:
+		return m.planCancelled(msg), nil
 	case tea.PasteMsg:
 		if in := &m.inbox; in.focused && m.err == "" && in.control == in.replyField() {
 			var cmd tea.Cmd
@@ -84,6 +90,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.inbox.focused && m.err == "" {
 			return m.inboxKey(msg)
+		}
+		if m.plans.focused && m.err == "" {
+			return m.plansKey(msg)
 		}
 		return m.key(msg.String())
 	case tea.MouseWheelMsg:
@@ -100,14 +109,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if c := m.inboxClick(mouse.X, mouse.Y); c >= 0 {
 			m.inbox.focused = true
+			m.plans.focused = false
 			m.inbox.control = c
 			if c != m.inbox.replyField() {
 				m.inbox.reply.Blur()
 			}
 			return m.press(c)
 		}
+		if m.plansClick(mouse.X, mouse.Y) {
+			m.inbox.focused, m.inbox.control = false, 0
+			m.inbox.reply.Blur()
+			m.plans.focused = true
+			return m.cancelShownPlan()
+		}
 		if i := m.messageAt(mouse.Y); i >= 0 {
 			m.inbox.focused, m.inbox.control = false, 0
+			m.plans.focused = false
 			m.inbox.reply.Blur()
 			m.selected = i
 			return m.toggle(), nil
@@ -128,6 +145,7 @@ func (m Model) load(l Loaded) Model {
 	follow := !m.loaded || m.atEnd() && m.selected == len(m.msgs)-1
 	m.err = ""
 	m = m.loadDecisions(l.Decisions)
+	m = m.loadPlans(l.Plans)
 	var selectedID int64
 	if m.selected >= 0 && m.selected < len(m.msgs) {
 		selectedID = m.msgs[m.selected].ID
@@ -155,7 +173,12 @@ func (m Model) key(key string) (tea.Model, tea.Cmd) {
 	case "esc", "q", "ctrl+c":
 		return m, tea.Quit
 	case "tab":
-		m.inbox.focused = len(m.inbox.decisions) > 0
+		switch {
+		case len(m.inbox.decisions) > 0:
+			m.inbox.focused = true
+		case len(m.plans.plans) > 0:
+			m.plans.focused = true
+		}
 	case "up", "k":
 		return m.selectAt(max(0, m.selected-1)), nil
 	case "down", "j":
@@ -220,7 +243,7 @@ func (m Model) messageAt(y int) int {
 	if m.err != "" {
 		return -1
 	}
-	y -= m.inboxHeight()
+	y -= m.inboxHeight() + m.plansHeight()
 	line := y - 1 + m.top
 	l := m.layout()
 	if y < 1 || y > m.rows() || line >= len(l.owner) {
@@ -230,8 +253,8 @@ func (m Model) messageAt(y int) int {
 }
 
 // rows is how many body lines the relay's frame shows: the popup less
-// the inbox, its border and the hint row.
-func (m Model) rows() int { return max(0, m.height-3-m.inboxHeight()) }
+// the inbox, merge plans, its border and the hint row.
+func (m Model) rows() int { return max(0, m.height-3-m.inboxHeight()-m.plansHeight()) }
 
 func (m Model) maxTop() int { return max(0, len(m.layout().lines)-m.rows()) }
 

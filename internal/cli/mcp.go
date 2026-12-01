@@ -11,6 +11,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/mcp"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/review"
@@ -158,6 +159,38 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					return "", err
 				}
 				return decision.Opened(d), nil
+			},
+		},
+		{
+			Name: "merge_plan",
+			Description: "Propose a merge plan: an ordered list of GitHub PR URLs for Tracks to merge once the user " +
+				"approves it in the Relay Station. Tracks reads each PR's CI, conflicts, commit SHA and the repo's " +
+				"allowed merge methods, pins each PR to its approved commit, and opens a decision for the user. " +
+				"A main track or plain Work track proposes; requires \"Let Tracks merge approved plans\" in Settings → GitHub.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"prs": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"minItems":    1,
+						"description": "GitHub pull request URLs in merge order",
+					},
+				},
+				"required": []string{"prs"},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var a struct {
+					PRs []string `json:"prs"`
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return "", err
+				}
+				plan, err := client.MergePlanPropose(ctx, id, a.PRs)
+				if err != nil {
+					return "", err
+				}
+				return mergeplan.Proposed(plan), nil
 			},
 		},
 		{

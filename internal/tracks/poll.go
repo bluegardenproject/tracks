@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -23,12 +24,16 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 	// What the PRs saved say, restacked and told whichever way the poll
 	// ends: a merge or an event saved is never seen again.
 	found := &pollFound{}
+	var pollAns Answer
 	defer func() {
 		// Saved is saved: told even when the poll is cancelled.
 		done := context.WithoutCancel(ctx)
 		s.dropEchoes(done, found)
 		s.notifyChanges(done, found.changes)
 		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events), s.endSettledTrains(done, found.settled))
+		if len(pollAns.PRs) > 0 && ctx.Err() == nil {
+			err = errors.Join(err, s.driveMergePlans(ctx, pollAns))
+		}
 	}()
 	tracks, err := s.branchTracks(ctx)
 	if err != nil {
@@ -76,6 +81,17 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 			q.PRs = append(q.PRs, p.PR)
 		}
 	}
+	if activePlans, err := s.Store.ActiveMergePlans(ctx); err == nil {
+		for _, plan := range activePlans {
+			for _, it := range plan.Items {
+				if it.State == mergeplan.ItemMerged || seen[it.URL] {
+					continue
+				}
+				seen[it.URL] = true
+				q.PRs = append(q.PRs, track.PR{URL: it.URL, Repo: it.Repo, Number: it.Number})
+			}
+		}
+	}
 	if len(q.Branches)+len(q.PRs) == 0 {
 		return errors.Join(errs...)
 	}
@@ -85,6 +101,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 	} else if err != nil {
 		errs = append(errs, err)
 	}
+	pollAns = answer
 	s.keepThreads(answer)
 
 	// Read after GitHub's answer, which takes a while: a track opened

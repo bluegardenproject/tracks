@@ -34,6 +34,7 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
 - `side/` side tracks: what makes a track one, when one is settled, their relay notices, the models they may run on
 - `train/` the trains a track hands tasks to: handles, agents, status (the reviewer is the first; see `docs/design/trains.md`) · `relay/` the messages between a track and its trains: kinds, who may send to whom, how they're shown
 - `decision/` the decision inbox (trains.md, Phase 3 step 3): what a track asks the user in the Relay Station, who asks, that only the UI answers, the answer as the user's relay message
+- `mergeplan/` merge plans (trains.md, Phase 3 step 4): ordered PR plans, method selection, commit pinning, gate tables and the pure step machine; `tracks/mergeplans.go` stores and drives them
 - `daemon/` the daemon: lock, socket, helpers, keeping the tracks in step with their windows · `rpc/` the daemon's protocol and client · `proxy/` the output ports forwarding to dev servers
 - `mcp/` an MCP server on stdio, the protocol only: `tracks mcp` serves agents Tracks' tools with it (`cli/mcp.go`), each agent known by its token (`agents/token.go`)
 - `ui/widget/` UI pieces more than one screen uses · `golden/` golden-file comparisons for tests

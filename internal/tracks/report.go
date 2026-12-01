@@ -41,6 +41,12 @@ func (s *Service) Report(ctx context.Context, id string, e track.Event) error {
 		if _, err := s.Store.CloseDecisions(ctx, id, s.now()); err != nil {
 			return err
 		}
+		s.mergeMu.Lock()
+		_, err := s.Store.CancelTrackMergePlans(ctx, id, s.now())
+		s.mergeMu.Unlock()
+		if err != nil {
+			return err
+		}
 	}
 	s.notify(statusNotice(id, t.Name, t.Status(), next.Status()))
 	s.sideChanged(t, next.Status())

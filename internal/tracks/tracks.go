@@ -15,6 +15,7 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/actions"
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/procs"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
@@ -95,6 +96,13 @@ type Store interface {
 	WithdrawDecision(ctx context.Context, id int64, at time.Time) error
 	CloseDecisions(ctx context.Context, id string, at time.Time) (int, error)
 	MarkReminded(ctx context.Context, id int64, at time.Time) (bool, error)
+	AddMergePlan(ctx context.Context, p mergeplan.Plan) (mergeplan.Plan, error)
+	MergePlan(ctx context.Context, id int64) (mergeplan.Plan, error)
+	MergePlanByDecision(ctx context.Context, decisionID int64) (mergeplan.Plan, error)
+	TrackMergePlans(ctx context.Context, trackID string) ([]mergeplan.Plan, error)
+	ActiveMergePlans(ctx context.Context) ([]mergeplan.Plan, error)
+	SaveMergePlan(ctx context.Context, p mergeplan.Plan) error
+	CancelTrackMergePlans(ctx context.Context, trackID string, at time.Time) (int, error)
 }
 
 // Worktrees makes and removes a track's worktrees.
@@ -247,6 +255,9 @@ type Service struct {
 	// siblingMu keeps one side track's message to another counting and
 	// adding at a time, so a pair never passes its limit.
 	siblingMu sync.Mutex
+	// mergeMu serializes driving merge plans so two ticks can't merge
+	// the same PR twice.
+	mergeMu sync.Mutex
 	// gone counts, per waiting track, the checks in a row that found
 	// its dialog closed.
 	gone map[string]int

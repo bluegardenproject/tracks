@@ -10,12 +10,14 @@ import (
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
-// Actions are what the inbox's buttons do: Answer sends the user's
-// answer to a decision; Chat switches to the track's window, leaving the
-// decision open. Either nil does nothing.
+// Actions are what the inbox's and merge plans' buttons do: Answer
+// sends the user's answer to a decision; Chat switches to the track's
+// window, leaving the decision open; CancelPlan cancels a merge plan.
+// Any nil does nothing.
 type Actions struct {
-	Answer func(number int64, a decision.Answer) error
-	Chat   func() error
+	Answer     func(number int64, a decision.Answer) error
+	Chat       func() error
+	CancelPlan func(planID int64) error
 }
 
 // inbox is the open decisions, above the relay: one shown at a time,
@@ -82,6 +84,7 @@ func (m Model) loadDecisions(ds []decision.Decision) Model {
 		in.reply.Blur()
 	case first:
 		in.focused = true
+		m.plans.focused = false
 	}
 	in.control = min(in.control, in.replyField())
 	m.top = min(m.top, m.maxTop())
@@ -103,6 +106,7 @@ func (m Model) inboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "tab":
 			in.reply.Blur()
 			in.focused, in.control = false, 0
+			m.plans.focused = len(m.plans.plans) > 0
 			return m, nil
 		case "enter":
 			return m.answer(-1)
@@ -116,6 +120,7 @@ func (m Model) inboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "tab":
 		in.focused = false
+		m.plans.focused = len(m.plans.plans) > 0
 	case "left", "h", "shift+tab":
 		in.control = max(0, in.control-1)
 	case "right", "l":

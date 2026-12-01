@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/shellx"
@@ -103,6 +104,10 @@ func runRelayStation(ctx context.Context, version, id string) error {
 		Answer: func(number int64, a decision.Answer) error { return client.DecisionAnswer(ctx, id, number, a) },
 		// The decision stays open; the user talks it over in the chat.
 		Chat: func() error { return switchFromPlatform(daemon.tmux, id) },
+		CancelPlan: func(planID int64) error {
+			_, err := client.MergePlanCancel(ctx, id, planID)
+			return err
+		},
 	})
 	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithColorProfile(style.Profile()))
 	go func() {
@@ -110,10 +115,14 @@ func runRelayStation(ctx context.Context, version, id string) error {
 			err := daemon.watch(ctx, func() {
 				r, err := client.RelayStation(ctx, id)
 				var ds []decision.Decision
+				var plans []mergeplan.Plan
 				if err == nil {
 					ds, err = client.Decisions(ctx, id)
 				}
-				p.Send(relaystation.Loaded{Messages: r.Messages, Waiting: r.Waiting, Decisions: ds, Err: err})
+				if err == nil {
+					plans, err = client.MergePlanList(ctx, id)
+				}
+				p.Send(relaystation.Loaded{Messages: r.Messages, Waiting: r.Waiting, Decisions: ds, Plans: plans, Err: err})
 			})
 			if ctx.Err() != nil {
 				return

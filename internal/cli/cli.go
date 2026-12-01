@@ -59,6 +59,7 @@ func newRoot(version string) *cobra.Command {
 		newRelayCmd(),
 		newDecideCmd(),
 		newPRCmd(),
+		newMergeCmd(),
 		newRelayStationCmd(version),
 		newMCPCmd(version),
 		newAddRepoCmd(),

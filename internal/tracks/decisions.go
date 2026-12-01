@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/store"
@@ -108,8 +109,13 @@ func (s *Service) AnswerDecision(ctx context.Context, id string, number int64, a
 	} else if err != nil {
 		return decision.Decision{}, err
 	}
-	if d.Asker == decision.TracksAsker && s.Answered != nil {
-		s.Answered(context.WithoutCancel(ctx), d)
+	if d.Asker == decision.TracksAsker {
+		if d.Topic == mergeplan.Topic {
+			s.handleMergeDecision(context.WithoutCancel(ctx), d)
+		}
+		if s.Answered != nil {
+			s.Answered(context.WithoutCancel(ctx), d)
+		}
 	}
 	return d, nil
 }

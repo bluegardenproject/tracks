@@ -30,8 +30,9 @@ func (m Model) inboxHeight() int {
 }
 
 // inboxMost is the most lines the inbox's inside ever takes: the popup
-// less its hint row, its own border and the relay's least.
-func (m Model) inboxMost() int { return max(1, m.height-1-2-(minRelayRows+2)) }
+// less its hint row, its own border, the merge plans frame and the
+// relay's least.
+func (m Model) inboxMost() int { return max(1, m.height-1-2-m.plansHeight()-(minRelayRows+2)) }
 
 // inboxRows is the most lines the inbox's inside may take for the body
 // to grow into: half the popup, inboxMost while the body is unfolded.
