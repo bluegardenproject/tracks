@@ -155,16 +155,6 @@ func (s *Service) RemindDecisions(ctx context.Context) error {
 	return nil
 }
 
-// WaitingDecisions is the line on the decisions of track id waiting for
-// the user, for its agent after a restart; "" for none.
-func (s *Service) WaitingDecisions(ctx context.Context, id string) (string, error) {
-	open, err := s.Store.TrackDecisions(ctx, id, true)
-	if err != nil {
-		return "", err
-	}
-	return decision.Summary(decision.Waiting(open)), nil
-}
-
 // decisionCounts are the open decisions of each track, by its ID.
 func (s *Service) decisionCounts(ctx context.Context) (map[string]int, error) {
 	open, err := s.Store.OpenDecisions(ctx)

@@ -127,8 +127,8 @@ func TestDecisionInbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary, err := f.svc.WaitingDecisions(ctx, "r"); err != nil || !strings.Contains(summary, "Still there?") {
-		t.Errorf("WaitingDecisions = %q, %v", summary, err)
+	if p, err := f.svc.pending(ctx, "r"); err != nil || len(p.Decisions) != 1 || p.Decisions[0] != third.ID {
+		t.Errorf("pending = %+v, %v; want the open decision", p, err)
 	}
 	if err := f.svc.Report(ctx, "r", track.Ended); err != nil {
 		t.Fatal(err)
