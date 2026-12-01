@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.15.0](https://github.com/bluegardenproject/tracks/compare/v3.14.0...v3.15.0) (2026-12-01)
+
+
+### Features
+
+* **models:** type the model, no model lists ([6144851](https://github.com/bluegardenproject/tracks/commit/61448511f379d22e883d5c0df5e3c5683085df75))
+
+
+### Documentation
+
+* **roadmap:** subscriptions, and a watermark on Tracks' PR comments ([5b071db](https://github.com/bluegardenproject/tracks/commit/5b071db16eefe2ce7f9885e512a61fe8dea46179))
+* **trains:** Phase 3 step 4, merge plans, decided ([56bca03](https://github.com/bluegardenproject/tracks/commit/56bca03ebbe46c5be25a3141b902e79d7734613c))
+
 ## [3.14.0](https://github.com/bluegardenproject/tracks/compare/v3.13.0...v3.14.0) (2026-12-01)
 
 
