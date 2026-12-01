@@ -79,3 +79,24 @@ func TestGitHubEndsOnMerge(t *testing.T) {
 		t.Errorf("loaded %+v, %v: want off", s.GitHub, err)
 	}
 }
+
+func TestGitHubMergesPlans(t *testing.T) {
+	if (GitHub{}).MergesPlans() {
+		t.Fatal("default should be off")
+	}
+	if !(GitHub{MergePlans: true}).MergesPlans() {
+		t.Fatal("true should be on")
+	}
+	path := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := Save(path, Settings{GitHub: GitHub{MergePlans: true}}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(b), "merge_plans: true") {
+		t.Errorf("settings.yaml reads %q, %v", b, err)
+	}
+	s, err := Load(path)
+	if err != nil || !s.GitHub.MergesPlans() {
+		t.Errorf("loaded %+v, %v: want on", s.GitHub, err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -218,6 +219,24 @@ func (w watched) WithdrawDecision(ctx context.Context, id int64, at time.Time) e
 // CloseDecisions tells only when it closed some.
 func (w watched) CloseDecisions(ctx context.Context, id string, at time.Time) (int, error) {
 	n, err := w.Store.CloseDecisions(ctx, id, at)
+	if n > 0 {
+		w.changes.Notify()
+	}
+	return n, err
+}
+
+func (w watched) AddMergePlan(ctx context.Context, p mergeplan.Plan) (mergeplan.Plan, error) {
+	p, err := w.Store.AddMergePlan(ctx, p)
+	return p, w.notify(err)
+}
+
+func (w watched) SaveMergePlan(ctx context.Context, p mergeplan.Plan) error {
+	return w.notify(w.Store.SaveMergePlan(ctx, p))
+}
+
+// CancelTrackMergePlans tells only when it cancelled some.
+func (w watched) CancelTrackMergePlans(ctx context.Context, trackID string, at time.Time) (int, error) {
+	n, err := w.Store.CancelTrackMergePlans(ctx, trackID, at)
 	if n > 0 {
 		w.changes.Notify()
 	}

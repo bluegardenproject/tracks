@@ -11,6 +11,7 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/daemon"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/review"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/settings"
@@ -45,6 +46,7 @@ func (f *fakePRGitHub) PRReply(_ context.Context, threadID, body string, resolve
 	f.replyResolve = resolve
 	return "https://github.com/acme/api/pull/7#discussion_r2", nil
 }
+func (f *fakePRGitHub) MergePR(context.Context, string, mergeplan.Method, string) error { return nil }
 
 func TestPRCLI(t *testing.T) {
 	ctx := context.Background()

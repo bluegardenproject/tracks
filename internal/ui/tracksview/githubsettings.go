@@ -57,6 +57,8 @@ const (
 	githubEndHelp      = "On: when a side track's PR merges and it has no other PR open, Tracks ends it, as tracks side end does, and tells the main track. Its worktree and branch stay."
 	githubRepliesLabel = "Ask before replying to human comments on PRs"
 	githubRepliesHelp  = "On: the PR comments flow shows you its replies to people before it posts them. Off: it posts them on its own. Replies to bots never ask."
+	githubMergeLabel   = "Let Tracks merge approved plans"
+	githubMergeHelp    = "Off by default. On: Tracks merges PRs in an approved merge plan in order, once each is ready, pinned to its approved commit. Off: merge plans are refused."
 )
 
 // githubToggles are the toggles below the policies, in order: what each
@@ -64,12 +66,26 @@ const (
 var githubToggles = []struct {
 	label, help, on, off string
 	get                  func(settings.GitHub) bool
-	set                  func(*settings.GitHub, *bool)
+	set                  func(*settings.GitHub, bool)
 }{
 	{githubEndLabel, githubEndHelp, "Ending side tracks once their PR merges.", "Leaving side tracks open once their PR merges.",
-		settings.GitHub.EndsOnMerge, func(g *settings.GitHub, v *bool) { g.EndOnMerge = v }},
+		settings.GitHub.EndsOnMerge, func(g *settings.GitHub, on bool) {
+			if on {
+				g.EndOnMerge = nil
+			} else {
+				g.EndOnMerge = &on
+			}
+		}},
 	{githubRepliesLabel, githubRepliesHelp, "Asking you before replying to people on PRs.", "Replying to people on PRs without asking you.",
-		settings.GitHub.AsksBeforeHumanReplies, func(g *settings.GitHub, v *bool) { g.AskBeforeHumanReplies = v }},
+		settings.GitHub.AsksBeforeHumanReplies, func(g *settings.GitHub, on bool) {
+			if on {
+				g.AskBeforeHumanReplies = nil
+			} else {
+				g.AskBeforeHumanReplies = &on
+			}
+		}},
+	{githubMergeLabel, githubMergeHelp, "Letting Tracks merge approved plans.", "Refusing merge plans; you merge PRs yourself.",
+		settings.GitHub.MergesPlans, func(g *settings.GitHub, on bool) { g.MergePlans = on }},
 }
 
 // githubLast is the last row, and focus, of the section.
@@ -169,17 +185,12 @@ func (m Model) setGitHubPolicy(row, choice int) (Model, tea.Cmd) {
 	return m.saveGitHub()
 }
 
-// toggleGitHub switches toggle i and saves it: on is the default, so
-// it's left unset.
+// toggleGitHub switches toggle i and saves it.
 func (m Model) toggleGitHub(i int) (Model, tea.Cmd) {
 	g := &m.settings.github
 	t := githubToggles[i]
 	on := !t.get(g.github)
-	var v *bool
-	if !on {
-		v = &on
-	}
-	t.set(&g.github, v)
+	t.set(&g.github, on)
 	text := t.off
 	if on {
 		text = t.on

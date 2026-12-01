@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/review"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -33,6 +34,9 @@ type GitHub interface {
 	// PRReply posts a watermarked reply on a review thread, resolving it
 	// when resolve is true, and returns the reply's URL.
 	PRReply(ctx context.Context, threadID, body string, resolve bool) (string, error)
+	// MergePR merges the pull request at url with method, pinned to
+	// headSHA via --match-head-commit.
+	MergePR(ctx context.Context, url string, method mergeplan.Method, headSHA string) error
 }
 
 // ErrNoGH means gh isn't installed, so no PR is checked.
@@ -131,6 +135,27 @@ func rollup(checks []ghCheck) (track.Checks, []string) {
 
 func (g GH) run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return g.runTail(ctx, dir, 0, args...)
+}
+
+// MergePR merges the pull request at url with method, pinned to headSHA
+// via --match-head-commit.
+func (g GH) MergePR(ctx context.Context, url string, method mergeplan.Method, headSHA string) error {
+	if headSHA == "" {
+		return errors.New("refusing to merge without a pinned commit SHA")
+	}
+	var flag string
+	switch method {
+	case mergeplan.Rebase:
+		flag = "--rebase"
+	case mergeplan.Squash:
+		flag = "--squash"
+	case mergeplan.Merge:
+		flag = "--merge"
+	default:
+		return fmt.Errorf("unknown merge method %q", method)
+	}
+	_, err := g.run(ctx, "", "pr", "merge", url, flag, "--match-head-commit", headSHA)
+	return err
 }
 
 // runTail runs gh and keeps the last limit bytes it prints, all of it

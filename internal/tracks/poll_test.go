@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/review"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -20,6 +21,11 @@ type fakeGitHub struct {
 	fail     error
 	asked    []string
 	threads  map[string]int // by PR URL
+	// Merge plans' answers.
+	allowed         map[string]mergeplan.AllowedMethods // by PR URL
+	hasMergeCommits map[string]bool                     // by PR URL
+	merges          []mergeCall
+	mergeErr        map[string]error // by PR URL
 	// ReviewPR's answer.
 	head        string
 	reviewNotes []string
@@ -48,6 +54,17 @@ func (g *fakeGitHub) PRReply(_ context.Context, threadID, body string, resolve b
 	g.lastReplyBody = body
 	g.lastReplyResolve = resolve
 	return g.replyURL, g.replyErr
+}
+
+type mergeCall struct {
+	URL    string
+	Method mergeplan.Method
+	SHA    string
+}
+
+func (g *fakeGitHub) MergePR(_ context.Context, url string, method mergeplan.Method, headSHA string) error {
+	g.merges = append(g.merges, mergeCall{URL: url, Method: method, SHA: headSHA})
+	return g.mergeErr[url]
 }
 
 func (g *fakeGitHub) PRTitle(_ context.Context, pr track.PR) (string, error) {
@@ -87,7 +104,12 @@ func (g *fakeGitHub) Poll(_ context.Context, q Query) (Answer, error) {
 			p.State = state
 		}
 		p.Health = g.health[pr.URL]
-		a.PRs[pr.URL] = PRFacts{PR: p, Threads: g.threads[pr.URL]}
+		a.PRs[pr.URL] = PRFacts{
+			PR:              p,
+			Threads:         g.threads[pr.URL],
+			Allowed:         g.allowed[pr.URL],
+			HasMergeCommits: g.hasMergeCommits[pr.URL],
+		}
 	}
 	if len(g.missing) > 0 {
 		return a, errors.New("GitHub didn't answer for some")

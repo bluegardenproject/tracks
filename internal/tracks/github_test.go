@@ -47,7 +47,7 @@ func TestGHPoll(t *testing.T) {
 	ctx := context.Background()
 	// Like gh, it prints the answer and fails for the error in it.
 	gh := fakeGH(t, `case "$*" in
-"api graphql -f query=query {"*"b0: repository(owner: \"a\", name: \"b\") { pullRequests(headRefName: \"feat/x\""*"p0: repository(owner: \"a\", name: \"b\") { pullRequest(number: 4)"*"p1: repository(owner: \"c\", name: \"d\") { pullRequest(number: 9)"*)
+"api graphql -f query=query {"*"b0: repository(owner: \"a\", name: \"b\") { pullRequests(headRefName: \"feat/x\""*"p0: repository(owner: \"a\", name: \"b\") { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed pullRequest(number: 4)"*"p1: repository(owner: \"c\", name: \"d\") { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed pullRequest(number: 9)"*)
   [ "$GH_PROMPT_DISABLED" = 1 ] || exit 3
   echo '`+pollAnswerJSON+`'
   echo "gh: Could not resolve to a Repository with the name 'c/d'." >&2; exit 1 ;;
