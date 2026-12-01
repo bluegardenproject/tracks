@@ -42,11 +42,11 @@ func TestTheFormOffersTheAddedEngines(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("engines %+v", got)
 	}
-	if e := got[0]; e.ID != "claude" || e.Name != "Claude Code" || e.Default != "opus" || len(e.Models) == 0 || e.Lists {
+	if e := got[0]; e.ID != "claude" || e.Name != "Claude Code" || e.Default != "opus" {
 		t.Errorf("Claude Code is offered as %+v", e)
 	}
 	s.Engines.Cursor = &settings.Engine{}
-	if got := addedEngines(s); len(got) != 2 || got[1].ID != "cursor" || !got[1].Lists {
+	if got := addedEngines(s); len(got) != 2 || got[1].ID != "cursor" {
 		t.Errorf("engines %+v", got)
 	}
 }

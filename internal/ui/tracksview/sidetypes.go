@@ -146,7 +146,7 @@ func (m Model) sideAgentPicked(r widget.PickerResult) (Model, tea.Cmd) {
 	case widget.PickerChosen:
 		en := agents.Runners()[m.picker.Cursor]
 		m.picker = nil
-		return m.modelPicker(en, pickSideModel, "Models for side tracks: "+en.Name+" model")
+		return m.askModel(en, pickSideModel, "Models for side tracks: "+en.Name+" model")
 	}
 	return m, nil
 }

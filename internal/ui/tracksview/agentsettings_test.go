@@ -83,8 +83,8 @@ func TestReviewerSettings(t *testing.T) {
 		t.Fatalf("saved reviewer = %+v, want Claude Code", d)
 	}
 	m = clickOn(t, m, "Default (opus)")
-	if m.picker == nil || m.pickerFor != pickReviewerModel || !strings.Contains(plainView(m), "Reviewer: model") {
-		t.Fatalf("clicking the Model field should open its picker:\n%s", plainView(m))
+	if m.prompt == nil || m.promptFor != pickReviewerModel || !strings.Contains(plainView(m), "Reviewer: model") {
+		t.Fatalf("clicking the Model field should open its prompt:\n%s", plainView(m))
 	}
 	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 

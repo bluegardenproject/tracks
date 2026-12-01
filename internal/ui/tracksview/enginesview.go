@@ -153,18 +153,9 @@ func (b *engineBody) draw(en agents.Engine, width int) {
 		b.remove(en, width)
 		return
 	}
-	value, detail := "Default", en.Name+" chooses"
-	if cur.Model != "" {
-		value, detail = cur.Model, m.modelLabel(en, cur.Model)
-	}
 	fw := max(6, min(modelFieldWidth, width-engineLabelWidth-2))
 	b.hit(ctlModel, engineLabelWidth, fw+2, 1)
-	b.add(b.label("Default model") + m.selectField(value, fw, b.lit(ctlModel)) + m.fg(theme.TextFaint).Render(cut("  "+detail, max(0, width-engineLabelWidth-fw-2))))
-
-	if !en.ListsModels {
-		b.add("")
-		b.models(en)
-	}
+	b.add(b.label("Default model") + m.modelField(cur.Model, orgDefault, fw, b.lit(ctlModel)) + m.fg(theme.TextFaint).Render(cut("  Enter to type one", max(0, width-engineLabelWidth-fw-2))))
 
 	b.add("")
 	b.mcp(en, width)
@@ -224,33 +215,6 @@ func (b *engineBody) status(en agents.Engine, check engineCheck, width int) {
 		b.add(b.label("Status") + badge(theme.StateSuccessBgAccent, theme.StateSuccessTextAccent, "active") +
 			m.fg(theme.TextFaint).Render(cut("  "+where, max(0, width-engineLabelWidth-8))))
 	}
-}
-
-// models lists the built-in models.
-func (b *engineBody) models(en agents.Engine) {
-	m := b.m
-	idWidth := 0
-	for _, model := range en.Models {
-		idWidth = max(idWidth, lipgloss.Width(model.ID))
-	}
-	idWidth += 2
-	for i, model := range en.Models {
-		label := ""
-		if i == 0 {
-			label = "Models"
-		}
-		b.add(b.label(label) + m.fg(theme.TextDefault).Render(pad(model.ID, idWidth)) + m.fg(theme.TextFaint).Render(model.Label))
-	}
-}
-
-// modelLabel is what en calls model, "" when it doesn't say.
-func (m Model) modelLabel(en agents.Engine, model string) string {
-	for _, known := range append(append([]agents.Model{}, en.Models...), m.engines.models[en.ID]...) {
-		if known.ID == model {
-			return known.Label
-		}
-	}
-	return ""
 }
 
 // checkProblem says why en's CLI wasn't found.

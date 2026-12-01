@@ -262,14 +262,11 @@ func (m Model) reviewerBody(width int) []string {
 		return append(lines, m.prefixLines(width, fw, lit(reviewerPrefix))...)
 	}
 	en := m.reviewerEngine()
-	text := m.reviewerModel()
-	if text == "" {
-		text = "Default"
-		if conf := m.engines.settings.Get(en.ID); conf != nil && conf.Model != "" {
-			text = "Default (" + conf.Model + ")"
-		}
+	fallback := orgDefault
+	if conf := m.engines.settings.Get(en.ID); conf != nil && conf.Model != "" {
+		fallback = "Default (" + conf.Model + ")"
 	}
-	model := label("Model") + m.selectField(text, fw, lit(reviewerModel))
+	model := label("Model") + m.modelField(m.reviewerModel(), fallback, fw, lit(reviewerModel))
 	lines = append(lines, label("Agent")+m.selectField(en.Name, fw, lit(reviewerAgent)), model)
 	lines = append(lines, m.prefixLines(width, fw, lit(reviewerPrefix))...)
 	if m.engines.settings.Get(en.ID) == nil {
@@ -396,7 +393,7 @@ func (m Model) openReviewerPicker() (Model, tea.Cmd) {
 		if m.reviewerFollows() {
 			return m, nil
 		}
-		return m.modelPicker(m.reviewerEngine(), pickReviewerModel, "Reviewer: model")
+		return m.askModel(m.reviewerEngine(), pickReviewerModel, "Reviewer: model")
 	}
 	items := []widget.PickerItem{{Label: sameAsTrack, Detail: "the reviewed track's agent and model"}}
 	marked := 0

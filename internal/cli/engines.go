@@ -126,10 +126,6 @@ func (engines) Check(ctx context.Context, e agents.Engine) (agents.Found, error)
 	return agents.Check(ctx, e)
 }
 
-func (engines) Models(ctx context.Context, path string) ([]agents.Model, error) {
-	return agents.ListModels(ctx, path)
-}
-
 func (e engines) MCP(ctx context.Context, path string) ([]agents.MCPServer, error) {
 	return agents.ListMCP(ctx, path, e.mcpDir)
 }

@@ -15,8 +15,7 @@ type enginesTab struct {
 	settings settings.Engines
 	loaded   bool
 	loadErr  error
-	checks   map[string]engineCheck    // by engine id
-	models   map[string][]agents.Model // listed by a CLI, kept while the window runs
+	checks   map[string]engineCheck // by engine id
 	mcp      map[string]mcpList
 	editing  bool // focus is on the controls
 	focus    engineControl
@@ -74,11 +73,6 @@ type (
 		check engineCheck
 		add   bool
 	}
-	engineModelsMsg struct {
-		id     string
-		models []agents.Model
-		err    error
-	}
 	engineMCPMsg struct {
 		id      string
 		servers []agents.MCPServer
@@ -88,7 +82,7 @@ type (
 )
 
 func newEnginesTab() enginesTab {
-	return enginesTab{checks: map[string]engineCheck{}, models: map[string][]agents.Model{}, mcp: map[string]mcpList{}}
+	return enginesTab{checks: map[string]engineCheck{}, mcp: map[string]mcpList{}}
 }
 
 // loadEngines reads the engines' settings and looks for every added

@@ -31,10 +31,6 @@ func (m Model) pickerKey(key string) (Model, tea.Cmd) {
 // pickerDone follows up on the picker closing. The repos ticked stay
 // ticked however it closed.
 func (m Model) pickerDone(r widget.PickerResult) (Model, tea.Cmd) {
-	if r == widget.PickerRetry && m.pickerFor == ctlModel {
-		m, cmd := m.relist(m.engine)
-		return m.setModelItems(), cmd
-	}
 	if r != widget.PickerChosen && r != widget.PickerClosed {
 		return m, nil
 	}
@@ -57,8 +53,6 @@ func (m Model) pickerDone(r widget.PickerResult) (Model, tea.Cmd) {
 		m.candor = p.Cursor + track.MinCandor
 	case m.pickerFor == ctlEngine:
 		m = m.enginePicked(p.Cursor)
-	case m.pickerFor == ctlModel:
-		m = m.modelPicked(p)
 	}
 	return m, nil
 }

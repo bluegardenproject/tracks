@@ -386,6 +386,23 @@ func (m Model) withPicker(content string) string {
 	return lipgloss.NewCompositor(lipgloss.NewLayer(content), lipgloss.NewLayer(box).X(x).Y(y).Z(1)).Render()
 }
 
+// modelField draws a model id in a field that opens a prompt to type
+// it, inner cells between its brackets; an empty one shows placeholder,
+// what it falls back to.
+func (m Model) modelField(value, placeholder string, inner int, lit bool) string {
+	bracket := theme.BorderDefault
+	if lit {
+		bracket = theme.BorderFocus
+	}
+	b := m.fg(bracket)
+	bg := lipgloss.NewStyle().Background(m.palette.Color(theme.InputBg))
+	text := bg.Foreground(m.palette.Color(theme.TextDefault))
+	if value == "" {
+		value, text = placeholder, bg.Foreground(m.palette.Color(theme.TextFaint))
+	}
+	return b.Render("[") + text.Render(pad(" "+cut(value, inner-2), inner)) + b.Render("]")
+}
+
 // selectField draws value in a field that opens a picker, inner cells
 // between its brackets; lit brackets it in the focus colour.
 func (m Model) selectField(value string, inner int, lit bool) string {

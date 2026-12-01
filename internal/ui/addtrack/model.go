@@ -26,10 +26,9 @@ type Config struct {
 	// shown under.
 	Prefixed map[string]bool
 	// RunsOn is what each type's tracks run on, Engines the engines
-	// added, and Models lists the models of one that lists its own.
+	// added.
 	RunsOn  map[track.Kind]RunsOn
 	Engines []Engine
-	Models  ModelsFunc
 	Create  CreateFunc
 }
 
@@ -62,13 +61,13 @@ type Model struct {
 	// discard is the open "Discard this track?" question.
 	discard *question
 
-	runsOn   map[track.Kind]RunsOn
-	engines  []Engine
-	modelsFn ModelsFunc
-	listed   map[string]listing
+	runsOn  map[track.Kind]RunsOn
+	engines []Engine
 	// engine and model are what the track runs on: the type's, until
-	// chosen picks others.
+	// chosen picks others. modelIn is the model's field, which model
+	// follows; empty is the organisation's default.
 	engine, model string
+	modelIn       textinput.Model
 	chosen        bool
 
 	create   CreateFunc
@@ -104,8 +103,7 @@ func New(c Config) Model {
 		errs:     map[control]string{},
 		runsOn:   c.RunsOn,
 		engines:  c.Engines,
-		modelsFn: c.Models,
-		listed:   asking(c.Engines, c.Models),
+		modelIn:  widget.NewInput(modelIDLimit, ""),
 		create:   c.Create,
 	}
 	m.setPrompt(kinds[Work].prompt)
@@ -127,9 +125,8 @@ func (m *Model) setPrompt(text string) {
 	m.prompt.MoveToBegin()
 }
 
-// Init implements tea.Model. It asks the engines that list their own
-// models for them, so the model picker has them when it opens.
-func (m Model) Init() tea.Cmd { return m.listCmds() }
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd { return nil }
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -139,21 +136,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case createEvent:
 		m, cmd = m.created(msg)
-	case modelsMsg:
-		m = m.gotModels(msg)
 	case tea.KeyPressMsg:
 		if m.creating != nil {
 			return m.creatingKey(msg.String())
 		}
 		m, cmd = m.key(msg)
 	case tea.PasteMsg:
-		if m.picker != nil {
-			p := *m.picker
-			p.Paste(msg.Content)
-			m.picker = &p
-			return m, nil
-		}
-		if m.discard == nil && m.creating == nil {
+		if m.picker == nil && m.discard == nil && m.creating == nil {
 			m, cmd = m.edit(msg)
 		}
 	case tea.MouseClickMsg:
@@ -224,8 +213,10 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		case "down":
 			return m.move(1, false)
 		}
-	case ctlEngine, ctlModel:
+	case ctlEngine:
 		return m.runsOnKey(key)
+	case ctlModel:
+		return m.modelKey(msg)
 	case ctlCandor:
 		switch key {
 		case "enter", "space":
@@ -313,6 +304,15 @@ func (m Model) edit(msg tea.Msg) (Model, tea.Cmd) {
 		m.document, cmd = m.document.Update(msg)
 	case ctlName:
 		m.name, cmd = m.name.Update(msg)
+	case ctlModel:
+		m.modelIn, cmd = m.modelIn.Update(msg)
+		if v := m.modelIn.Value(); strings.ContainsAny(v, " \t") {
+			m.modelIn.SetValue(strings.Join(strings.Fields(v), ""))
+			m.modelIn.CursorEnd()
+		}
+		if model := m.modelIn.Value(); model != m.model {
+			m.model, m.chosen = model, true
+		}
 	case ctlPrompt:
 		m.prompt, cmd = m.prompt.Update(msg)
 	default:
@@ -357,6 +357,7 @@ func (m Model) setFocus(c control) Model {
 	m.target.Blur()
 	m.document.Blur()
 	m.name.Blur()
+	m.modelIn.Blur()
 	m.prompt.Blur()
 	switch c {
 	case ctlTarget:
@@ -365,6 +366,8 @@ func (m Model) setFocus(c control) Model {
 		m.document.Focus()
 	case ctlName:
 		m.name.Focus()
+	case ctlModel:
+		m.modelIn.Focus()
 	case ctlPrompt:
 		m.prompt.Focus()
 	}

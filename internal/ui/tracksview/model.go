@@ -131,12 +131,19 @@ type Model struct {
 	repos           repoTab
 	settings        settingsTab
 	engines         enginesTab
-	// picker, when set, is open over the window; pickerFor is what it
-	// chooses, and pickerEngine the engine for pickModel,
-	// pickTypeModel, pickTypeEffort, pickReviewerModel and pickSideModel.
-	picker       *widget.Picker
+	// picker, when set, is open over the window.
+	picker *widget.Picker
+	// pickerFor is what it chooses, and pickerEngine the engine for
+	// pickTypeEffort.
 	pickerFor    int
 	pickerEngine string
+	// prompt, when set, is open over the window for a model id: the
+	// engine's default (pickModel), a track type's (pickTypeModel), the
+	// reviewer's (pickReviewerModel) or an allowed side model's
+	// (pickSideModel), of the engine promptEngine.
+	prompt       *widget.TextPrompt
+	promptFor    int
+	promptEngine string
 	// noticeSeq counts each tab's notices, so only the latest one's
 	// clock ends it.
 	noticeSeq [tabSettings + 1]int
@@ -223,8 +230,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.setEngines(msg), nil
 	case engineCheckedMsg:
 		return m.engineChecked(msg)
-	case engineModelsMsg:
-		return m.engineModels(msg), nil
 	case engineMCPMsg:
 		return m.engineMCP(msg), nil
 	case enginesSavedMsg:
@@ -258,6 +263,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.renameMsg(msg)
 		}
 	}
+	if m.prompt != nil {
+		switch msg := msg.(type) {
+		case tea.KeyPressMsg:
+			return m.promptKey(msg)
+		case tea.PasteMsg:
+			return m.promptPaste(msg), nil
+		case tea.MouseClickMsg:
+			return m.promptMouse(msg)
+		case tea.MouseMotionMsg, tea.MouseWheelMsg:
+			return m, nil
+		}
+	}
 	if m.picker != nil {
 		switch msg := msg.(type) {
 		case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseWheelMsg:
@@ -265,9 +282,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.KeyPressMsg:
 			return m.pickerKey(msg.String())
 		case tea.PasteMsg:
-			p := *m.picker
-			p.Paste(msg.Content)
-			m.picker = &p
 			return m, nil
 		}
 	}
@@ -341,7 +355,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View renders the window full screen.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.withRename(m.withPicker(m.render())))
+	v := tea.NewView(m.withRename(m.withPrompt(m.withPicker(m.render()))))
 	v.MouseMode = tea.MouseModeAllMotion
 	v.AltScreen = true
 	v.WindowTitle = "Tracks"

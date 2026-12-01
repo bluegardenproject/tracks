@@ -12,10 +12,6 @@ import (
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
-// customModel is beside the model in use in a picker when no list has
-// it: one typed in.
-const customModel = "custom"
-
 // typesState is Settings → Tracks: each track type's default agent and
 // model. Its focus moves on to the Tracks History group below.
 type typesState struct {
@@ -156,24 +152,17 @@ func (m Model) typeModel() string {
 	return ""
 }
 
-// defaultModel is what Default means for engine id's tracks.
-func (m Model) defaultModel(id string) string {
-	en, _ := agents.ByID(id)
-	if conf := m.engines.settings.Get(id); conf != nil && conf.Model != "" {
-		return en.Name + "'s default: " + conf.Model
-	}
-	return en.Name + " chooses"
-}
+// orgDefault is what an empty model field says: the engine's CLI picks
+// the model its organisation sets.
+const orgDefault = "organisation default"
 
-// modelText is the selected type's model, as its field shows it.
-func (m Model) modelText() string {
-	if model := m.typeModel(); model != "" {
-		return model
-	}
+// modelFallback is what the selected type's empty model field falls
+// back to, as it shows it.
+func (m Model) modelFallback() string {
 	if conf := m.engines.settings.Get(m.typeEngine().ID); conf != nil && conf.Model != "" {
 		return "Default (" + conf.Model + ")"
 	}
-	return "Default"
+	return orgDefault
 }
 
 // typesIntro is the section's text above the types.
@@ -225,7 +214,7 @@ func (m Model) typesHead(width int) []string {
 		return append(lines, label("Agent")+m.selectField(followsWork, fw, lit(typeAgent)),
 			label("Model")+m.fg(theme.TextMuted).Render("Work's"))
 	}
-	model := label("Model") + m.selectField(m.modelText(), fw, lit(typeModel))
+	model := label("Model") + m.modelField(m.typeModel(), m.modelFallback(), fw, lit(typeModel))
 	lines = append(lines, label("Agent")+m.selectField(en.Name, fw, lit(typeAgent)), model)
 	if m.typeFieldShown(typeEffort) {
 		effort := label("Effort") + m.selectField(m.effortText(), fw, lit(typeEffort))
@@ -349,7 +338,7 @@ func (m Model) openTypePicker() (Model, tea.Cmd) {
 	kind := kindTitle(m.selectedKind())
 	switch m.settings.types.focus {
 	case typeModel:
-		return m.modelPicker(m.typeEngine(), pickTypeModel, kind+" tracks: model")
+		return m.askModel(m.typeEngine(), pickTypeModel, kind+" tracks: model")
 	case typeEffort:
 		return m.openEffortPicker()
 	}

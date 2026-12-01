@@ -10,39 +10,6 @@ import (
 	"testing"
 )
 
-// Real output from `agent --list-models`, warts included: a header
-// line, a "(current, default)" suffix, zero-width spaces in labels, and the
-// certificate warnings the CLI prints on macOS.
-const realListModels = `ERROR: failed to copy trust settings of system certificate-25291
-Available models
-
-auto - Auto (current, default)
-gpt-5.3-codex-low - Codex 5.3 Low
-claude-opus-5-thinking-high - Claude Opus 5 1M Thinking
-cursor-grok-4.6-low-fast - Cursor Grok 4.6 Low Fast` + "\u200b\u200b" + `
-composer-2.5 - Composer 2.5
-`
-
-func TestParseModelList(t *testing.T) {
-	got := parseModelList(realListModels)
-	if len(got) != 4 || got[0] != (Model{"gpt-5.3-codex-low", "Codex 5.3 Low"}) {
-		t.Fatalf("parsed %+v; want the four models after auto", got)
-	}
-	if got[2].Label != "Cursor Grok 4.6 Low Fast" {
-		t.Errorf("label %q; want the zero-width spaces gone", got[2].Label)
-	}
-	for name, in := range map[string]string{
-		"header only":  "Available models\n",
-		"prose dash":   "Please run agent login - then try again\n",
-		"empty":        "",
-		"no separator": "gpt-5.3-codex\n",
-	} {
-		if got := parseModelList(in); len(got) != 0 {
-			t.Errorf("%s: parsed %+v", name, got)
-		}
-	}
-}
-
 // fakePath puts a program called name, running script, on a PATH of its own.
 func fakePath(t *testing.T, name, script string) string {
 	t.Helper()
@@ -87,17 +54,6 @@ func TestRunnersLeaveOutPreviews(t *testing.T) {
 	}
 	if len(Runners()) != len(All)-1 {
 		t.Errorf("Runners = %d engines, want all %d but Copilot", len(Runners()), len(All))
-	}
-}
-
-func TestListModels(t *testing.T) {
-	path := fakePath(t, "agent", "/bin/cat <<'OUT'\n"+realListModels+"OUT")
-	if got, err := ListModels(context.Background(), path); err != nil || len(got) != 4 {
-		t.Errorf("ListModels = %v, %v; want four models", got, err)
-	}
-	empty := fakePath(t, "agent", "echo 'Please log in'")
-	if _, err := ListModels(context.Background(), empty); err == nil {
-		t.Error("an empty list should be an error")
 	}
 }
 

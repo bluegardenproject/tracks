@@ -2,28 +2,25 @@ package addtrack
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/tracks"
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
-var cursorAgent = Engine{ID: "cursor", Name: "Cursor", Lists: true}
+var cursorAgent = Engine{ID: "cursor", Name: "Cursor"}
 
-// withCursor is a form with Claude Code and Cursor added; Cursor's
-// models come from list, and Init hasn't been run.
-func withCursor(list ModelsFunc) Model {
+// withCursor is a form with Claude Code and Cursor added.
+func withCursor() Model {
 	m, _ := send(New(Config{
 		Theme: theme.Default(), Repos: []string{"tracks"},
 		RunsOn:  map[track.Kind]RunsOn{track.Work: {Engine: "claude", Model: "opus"}, track.Ask: {Engine: "cursor", Model: "gpt-5"}},
-		Engines: []Engine{claudeCode, cursorAgent}, Models: list,
+		Engines: []Engine{claudeCode, cursorAgent},
 	}), resize)
 	return m
 }
@@ -59,39 +56,41 @@ func pick(p *widget.Picker, i int) widget.PickerResult {
 	return widget.PickerChosen
 }
 
-func TestPickingTheModel(t *testing.T) {
+func TestTypingTheModel(t *testing.T) {
 	m := ready(t, nil).setFocus(ctlModel)
-	m, _ = send(m, enter)
-	want := []string{"Default Claude Code's default: sonnet"}
-	for _, model := range agents.Claude.Models {
-		want = append(want, model.ID+" "+model.Label)
+	if m.modelIn.Value() != "opus" || !m.modelIn.Focused() {
+		t.Fatalf("the field should start on the type's model, focused: %q", m.modelIn.Value())
 	}
-	want = append(want, "Custom… type a model id; not saved to the list")
-	if got := labels(m.picker); len(got) != len(want) || got[0] != want[0] || got[len(got)-1] != want[len(want)-1] {
-		t.Errorf("models %q, want %q", got, want)
+	for range len("opus") {
+		m, _ = send(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
-	if it := m.picker.Items[m.picker.Marked]; it.Label != "opus" {
-		t.Errorf("the type's model isn't marked: %q", it.Label)
+	if m.model != "" || m.modelFallback() != "Default (sonnet)" {
+		t.Errorf("an emptied field: model %q, falls back to %q", m.model, m.modelFallback())
 	}
-	m, _ = m.pickerDone(pick(m.picker, len(want)-2))
-	if m.model != "fable" || m.request().Model != "fable" {
-		t.Errorf("picked %q, requests %q", m.model, m.request().Model)
+	m, _ = send(m, tea.PasteMsg{Content: "gemini-4-neon[context=300k]"})
+	if m.model != "gemini-4-neon[context=300k]" || m.request().Model != m.model || m.request().Engine != "claude" {
+		t.Errorf("typed %q, requests %q on %q", m.model, m.request().Model, m.request().Engine)
 	}
-	if m = m.setKind(Ask); m.engine != "claude" || m.model != "fable" {
-		t.Errorf("another type dropped the pick: %s %q", m.engine, m.model)
+	if m = m.setKind(Ask); m.engine != "claude" || m.model != "gemini-4-neon[context=300k]" {
+		t.Errorf("another type dropped the typed model: %s %q", m.engine, m.model)
 	}
 	if !m.dirty() {
-		t.Error("a picked model isn't something Esc would lose")
+		t.Error("a typed model isn't something Esc would lose")
 	}
+}
 
-	m = choose(t, m, ctlModel, "Default")
-	if m.model != "" || m.modelText() != "Default (sonnet)" {
-		t.Errorf("Default picked: %q shown as %q", m.model, m.modelText())
+func TestTheModelFollowsTheTypeUntilTyped(t *testing.T) {
+	m := withCursor()
+	if m.model != "opus" || m.modelIn.Value() != "opus" {
+		t.Fatalf("a Work form starts on the type's model: %q, field %q", m.model, m.modelIn.Value())
+	}
+	if m = m.setKind(Ask); m.engine != "cursor" || m.model != "gpt-5" || m.modelIn.Value() != "gpt-5" {
+		t.Errorf("an untouched form follows Ask's: %s %q, field %q", m.engine, m.model, m.modelIn.Value())
 	}
 }
 
 func TestPickingTheAgent(t *testing.T) {
-	m := withCursor(nil)
+	m := withCursor()
 	m = choose(t, m, ctlEngine, "Cursor")
 	if m.engine != "cursor" || m.model != "" {
 		t.Errorf("another agent should start on Default: %s %q", m.engine, m.model)
@@ -123,46 +122,6 @@ func TestAnAgentThatIsNotAddedCantCreate(t *testing.T) {
 	}
 }
 
-func TestCursorsModelsLoadInTheBackground(t *testing.T) {
-	calls := 0
-	fail := true
-	m := withCursor(func(_ context.Context, id string) ([]agents.Model, error) {
-		calls++
-		if fail {
-			return nil, errors.New("not logged in.")
-		}
-		return []agents.Model{{ID: "gpt-5", Label: "GPT-5"}, {ID: "sonnet-4.5", Label: "Sonnet 4.5"}}, nil
-	})
-	list := m.Init()
-	if list == nil {
-		t.Fatal("Init doesn't ask Cursor for its models")
-	}
-
-	m = m.setKind(Ask).setFocus(ctlModel)
-	m, _ = send(m, enter)
-	if m.picker == nil || m.picker.Message != "Loading models…" {
-		t.Fatalf("the picker should wait for the list: %+v", m.picker)
-	}
-	m, _ = send(m, list())
-	if !m.picker.Problem || m.picker.Message != "Couldn't list the models: not logged in. Enter tries again." {
-		t.Fatalf("a failed list: %q", m.picker.Message)
-	}
-
-	fail = false
-	m, retry := send(m, enter)
-	if retry == nil || m.picker.Message != "Loading models…" {
-		t.Fatalf("Enter should list again: %q", m.picker.Message)
-	}
-	m, _ = send(m, retry())
-	if got := labels(m.picker); len(got) != 4 || got[1] != "gpt-5 GPT-5" || m.picker.Items[m.picker.Marked].Label != "gpt-5" {
-		t.Errorf("models %q, marked %d", got, m.picker.Marked)
-	}
-	m, _ = send(m, tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.picker != nil || m.model != "sonnet-4.5" || calls != 2 {
-		t.Errorf("picked %q after %d lists", m.model, calls)
-	}
-}
-
 func TestTheEngineFollowsTheName(t *testing.T) {
 	for k := range kinds {
 		order := controls(Kind(k))
@@ -189,26 +148,11 @@ func TestTheRunsOnRowIsOneStop(t *testing.T) {
 		{tea.KeyPressMsg{Code: tea.KeyUp}, ctlName},
 		{tea.KeyPressMsg{Code: tea.KeyTab}, ctlEngine},
 		{tea.KeyPressMsg{Code: tea.KeyTab}, ctlModel},
-		{tea.KeyPressMsg{Code: tea.KeyLeft}, ctlEngine},
+		{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, ctlEngine},
 		{tea.KeyPressMsg{Code: tea.KeyDown}, ctlTerminal},
 	} {
 		if m, _ = send(m, step.key); m.focus != step.want {
 			t.Fatalf("%s moved to %d, want %d", step.key, m.focus, step.want)
 		}
-	}
-}
-
-func TestTypingACustomModel(t *testing.T) {
-	m := ready(t, nil).setFocus(ctlModel)
-	m, _ = send(m, enter)
-	m.picker.Cursor = len(m.picker.Items) - 1
-	m, _ = send(m, enter)
-	if m.picker == nil || !m.picker.Entering() {
-		t.Fatalf("the Custom row should open the text entry: %+v", m.picker)
-	}
-	m, _ = send(m, tea.PasteMsg{Content: "gemini-4-neon[context=300k,reasoning_effort=medium]"})
-	m, _ = send(m, enter)
-	if m.picker != nil || m.model != "gemini-4-neon[context=300k,reasoning_effort=medium]" || m.request().Model != m.model {
-		t.Errorf("typed model not taken: picker %v, model %q, requests %q", m.picker, m.model, m.request().Model)
 	}
 }

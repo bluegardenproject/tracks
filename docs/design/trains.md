@@ -1063,11 +1063,13 @@ needed the user for:
      track's prompt says how to choose: a cheaper or faster model for
      mechanical parts, the default otherwise (golden; the user agrees
      the wording first).
-   - **Any model, listed or typed:** every model picker lists the
-     engine's models and a "Custom…" row to type an id, used as typed
-     and saved to no list. Tracks doesn't check a model against the
-     engine's list (`agent --list-models` leaves out parameterized
-     models such as `gemini-4-neon[context=300k]`). A model that's gone
+   - **A model is typed, not picked:** there are no model lists. The
+     agent is chosen (Claude Code or Cursor), the model typed in a
+     field, in Settings and in the New track form (which starts on the
+     type's model); empty is the organisation's default. Cursor's
+     `--list-models` leaves out parameterized models such as
+     `gemini-4-neon[context=300k]`, and Claude Code's list was Tracks'
+     own, so neither is checked. A model that's gone
      is the CLI's to handle: Claude Code falls back to the
      organisation's default and says so; Cursor refuses and exits, and
      the main track hears of that agent exit as of any side track's

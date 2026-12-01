@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strconv"
 
@@ -76,7 +75,7 @@ func addTrack(ctx context.Context, version, client, draft string) error {
 	names, prefixed, reposErr := repoNames(ctx, paths)
 	conf := addtrack.Config{Theme: t, Repos: names, Prefixed: prefixed, ReposErr: reposErr, Create: creator(c, paths, version, client)}
 	if s, err := settings.Load(paths.Settings); err == nil {
-		conf.RunsOn, conf.Engines, conf.Models = runsOn(s), addedEngines(s), listModels
+		conf.RunsOn, conf.Engines = runsOn(s), addedEngines(s)
 	}
 	form := addtrack.New(conf)
 	if draft != "" {
@@ -119,26 +118,10 @@ func addedEngines(s settings.Settings) []addtrack.Engine {
 	var out []addtrack.Engine
 	for _, e := range agents.Runners() {
 		if conf := s.Engines.Get(e.ID); conf != nil {
-			out = append(out, addtrack.Engine{
-				ID: e.ID, Name: e.Name, Default: conf.Model,
-				Models: e.Models, Lists: e.ListsModels,
-			})
+			out = append(out, addtrack.Engine{ID: e.ID, Name: e.Name, Default: conf.Model})
 		}
 	}
 	return out
-}
-
-// listModels asks the CLI of the engine with id for its models.
-func listModels(ctx context.Context, id string) ([]agents.Model, error) {
-	e, ok := agents.ByID(id)
-	if !ok {
-		return nil, fmt.Errorf("tracks doesn't know the engine %q", id)
-	}
-	found, err := agents.Check(ctx, e)
-	if err != nil {
-		return nil, err
-	}
-	return agents.ListModels(ctx, found.Path)
 }
 
 // creator creates tracks through a daemon of this build, which tells

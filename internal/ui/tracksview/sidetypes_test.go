@@ -62,10 +62,10 @@ func TestSideTracksModelsList(t *testing.T) {
 		t.Fatalf("Add should open the agent picker:\n%s", view)
 	}
 	m = settle(m, enterKey)
-	if view := plainView(m); !strings.Contains(view, "Models for side tracks: Claude Code model") || !strings.Contains(view, "Sonnet (latest)") {
-		t.Fatalf("the agent leads on to its models:\n%s", view)
+	if view := plainView(m); m.prompt == nil || !strings.Contains(view, "Models for side tracks: Claude Code model") {
+		t.Fatalf("the agent leads on to its model:\n%s", view)
 	}
-	m = settle(m, downKey, downKey, enterKey)
+	m = settle(m, tea.PasteMsg{Content: "sonnet"}, enterKey)
 	if got := types.saved.SideModels; len(got) != 1 || got[0] != (settings.SideModel{Engine: "claude", Model: "sonnet"}) {
 		t.Fatalf("saved list %+v, want sonnet", got)
 	}

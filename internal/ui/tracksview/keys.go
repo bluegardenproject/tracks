@@ -41,8 +41,7 @@ var (
 	githubKeys       = []keyHelp{{"↑/↓", "event"}, {"←/→", "policy"}, {"Enter", "next policy"}, {"Esc", "back"}}
 	githubToggleKeys = []keyHelp{{"↑/↓", "field"}, {"Enter", "toggle"}, {"Esc", "back"}}
 	prefixEditKeys   = []keyHelp{{"Enter", "save"}, {"Esc", "cancel"}}
-	modelPickerKeys  = []keyHelp{{"Type", "to filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "close"}}
-	modelEntryKeys   = []keyHelp{{"Type", "a model id"}, {"Enter", "use it"}, {"Esc", "back"}}
+	modelPromptKeys  = []keyHelp{{"Type", "a model id"}, {"Enter", "save"}, {"Esc", "cancel"}}
 )
 
 // questionKeys answer q.
@@ -91,7 +90,7 @@ func keyGroups() []keyGroup {
 		{"Proxy", append(append([]keyHelp{}, proxyKeys...), proxyAddKeys...)},
 		{"Repositories", append(append([]keyHelp{}, repoListKeys...), repoFormKeys...)},
 		{"Engines", append(append([]keyHelp{}, engineListKeys...), engineKeys...)},
-		{"Model picker", modelPickerKeys},
+		{"Model field", modelPromptKeys},
 		{"Settings", append(append([]keyHelp{}, settingsListKeys...), generalKeys...)},
 		{"Theme picker", pickerKeys},
 		{"Theme Creator", creatorKeys},

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/tracks"
@@ -16,7 +15,7 @@ import (
 
 // claudeCode is Claude Code as the Engines tab has it: sonnet by
 // default.
-var claudeCode = Engine{ID: "claude", Name: "Claude Code", Default: "sonnet", Models: agents.Claude.Models}
+var claudeCode = Engine{ID: "claude", Name: "Claude Code", Default: "sonnet"}
 
 // ready is a Work form for repo tracks with a prompt, on Claude Code;
 // Ask tracks run on Cursor, which isn't added, and Plan tracks on nothing.
@@ -55,7 +54,7 @@ func TestCreateSendsTheRequest(t *testing.T) {
 		progress("Fetching origin/main in tracks…")
 		return Created{Name: "fix-the-rate-bug", Window: "@4"}, nil
 	})
-	if view := plain(m); !strings.Contains(view, "[ Claude Code") || !strings.Contains(view, "[ opus ") {
+	if view := plain(m); !strings.Contains(view, "[ Claude Code") || !strings.Contains(view, "[opus") {
 		t.Errorf("the form doesn't say what runs the track:\n%s", view)
 	}
 	m, cmd := pressCreate(t, m)
@@ -103,12 +102,12 @@ func TestRunsOnFollowsTheType(t *testing.T) {
 	m := ready(t, nil)
 	for k, want := range map[Kind][3]string{
 		Work:   {"Claude Code", "opus", ""},
-		Ask:    {"Cursor", "Default", "Cursor isn't added on the Engines tab. Add it there, or pick another agent."},
-		Plan:   {"None added", "Default", string(tracks.ErrNoEngine)},
-		Review: {"None added", "Default", string(tracks.ErrNoEngine)},
+		Ask:    {"Cursor", "", "Cursor isn't added on the Engines tab. Add it there, or pick another agent."},
+		Plan:   {"None added", "", string(tracks.ErrNoEngine)},
+		Review: {"None added", "", string(tracks.ErrNoEngine)},
 	} {
 		n := m.setKind(k)
-		if got := [3]string{n.engineText(), n.modelText(), n.engineProblem()}; got != want {
+		if got := [3]string{n.engineText(), n.model, n.engineProblem()}; got != want {
 			t.Errorf("%s runs on %q, want %q", trackKinds[k], got, want)
 		}
 	}
