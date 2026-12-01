@@ -16,7 +16,6 @@ const (
 	// engineLabelWidth is the label column inside an engine's box.
 	engineLabelWidth = 16
 	modelFieldWidth  = 32
-	modelInputWidth  = 34
 )
 
 // engineHit is where a control is drawn: from line of the tab's content,
@@ -82,13 +81,13 @@ type engineBody struct {
 func (b *engineBody) add(s string) { b.lines = append(b.lines, s) }
 
 // hit marks a control on the next line added.
-func (b *engineBody) hit(kind, index, x, w, h int) {
-	b.hits = append(b.hits, engineHit{engineControl{b.id, kind, index}, len(b.lines), x, w, h})
+func (b *engineBody) hit(kind, x, w, h int) {
+	b.hits = append(b.hits, engineHit{engineControl{b.id, kind}, len(b.lines), x, w, h})
 }
 
 // lit reports whether control kind is under the mouse or has focus.
-func (b *engineBody) lit(kind, index int) bool {
-	c := engineControl{b.id, kind, index}
+func (b *engineBody) lit(kind int) bool {
+	c := engineControl{b.id, kind}
 	e := b.m.engines
 	return e.hover == c || (e.editing && e.focus == c)
 }
@@ -96,11 +95,11 @@ func (b *engineBody) lit(kind, index int) bool {
 // buttons adds a row of buttons from cell x, before prefix.
 func (b *engineBody) buttons(prefix string, x int, kinds []int, buttons ...widget.Button) {
 	for i := range buttons {
-		buttons[i].Hover = b.lit(kinds[i], 0)
+		buttons[i].Hover = b.lit(kinds[i])
 	}
 	row, starts := widget.ButtonRow(b.m.palette, buttons...)
 	for i, start := range starts {
-		b.hit(kinds[i], 0, x+start, buttons[i].Width(), 1)
+		b.hit(kinds[i], x+start, buttons[i].Width(), 1)
 	}
 	b.add(prefix + row)
 }
@@ -136,8 +135,8 @@ func (b *engineBody) draw(en agents.Engine, width int) {
 			w := lipgloss.Width(label) + 4
 			x := max(0, (width-w)/2)
 			b.add("")
-			b.hit(ctlAdd, 0, x, w, 3)
-			for _, l := range m.framedButton(label, b.lit(ctlAdd, 0)) {
+			b.hit(ctlAdd, x, w, 3)
+			for _, l := range m.framedButton(label, b.lit(ctlAdd)) {
 				b.add(strings.Repeat(" ", x) + l)
 			}
 			b.add("")
@@ -159,12 +158,12 @@ func (b *engineBody) draw(en agents.Engine, width int) {
 		value, detail = cur.Model, m.modelLabel(en, cur.Model)
 	}
 	fw := max(6, min(modelFieldWidth, width-engineLabelWidth-2))
-	b.hit(ctlModel, 0, engineLabelWidth, fw+2, 1)
-	b.add(b.label("Default model") + m.selectField(value, fw, b.lit(ctlModel, 0)) + m.fg(theme.TextFaint).Render(cut("  "+detail, max(0, width-engineLabelWidth-fw-2))))
+	b.hit(ctlModel, engineLabelWidth, fw+2, 1)
+	b.add(b.label("Default model") + m.selectField(value, fw, b.lit(ctlModel)) + m.fg(theme.TextFaint).Render(cut("  "+detail, max(0, width-engineLabelWidth-fw-2))))
 
 	if !en.ListsModels {
 		b.add("")
-		b.models(en, cur.Models)
+		b.models(en)
 	}
 
 	b.add("")
@@ -227,15 +226,12 @@ func (b *engineBody) status(en agents.Engine, check engineCheck, width int) {
 	}
 }
 
-// models lists the built-in and added models, and the input to add one.
-func (b *engineBody) models(en agents.Engine, added []string) {
+// models lists the built-in models.
+func (b *engineBody) models(en agents.Engine) {
 	m := b.m
 	idWidth := 0
 	for _, model := range en.Models {
 		idWidth = max(idWidth, lipgloss.Width(model.ID))
-	}
-	for _, id := range added {
-		idWidth = max(idWidth, lipgloss.Width(id))
 	}
 	idWidth += 2
 	for i, model := range en.Models {
@@ -245,20 +241,6 @@ func (b *engineBody) models(en agents.Engine, added []string) {
 		}
 		b.add(b.label(label) + m.fg(theme.TextDefault).Render(pad(model.ID, idWidth)) + m.fg(theme.TextFaint).Render(model.Label))
 	}
-	x := engineLabelWidth + idWidth
-	for i, id := range added {
-		remove := widget.NewButton("Remove", widget.ButtonDefault)
-		remove.Hover = b.lit(ctlDropModel, i)
-		b.hit(ctlDropModel, i, x, remove.Width(), 1)
-		b.add(b.label("") + m.fg(theme.TextDefault).Render(pad(id, idWidth)) + remove.View(m.palette))
-	}
-	bracket := theme.BorderDefault
-	if b.lit(ctlInput, 0) {
-		bracket = theme.BorderFocus
-	}
-	b.hit(ctlInput, 0, engineLabelWidth, modelInputWidth+2, 1)
-	b.buttons(b.label("")+widget.Input(m.palette, m.engines.input, modelInputWidth, bracket)+"  ",
-		engineLabelWidth+modelInputWidth+4, []int{ctlAddModel}, widget.NewButton("Add model", widget.ButtonDefault))
 }
 
 // modelLabel is what en calls model, "" when it doesn't say.
@@ -329,8 +311,7 @@ func (m Model) engineAt(x, y int) (engineControl, bool) {
 	return engineControl{}, false
 }
 
-// enginesClick focuses the control clicked, and presses it unless it's
-// the input.
+// enginesClick focuses the control clicked, and presses it.
 func (m Model) enginesClick(x, y int) (Model, tea.Cmd) {
 	c, ok := m.engineAt(x, y)
 	if !ok {
@@ -338,9 +319,6 @@ func (m Model) enginesClick(x, y int) (Model, tea.Cmd) {
 	}
 	m.engines.editing = true
 	m = m.focusEngine(c)
-	if c.kind == ctlInput {
-		return m, nil
-	}
 	return m.pressEngine(c)
 }
 

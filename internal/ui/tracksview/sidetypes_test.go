@@ -99,14 +99,14 @@ func TestSideTracksModelsList(t *testing.T) {
 	}
 }
 
-func TestSideTracksModelsListWarnsAndClicks(t *testing.T) {
+func TestSideTracksModelsListClicks(t *testing.T) {
 	m, types := openTypes(t)
 	types.saved.SideModels = []settings.SideModel{{Engine: "claude", Model: "claude-opus-4-1"}}
 	m = settle(m, rightKey)
 	m.settings.types.tracks = types.saved
 	view := plainView(m)
-	if !strings.Contains(view, "Claude Code, claude-opus-4-1") || !strings.Contains(view, notListed) {
-		t.Errorf("a model the Engines tab doesn't list should say so:\n%s", view)
+	if !strings.Contains(view, "Claude Code, claude-opus-4-1") || strings.Contains(view, "not listed") {
+		t.Errorf("a typed model is listed without a warning:\n%s", view)
 	}
 	for y, line := range strings.Split(view, "\n") {
 		if x := strings.Index(line, "Add a model"); x >= 0 {

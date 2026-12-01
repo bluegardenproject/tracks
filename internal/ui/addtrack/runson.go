@@ -3,7 +3,6 @@ package addtrack
 import (
 	"context"
 	"maps"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/agents"
@@ -17,10 +16,9 @@ type Engine struct {
 	ID, Name string
 	// Default is its default model on the Engines tab, "" for its own.
 	Default string
-	// Models are its models, Added the ones the user added. One that
-	// Lists its own gets them from Config.Models instead.
+	// Models are its models. One that Lists its own gets them from
+	// Config.Models instead.
 	Models []agents.Model
-	Added  []string
 	Lists  bool
 }
 
@@ -44,7 +42,9 @@ type modelsMsg struct {
 	err    error
 }
 
-const notListed = "not listed"
+// customModel is beside the model in use in the picker when no list has
+// it: one typed in.
+const customModel = "custom"
 
 // asking marks every engine that lists its own models as asked, which
 // Init then does.
@@ -245,8 +245,8 @@ func (m Model) openModels() (Model, tea.Cmd) {
 	return m.setModelItems(), nil
 }
 
-// setModelItems lists Default, the engine's models and the ones the
-// user added, marking the model shown.
+// setModelItems lists Default, the engine's models and a Custom row to
+// type one, marking the model shown.
 func (m Model) setModelItems() Model {
 	e, _ := m.engineInfo(m.engine)
 	p := *m.picker
@@ -275,11 +275,6 @@ func (m Model) setModelItems() Model {
 	for _, model := range models {
 		items = append(items, widget.PickerItem{Label: model.ID, Detail: model.Label})
 	}
-	for _, model := range e.Added {
-		if !slices.ContainsFunc(models, func(listed agents.Model) bool { return listed.ID == model }) {
-			items = append(items, widget.PickerItem{Label: model, Detail: "added"})
-		}
-	}
 	marked := 0
 	for i, it := range items[1:] {
 		if it.Label == m.model {
@@ -287,9 +282,10 @@ func (m Model) setModelItems() Model {
 		}
 	}
 	if marked == 0 && m.model != "" {
-		items = append(items, widget.PickerItem{Label: m.model, Detail: notListed})
+		items = append(items, widget.PickerItem{Label: m.model, Detail: customModel})
 		marked = len(items) - 1
 	}
+	items = append(items, widget.ModelEntry())
 	p.Marked, p.Cursor = marked, marked
 	p.SetItems(items)
 	return m
@@ -299,7 +295,7 @@ func (m Model) modelPicked(p *widget.Picker) Model {
 	if p.Cursor >= len(p.Items) {
 		return m
 	}
-	model := p.Items[p.Cursor].Label
+	model := p.Value()
 	if p.Cursor == 0 {
 		model = ""
 	}

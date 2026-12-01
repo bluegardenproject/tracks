@@ -146,6 +146,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.creatingKey(msg.String())
 		}
 		m, cmd = m.key(msg)
+	case tea.PasteMsg:
+		if m.picker != nil {
+			p := *m.picker
+			p.Paste(msg.Content)
+			m.picker = &p
+			return m, nil
+		}
+		if m.discard == nil && m.creating == nil {
+			m, cmd = m.edit(msg)
+		}
 	case tea.MouseClickMsg:
 		if m.creating != nil {
 			return m, nil

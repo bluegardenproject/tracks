@@ -61,28 +61,6 @@ func TestChoose(t *testing.T) {
 	}
 }
 
-func TestOffered(t *testing.T) {
-	listed := []string{"opus", "sonnet"}
-	tests := []struct {
-		name   string
-		listed []string
-		known  bool
-		model  string
-		want   bool
-	}{
-		{"listed", listed, true, "sonnet", true},
-		{"not listed", listed, true, "haiku", false},
-		{"the engine's own", listed, true, "", true},
-		{"an engine that can't list", nil, false, "haiku", true},
-		{"a list that came back empty", nil, true, "haiku", false},
-	}
-	for _, tt := range tests {
-		if got := Offered(tt.listed, tt.known, tt.model); got != tt.want {
-			t.Errorf("%s: Offered = %v, want %v", tt.name, got, tt.want)
-		}
-	}
-}
-
 func TestModelsText(t *testing.T) {
 	def := Model{"claude", "sonnet"}
 	got := Models(def, []Model{def, {"claude", "haiku"}, {"cursor", ""}})
@@ -94,14 +72,5 @@ func TestModelsText(t *testing.T) {
 	got = Models(def, nil)
 	if !strings.Contains(got, "you can't choose one") || strings.Contains(got, "You may choose") {
 		t.Errorf("no list: %q", got)
-	}
-}
-
-func TestSwitchedOffNotice(t *testing.T) {
-	got := SwitchedOff("relay-store", "side-000123", Model{"claude", "haiku"}, Model{"claude", "sonnet"})
-	for _, want := range []string{"relay-store", "@side-000123", "--engine claude --model sonnet", "--engine claude --model haiku", "isn't offered any more"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("notice %q lacks %q", got, want)
-		}
 	}
 }

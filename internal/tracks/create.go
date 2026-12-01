@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
-	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/trackwin"
 )
@@ -56,7 +55,7 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 	var pick sideStart
 	switch {
 	case req.Side:
-		if pick, err = s.sideStart(ctx, set, req); err != nil {
+		if pick, err = pickSideStart(set, req); err != nil {
 			return Created{}, err
 		}
 		id, model = pick.Engine, pick.Model
@@ -187,9 +186,6 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 		return Created{}, fmt.Errorf("save the agent's token: %w", err)
 	}
 	s.sideNotice(undo, t, track.Created)
-	if pick.Off != nil {
-		_ = s.notice(undo, t.Parent, side.SwitchedOff(t.Name, t.Side, *pick.Off, side.Model{Engine: id, Model: model}))
-	}
 	s.startEager(undo, t)
 	return Created{Track: t, Window: win, DraftPRs: drafts}, nil
 }

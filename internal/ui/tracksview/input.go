@@ -157,7 +157,6 @@ func (m Model) switchTab(i int) (Model, tea.Cmd) {
 		return m, m.loadRepos()
 	case tabEngines:
 		m.engines.editing = false
-		m.engines.input.Blur()
 		return m.loadEngines()
 	case tabSettings:
 		return m, tea.Batch(m.loadThemes(), m.loadTypes(), m.loadAgents(), m.loadHistory(), m.loadNotify(), m.loadGitHub())

@@ -73,8 +73,8 @@ func (m Model) engineModels(msg engineModelsMsg) Model {
 	return m.setModelItems(msg.models)
 }
 
-// setModelItems lists the engine's default, models and the user's
-// added ones in the picker, marking the model in use: the engine's
+// setModelItems lists the engine's default, its models and a row to
+// type one in the picker, marking the model in use: the engine's
 // default, or the track type's.
 func (m Model) setModelItems(models []agents.Model) Model {
 	id := m.pickerEngine
@@ -96,21 +96,17 @@ func (m Model) setModelItems(models []agents.Model) Model {
 	for _, model := range models {
 		items = append(items, widget.PickerItem{Label: model.ID, Detail: model.Label})
 	}
-	if conf != nil {
-		for _, model := range conf.Models {
-			items = append(items, widget.PickerItem{Label: model, Detail: "added"})
-		}
-	}
 	marked := 0
 	for i, it := range items[1:] {
 		if current == it.Label {
 			marked = i + 1
 		}
 	}
-	if marked == 0 && current != "" && (m.pickerFor == pickTypeModel || m.pickerFor == pickReviewerModel) {
-		items = append(items, widget.PickerItem{Label: current, Detail: notListed})
+	if marked == 0 && current != "" && m.pickerFor != pickSideModel {
+		items = append(items, widget.PickerItem{Label: current, Detail: customModel})
 		marked = len(items) - 1
 	}
+	items = append(items, widget.ModelEntry())
 	m.picker.Marked, m.picker.Cursor = marked, marked
 	m.picker.SetItems(items)
 	return m
@@ -124,7 +120,7 @@ func (m Model) modelPicked(r widget.PickerResult) (Model, tea.Cmd) {
 	case widget.PickerRetry:
 		return m.listModels()
 	case widget.PickerChosen:
-		model := m.picker.Items[m.picker.Cursor].Label
+		model := m.picker.Value()
 		if m.picker.Cursor == 0 {
 			model = ""
 		}

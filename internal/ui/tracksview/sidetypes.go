@@ -95,9 +95,6 @@ func (m Model) allowedLines(width int) []string {
 			mark = m.fg(theme.BorderFocus).Render("▸ ")
 			line += m.fg(theme.TextMuted).Render("  Enter removes it")
 		}
-		if en, ok := agents.ByID(a.Engine); ok && a.Model != "" && !m.listed(en, a.Model) {
-			line += m.fg(theme.StateWarningText).Render("  " + notListed)
-		}
 		lines = append(lines, mark+line)
 	}
 	return append(lines, m.selectField("Add a model", m.themeFieldWidth(), lit && m.allowedRow() == len(t.tracks.SideModels)))

@@ -28,3 +28,40 @@ func TestPickerFilter(t *testing.T) {
 		t.Error("an error message should retry on Enter and close on Esc")
 	}
 }
+
+func TestPickerEntry(t *testing.T) {
+	p := NewPicker("Model", []PickerItem{{Label: "Default"}, {Label: "opus"}, ModelEntry()}, 0)
+	p.Filter = true
+	p.Size(80, 20)
+	p.Key("z")
+	if got := p.shown(); len(got) != 1 || got[0] != 2 {
+		t.Fatalf("the entry row must stay listed under a filter; shown %v", got)
+	}
+	p.Key("backspace")
+	p.Key("down")
+	p.Key("down")
+	if p.Key("enter") != PickerOpen || !p.Entering() {
+		t.Fatal("Enter on the entry row should open the text entry, not choose")
+	}
+	if p.Key("enter") != PickerOpen || p.entryProblem == "" {
+		t.Error("Enter on an empty entry should refuse it with a problem")
+	}
+	for _, k := range []string{"g", "space", "-", "4"} {
+		p.Key(k)
+	}
+	p.Paste("-neon[context=300k,\n reasoning_effort=medium]")
+	if p.entry != "g-4-neon[context=300k,reasoning_effort=medium]" {
+		t.Errorf("entry = %q; want typed keys and the paste with no whitespace", p.entry)
+	}
+	if p.Key("esc") != PickerOpen || p.Entering() {
+		t.Error("Esc should leave the entry, not close the picker")
+	}
+	p.Key("enter")
+	if p.Key("enter") != PickerChosen || p.Value() != p.entry {
+		t.Errorf("Enter on a typed entry chose %q; want %q", p.Value(), p.entry)
+	}
+	p.Cursor = 1
+	if p.Value() != "opus" {
+		t.Errorf("Value on a listed item = %q; want its label", p.Value())
+	}
+}

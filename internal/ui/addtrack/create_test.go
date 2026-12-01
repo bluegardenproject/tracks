@@ -15,8 +15,8 @@ import (
 )
 
 // claudeCode is Claude Code as the Engines tab has it: sonnet by
-// default, and one model added.
-var claudeCode = Engine{ID: "claude", Name: "Claude Code", Default: "sonnet", Models: agents.Claude.Models, Added: []string{"claude-opus-4-8"}}
+// default.
+var claudeCode = Engine{ID: "claude", Name: "Claude Code", Default: "sonnet", Models: agents.Claude.Models}
 
 // ready is a Work form for repo tracks with a prompt, on Claude Code;
 // Ask tracks run on Cursor, which isn't added, and Plan tracks on nothing.

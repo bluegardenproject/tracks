@@ -42,6 +42,7 @@ var (
 	githubToggleKeys = []keyHelp{{"↑/↓", "field"}, {"Enter", "toggle"}, {"Esc", "back"}}
 	prefixEditKeys   = []keyHelp{{"Enter", "save"}, {"Esc", "cancel"}}
 	modelPickerKeys  = []keyHelp{{"Type", "to filter"}, {"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "close"}}
+	modelEntryKeys   = []keyHelp{{"Type", "a model id"}, {"Enter", "use it"}, {"Esc", "back"}}
 )
 
 // questionKeys answer q.

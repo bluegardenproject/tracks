@@ -37,6 +37,11 @@ the v2.0.0 release; git history keeps them.
   `@github`'s events (merged, closed, conflicts, CI failed, new review
   threads) wake the track's agent, from one GraphQL query a poll. Maybe:
   the notifications endpoint to poll early, if a minute proves slow.
+- **Cursor with a model that's gone:** Cursor refuses an unknown `--model`
+  and exits, where Claude Code falls back to the organisation's default and
+  warns. Tracks no longer checks models itself, so a track on a gone Cursor
+  model ends as an agent error. Open: start the agent again without
+  `--model` once it exits that way, and tell the track.
 - **Worktree setup:** submodules (step 4 of Backends).
 - **Homebrew:** a formula built from the release binaries and checked against
   `SHA256SUMS`, updated by each release, depending on tmux. A brew-installed
