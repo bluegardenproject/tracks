@@ -25,7 +25,7 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
 - `ui/quickaccess/` the Quick Access popup (`Ctrl+b q`) · `ui/addtrack/` the New track form popup · `ui/tracksfilter/` the Tracks filter popup · `ui/confirm/` the confirm popup
 - `ui/source/` the data screens read (tracks, repos, themes, engines); tracks come from the daemon
 - `store/` SQLite: schema, migrations (`migrations/*.sql`, one per change), queries · `repos/` rules for adding, changing and removing repos
-- `agents/` the agent CLIs (engines): finding one, its version, its models, its MCP servers, and the pane command a track runs · `agents/claude/`, `agents/cursor/` each engine's command line, prompts and session
+- `agents/` the agent CLIs (engines): finding one, its version, its MCP servers, and the pane command a track runs · `agents/claude/`, `agents/cursor/` each engine's command line, prompts and session
 - `review/` what a track's reviewer is given: its brief, the diff's limit, the review marker
 - `check/` what a repo's check is: its name rules, `{args}` and its quoting, the end of a run's output; `tracks/checks*.go` runs them
 - `plugin/` what a plugin is: its manifest (`plugin.yaml`), the rules it follows, what the user approves · `plugins/` installing, updating and removing plugins, pinned to a commit or linked from a local folder

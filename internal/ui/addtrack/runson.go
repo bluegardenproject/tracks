@@ -1,9 +1,6 @@
 package addtrack
 
 import (
-	"context"
-	"maps"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/theme"
@@ -16,97 +13,30 @@ type Engine struct {
 	ID, Name string
 	// Default is its default model on the Engines tab, "" for its own.
 	Default string
-	// Models are its models. One that Lists its own gets them from
-	// Config.Models instead.
-	Models []agents.Model
-	Lists  bool
 }
-
-// ModelsFunc lists the models of the engine with id.
-type ModelsFunc func(ctx context.Context, id string) ([]agents.Model, error)
 
 // RunsOn is what a type's tracks run on: the engine's ID, "" with none
 // added, and the type's own model, "" for the engine's default.
 type RunsOn struct{ Engine, Model string }
 
-// listing is an engine's own model list, while and once it's asked.
-type listing struct {
-	models []agents.Model
-	err    error
-	done   bool
-}
-
-type modelsMsg struct {
-	id     string
-	models []agents.Model
-	err    error
-}
-
-// customModel is beside the model in use in the picker when no list has
-// it: one typed in.
-const customModel = "custom"
-
-// asking marks every engine that lists its own models as asked, which
-// Init then does.
-func asking(engines []Engine, list ModelsFunc) map[string]listing {
-	out := map[string]listing{}
-	for _, e := range engines {
-		if e.Lists && list != nil {
-			out[e.ID] = listing{}
-		}
-	}
-	return out
-}
-
-// listCmds ask for the models of the engines asked and not answered.
-func (m Model) listCmds() tea.Cmd {
-	var cmds []tea.Cmd
-	for _, e := range m.engines {
-		if l, asked := m.listed[e.ID]; asked && !l.done {
-			cmds = append(cmds, m.listCmd(e.ID))
-		}
-	}
-	return tea.Batch(cmds...)
-}
-
-func (m Model) listCmd(id string) tea.Cmd {
-	list := m.modelsFn
-	return func() tea.Msg {
-		models, err := list(context.Background(), id)
-		return modelsMsg{id, models, err}
-	}
-}
-
-// relist asks engine id for its models again.
-func (m Model) relist(id string) (Model, tea.Cmd) {
-	if m.modelsFn == nil {
-		return m, nil
-	}
-	m.listed = maps.Clone(m.listed)
-	m.listed[id] = listing{}
-	return m, m.listCmd(id)
-}
-
-// gotModels takes an answer to a list asked for, and shows it in an
-// open model picker.
-func (m Model) gotModels(msg modelsMsg) Model {
-	if l, asked := m.listed[msg.id]; !asked || l.done {
-		return m
-	}
-	m.listed = maps.Clone(m.listed)
-	m.listed[msg.id] = listing{msg.models, msg.err, true}
-	if m.picker != nil && m.pickerFor == ctlModel && m.engine == msg.id {
-		m = m.setModelItems()
-	}
-	return m
-}
+// modelIDLimit is how long a model id may be typed.
+const modelIDLimit = 120
 
 // followType puts the form on k's engine and model, until one is picked.
 func (m Model) followType(k Kind) Model {
 	if !m.chosen {
 		on := m.runsOn[trackKinds[k]]
-		m.engine, m.model = on.Engine, on.Model
+		m.engine = on.Engine
+		m = m.withModel(on.Model)
 	}
+	return m
+}
+
+// withModel makes model the one the track runs on, in the field too.
+func (m Model) withModel(model string) Model {
+	m.model = model
+	m.modelIn.SetValue(model)
+	m.modelIn.CursorEnd()
 	return m
 }
 
@@ -133,14 +63,11 @@ func (m Model) engineText() string {
 	return engineName(m.engine)
 }
 
-func (m Model) modelText() string {
-	if m.model != "" {
-		return m.model
-	}
+func (m Model) modelFallback() string {
 	if e, ok := m.engineInfo(m.engine); ok && e.Default != "" {
 		return "Default (" + e.Default + ")"
 	}
-	return "Default"
+	return "organisation default"
 }
 
 // engineProblem is why the track can't run on the engine shown, "" when
@@ -155,43 +82,62 @@ func (m Model) engineProblem() string {
 	return ""
 }
 
+// modelFieldWidth is the model field's width on a row width wide, the
+// agent's field before it.
+func (m Model) modelFieldWidth(width int) int {
+	return max(8, width-min(24, max(8, width/3))-2)
+}
+
 // runsOnRow draws the agent and model fields side by side.
 func (b *body) runsOnRow() {
 	m := b.m
 	engineW := min(24, max(8, b.width/3))
 	gap := 2
-	modelW := max(8, b.width-engineW-gap)
+	modelW := m.modelFieldWidth(b.width)
 	b.hit(ctlEngine, 0, 0, engineW, 1)
 	b.hit(ctlModel, 0, engineW+gap, modelW, 1)
+	in := m.modelIn
+	in.Placeholder = m.modelFallback()
 	fg := theme.TextDefault
 	if m.engine == "" {
 		fg = theme.TextFaint
 	}
-	b.add(b.selectBox(ctlEngine, m.engineText(), fg, engineW) + "  " + b.selectBox(ctlModel, m.modelText(), theme.TextDefault, modelW))
+	b.add(b.selectBox(ctlEngine, m.engineText(), fg, engineW) + "  " + widget.Input(m.palette, in, max(1, modelW-2), b.bracket(ctlModel)))
 	if problem := m.engineProblem(); problem != "" {
 		b.wrapped(theme.StateWarningText, problem)
 	}
 }
 
-// runsOnKey handles a key on the agent or model field, which share a
-// row: ←/→ go between them, ↑/↓ leave the row.
+// runsOnKey handles a key on the agent field: Enter opens its picker,
+// →goes on to the model, ↑/↓ leave the row.
 func (m Model) runsOnKey(key string) (Model, tea.Cmd) {
 	switch key {
 	case "enter", "space":
-		if m.focus == ctlEngine {
-			return m.openEngines(), nil
-		}
-		return m.openModels()
-	case "left":
-		return m.setFocus(ctlEngine), nil
+		return m.openEngines(), nil
 	case "right":
 		return m.setFocus(ctlModel), nil
 	case "up":
-		return m.setFocus(ctlEngine).move(-1, false)
+		return m.move(-1, false)
 	case "down":
 		return m.setFocus(ctlModel).move(1, false)
 	}
 	return m, nil
+}
+
+// modelKey handles a key on the model field, a text field: ← at its
+// start goes back to the agent, ↑/↓ and Enter leave the row.
+func (m Model) modelKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "left":
+		if m.modelIn.Position() == 0 {
+			return m.setFocus(ctlEngine), nil
+		}
+	case "up":
+		return m.setFocus(ctlEngine).move(-1, false)
+	case "down", "enter":
+		return m.move(1, false)
+	}
+	return m.edit(msg)
 }
 
 func (m Model) openEngines() Model {
@@ -222,85 +168,10 @@ func (m Model) enginePicked(i int) Model {
 	if i >= len(m.engines) || m.engines[i].ID == m.engine {
 		return m
 	}
-	m.engine, m.model, m.chosen = m.engines[i].ID, "", true
+	m.engine, m.chosen = m.engines[i].ID, true
+	m = m.withModel("")
 	if on := m.runsOn[trackKinds[m.kind]]; on.Engine == m.engine {
-		m.model = on.Model
-	}
-	return m
-}
-
-func (m Model) openModels() (Model, tea.Cmd) {
-	e, ok := m.engineInfo(m.engine)
-	if !ok {
-		m.notice = m.engineProblem()
-		return m, nil
-	}
-	p := widget.NewPicker(e.Name+": model", nil, -1)
-	p.Filter = true
-	m.picker, m.pickerFor = &p, ctlModel
-	if l := m.listed[e.ID]; e.Lists && l.done && l.err != nil {
-		m, cmd := m.relist(e.ID)
-		return m.setModelItems(), cmd
-	}
-	return m.setModelItems(), nil
-}
-
-// setModelItems lists Default, the engine's models and a Custom row to
-// type one, marking the model shown.
-func (m Model) setModelItems() Model {
-	e, _ := m.engineInfo(m.engine)
-	p := *m.picker
-	m.picker = &p
-	models := e.Models
-	if e.Lists {
-		switch l, asked := m.listed[e.ID]; {
-		case !asked:
-			p.Message, p.Problem = "Tracks can't list "+e.Name+"'s models here.", false
-			return m
-		case !l.done:
-			p.Message, p.Problem = "Loading models…", false
-			return m
-		case l.err != nil:
-			p.Message, p.Problem = "Couldn't list the models: "+l.err.Error()+" Enter tries again.", true
-			return m
-		}
-		models = m.listed[e.ID].models
-	}
-	p.Message, p.Problem = "", false
-	def := e.Name + " chooses"
-	if e.Default != "" {
-		def = e.Name + "'s default: " + e.Default
-	}
-	items := []widget.PickerItem{{Label: "Default", Detail: def}}
-	for _, model := range models {
-		items = append(items, widget.PickerItem{Label: model.ID, Detail: model.Label})
-	}
-	marked := 0
-	for i, it := range items[1:] {
-		if it.Label == m.model {
-			marked = i + 1
-		}
-	}
-	if marked == 0 && m.model != "" {
-		items = append(items, widget.PickerItem{Label: m.model, Detail: customModel})
-		marked = len(items) - 1
-	}
-	items = append(items, widget.ModelEntry())
-	p.Marked, p.Cursor = marked, marked
-	p.SetItems(items)
-	return m
-}
-
-func (m Model) modelPicked(p *widget.Picker) Model {
-	if p.Cursor >= len(p.Items) {
-		return m
-	}
-	model := p.Value()
-	if p.Cursor == 0 {
-		model = ""
-	}
-	if model != m.model {
-		m.model, m.chosen = model, true
+		m = m.withModel(on.Model)
 	}
 	return m
 }

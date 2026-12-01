@@ -17,6 +17,7 @@ func (m Model) fit() Model {
 	for _, in := range []*textinput.Model{&m.target, &m.document, &m.name} {
 		in.SetWidth(max(1, inner-3))
 	}
+	m.modelIn.SetWidth(max(1, m.modelFieldWidth(inner)-3))
 	m.prompt.SetWidth(max(1, inner-2))
 	m.prompt.SetHeight(minPrompt)
 	lines, _ := m.body(inner)
@@ -114,8 +115,6 @@ func (m Model) click(mouse tea.Mouse) (Model, tea.Cmd) {
 		m = m.openCandor()
 	case ctlEngine:
 		m = m.openEngines()
-	case ctlModel:
-		return m.openModels()
 	}
 	return m, nil
 }

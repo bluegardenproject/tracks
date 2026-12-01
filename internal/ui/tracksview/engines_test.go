@@ -14,13 +14,11 @@ import (
 )
 
 type fakeEngines struct {
-	saved     settings.Engines
-	found     map[string]agents.Found // a missing engine isn't installed
-	models    []agents.Model
-	modelsErr error
-	mcp       []agents.MCPServer
-	mcpErr    error
-	checks    int
+	saved  settings.Engines
+	found  map[string]agents.Found // a missing engine isn't installed
+	mcp    []agents.MCPServer
+	mcpErr error
+	checks int
 }
 
 func (f *fakeEngines) Load() (settings.Engines, error) { return f.saved.Clone(), nil }
@@ -43,10 +41,6 @@ func (f *fakeEngines) MCP(context.Context, string) ([]agents.MCPServer, error) {
 	return f.mcp, f.mcpErr
 }
 
-func (f *fakeEngines) Models(context.Context, string) ([]agents.Model, error) {
-	return f.models, f.modelsErr
-}
-
 // enginesTab opens the Engines tab on f, tall enough to show both boxes.
 func openEngines(t *testing.T, f *fakeEngines) Model {
 	t.Helper()
@@ -63,7 +57,7 @@ func TestAddingAnEngine(t *testing.T) {
 	m := openEngines(t, f)
 	m = press(t, m, "Add Claude Code to Engines")
 	view := plainView(m)
-	for _, want := range []string{"active", "/bin/claude", "2.1.281", "Opus (latest)", "Disable auto mode", "Remove Claude Code"} {
+	for _, want := range []string{"active", "/bin/claude", "2.1.281", "Disable auto mode", "Remove Claude Code"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("an added engine should show %q", want)
 		}
@@ -100,48 +94,30 @@ func TestOpeningTheTabChecksAgain(t *testing.T) {
 	}
 }
 
-func TestClaudeModels(t *testing.T) {
-	f := &fakeEngines{saved: settings.Engines{Claude: &settings.Engine{}}, found: claudeFound()}
+func TestTheEnginesDefaultModelIsTyped(t *testing.T) {
+	f := &fakeEngines{saved: settings.Engines{Claude: &settings.Engine{}, Cursor: &settings.Engine{}}, found: claudeFound()}
 	m := openEngines(t, f)
-	if strings.Contains(plainView(m), "[model id") || strings.Contains(plainView(m), "Add model") {
-		t.Error("the Engines tab shouldn't have a field to add models")
+	if view := plainView(m); !strings.Contains(view, "organisation default") {
+		t.Errorf("an empty default model should say what it falls back to:\n%s", view)
+	}
+	x, y := cellOf(t, m, "[ organisation default")
+	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if m.prompt == nil || m.promptFor != pickModel {
+		t.Fatalf("clicking the default model should ask for a model id:\n%s", plainView(m))
+	}
+	m = settle(m, tea.PasteMsg{Content: "gemini-4-neon[context=300k]"}, enterKey)
+	if m.prompt != nil || f.saved.Claude.Model != "gemini-4-neon[context=300k]" {
+		t.Fatalf("a typed model saved %q", f.saved.Claude.Model)
 	}
 
-	x, y := cellOf(t, m, "[ Default")
+	x, y = cellOf(t, m, "[ gemini-4-neon")
 	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	if m.picker == nil || !strings.Contains(plainView(m), "Custom…") {
-		t.Fatal("the default model field should open the picker with a Custom row")
+	for range len("gemini-4-neon[context=300k]") {
+		m = settle(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
-	m = settle(typeText(m, "sonn"), enterKey)
-	if f.saved.Claude.Model != "sonnet" || m.picker != nil {
-		t.Errorf("filtering to sonnet and Enter saved %q", f.saved.Claude.Model)
-	}
-
-	x, y = cellOf(t, m, "[ sonnet")
-	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	m = settle(typeText(m, "Custom"), enterKey)
-	if m.picker == nil || !m.picker.Entering() {
-		t.Fatalf("Enter on Custom should ask for a model id:\n%s", plainView(m))
-	}
-	m = settle(typeText(m, "claude-opus-5-5"), enterKey)
-	if f.saved.Claude.Model != "claude-opus-5-5" || m.picker != nil {
-		t.Errorf("a typed model saved %q", f.saved.Claude.Model)
-	}
-}
-
-func TestCursorListsItsModels(t *testing.T) {
-	f := &fakeEngines{saved: settings.Engines{Cursor: &settings.Engine{}}, found: map[string]agents.Found{"cursor": {Path: "/bin/agent"}},
-		modelsErr: errors.New("not logged in")}
-	m := openEngines(t, f)
-	x, y := cellOf(t, m, "[ Default")
-	m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	if !strings.Contains(plainView(m), "not logged in") {
-		t.Fatal("the picker should show why the models couldn't be listed")
-	}
-	f.models, f.modelsErr = []agents.Model{{ID: "gpt-5.3-codex", Label: "Codex 5.3"}}, nil
-	m = settle(settle(m, enterKey), downKey, enterKey)
-	if f.saved.Cursor.Model != "gpt-5.3-codex" {
-		t.Errorf("Enter should list the models again and choosing one save it, got %q", f.saved.Cursor.Model)
+	m = settle(m, enterKey)
+	if f.saved.Claude.Model != "" {
+		t.Errorf("an emptied field should go back to the default, saved %q", f.saved.Claude.Model)
 	}
 }
 

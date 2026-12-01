@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/theme"
 )
@@ -57,15 +56,12 @@ func TestTrackTypeDefaults(t *testing.T) {
 
 	m = settle(m, leftKey, leftKey, downKey, enterKey)
 	view = plainView(m)
-	for _, want := range []string{"Work tracks: model", "Claude Code's default: opus", "Sonnet (latest)", "Custom…"} {
+	for _, want := range []string{"Work tracks: model", "Empty uses Claude Code's default: opus."} {
 		if !strings.Contains(view, want) {
-			t.Errorf("the model picker lacks %q:\n%s", want, view)
+			t.Errorf("the model prompt lacks %q:\n%s", want, view)
 		}
 	}
-	for range 2 {
-		m = settle(m, downKey)
-	}
-	m = settle(m, enterKey)
+	m = settle(m, tea.PasteMsg{Content: "sonnet"}, enterKey)
 	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "claude", Model: "sonnet"}) {
 		t.Fatalf("saved work = %+v", d)
 	}
@@ -107,8 +103,8 @@ func TestTrackTypeClicks(t *testing.T) {
 			m = settle(m, tea.MouseClickMsg{X: len([]rune(line[:x])), Y: y, Button: tea.MouseLeft})
 		}
 	}
-	if m.picker == nil || m.pickerFor != pickTypeModel || !strings.Contains(plainView(m), "Plan tracks: model") {
-		t.Errorf("clicking the Model field should open its picker:\n%s", plainView(m))
+	if m.prompt == nil || m.promptFor != pickTypeModel || !strings.Contains(plainView(m), "Plan tracks: model") {
+		t.Errorf("clicking the Model field should open its prompt:\n%s", plainView(m))
 	}
 }
 
@@ -132,7 +128,7 @@ func TestTrackTypeEffort(t *testing.T) {
 		t.Errorf("notice %q", m.settings.notice.text)
 	}
 
-	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, enterKey, downKey, downKey, enterKey)
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, enterKey, tea.PasteMsg{Content: "sonnet"}, enterKey)
 	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "claude", Model: "sonnet", Effort: "high"}) {
 		t.Errorf("a new model should keep the effort: %+v", d)
 	}
@@ -233,14 +229,13 @@ func TestTrackTypePickersKeepTheirEngine(t *testing.T) {
 		t.Errorf("an effort picked for Claude Code after a reload moved Work to Cursor: %+v", d)
 	}
 
-	m.engines.models["cursor"] = []agents.Model{{ID: "gpt-5", Label: "GPT-5"}}
 	m.settings.types.tracks.Set("work", &settings.TrackType{Engine: "cursor"})
 	m = settle(m, enterKey) // the hidden Effort's focus acts on Model
-	if m.pickerFor != pickTypeModel || m.pickerEngine != "cursor" {
-		t.Fatalf("the model picker didn't open on Cursor: %d, %q", m.pickerFor, m.pickerEngine)
+	if m.prompt == nil || m.promptFor != pickTypeModel || m.promptEngine != "cursor" {
+		t.Fatalf("the model prompt didn't open on Cursor: %d, %q", m.promptFor, m.promptEngine)
 	}
 	m.settings.types.tracks.Set("work", &settings.TrackType{Engine: "claude", Effort: "high"})
-	m = settle(m, downKey, enterKey)
+	m = settle(m, tea.PasteMsg{Content: "gpt-5"}, enterKey)
 	if d := types.saved.Get("work"); d == nil || *d != (settings.TrackType{Engine: "cursor", Model: "gpt-5"}) {
 		t.Errorf("a model picked for Cursor after a reload moved Work to Claude Code took its effort: %+v", d)
 	}
@@ -249,22 +244,21 @@ func TestTrackTypePickersKeepTheirEngine(t *testing.T) {
 func TestTrackTypeModelTypedByHand(t *testing.T) {
 	m, types := openTypes(t)
 	m = settle(m, downKey, downKey, enterKey)
-	if m.picker == nil || m.pickerFor != pickTypeModel {
-		t.Fatalf("the model picker didn't open:\n%s", plainView(m))
-	}
-	for range len(m.picker.Items) - 1 {
-		m = settle(m, downKey)
-	}
-	m = settle(m, enterKey)
-	if view := plainView(m); !m.picker.Entering() || !strings.Contains(view, "Model id:") {
-		t.Fatalf("the Custom row should ask for a model id:\n%s", view)
+	if m.prompt == nil || m.promptFor != pickTypeModel || m.picker != nil {
+		t.Fatalf("the model prompt didn't open:\n%s", plainView(m))
 	}
 	m = settle(m, tea.PasteMsg{Content: "gemini-4-neon[context=300k,reasoning_effort=medium]"}, enterKey)
-	if m.picker != nil {
-		t.Fatalf("Enter on the typed model left the picker open:\n%s", plainView(m))
+	if m.prompt != nil {
+		t.Fatalf("Enter on the typed model left the prompt open:\n%s", plainView(m))
 	}
 	want := settings.TrackType{Engine: "claude", Model: "gemini-4-neon[context=300k,reasoning_effort=medium]"}
 	if d := types.saved.Get("work"); d == nil || *d != want {
 		t.Errorf("saved work = %+v; want %+v", d, want)
+	}
+
+	m = settle(m, enterKey)
+	m = settle(m, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, enterKey)
+	if d := types.saved.Get("work"); d == nil || d.Model != "" {
+		t.Errorf("an emptied model should save as the default, got %+v", d)
 	}
 }

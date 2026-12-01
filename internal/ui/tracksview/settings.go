@@ -163,8 +163,6 @@ func (m Model) openPicker(purpose int) (Model, tea.Cmd) {
 // picked acts on what the picker did.
 func (m Model) picked(r widget.PickerResult) (Model, tea.Cmd) {
 	switch m.pickerFor {
-	case pickModel, pickTypeModel, pickReviewerModel, pickSideModel:
-		return m.modelPicked(r)
 	case pickReviewerAgent:
 		return m.reviewerAgentPicked(r)
 	case pickAgent:

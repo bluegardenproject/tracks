@@ -1,139 +1,104 @@
 package tracksview
 
 import (
-	"context"
-	"maps"
-
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
-// openModelPicker lists id's models to choose its default from; an
-// engine that lists its own is asked the first time.
+// openModelPicker asks for id's default model.
 func (m Model) openModelPicker(id string) (Model, tea.Cmd) {
 	en, ok := agents.ByID(id)
 	if !ok || m.engines.settings.Get(id) == nil {
 		return m, nil
 	}
-	return m.modelPicker(en, pickModel, en.Name+": default model")
+	return m.askModel(en, pickModel, en.Name+": default model")
 }
 
-// modelPicker opens the picker on en's models, for purpose.
-func (m Model) modelPicker(en agents.Engine, purpose int, title string) (Model, tea.Cmd) {
-	p := widget.NewPicker(title, nil, -1)
-	p.Filter = true
-	m.picker, m.pickerFor, m.pickerEngine = &p, purpose, en.ID
-	if !en.ListsModels {
-		return m.setModelItems(en.Models), nil
-	}
-	if models, ok := m.engines.models[en.ID]; ok {
-		return m.setModelItems(models), nil
-	}
-	return m.listModels()
-}
-
-// listModels asks the picker's engine for its models, looking for the
-// CLI first if the last look didn't find it.
-func (m Model) listModels() (Model, tea.Cmd) {
-	id := m.pickerEngine
-	en, _ := agents.ByID(id)
-	m.picker.Message, m.picker.Problem = "Loading models…", false
-	src, path := m.engineSource, m.engines.checks[id].found.Path
-	if src == nil {
-		return m, nil
-	}
-	return m, func() tea.Msg {
-		if path == "" {
-			found, err := src.Check(context.Background(), en)
-			if err != nil {
-				return engineModelsMsg{id: id, err: err}
-			}
-			path = found.Path
+// askModel opens the prompt for a model of en's, for purpose, filled
+// with the model in use. An empty one is the organisation's default.
+func (m Model) askModel(en agents.Engine, purpose int, title string) (Model, tea.Cmd) {
+	current := ""
+	switch purpose {
+	case pickModel:
+		if conf := m.engines.settings.Get(en.ID); conf != nil {
+			current = conf.Model
 		}
-		models, err := src.Models(context.Background(), path)
-		return engineModelsMsg{id, models, err}
-	}
-}
-
-func (m Model) engineModels(msg engineModelsMsg) Model {
-	if msg.err == nil {
-		m.engines.models = maps.Clone(m.engines.models)
-		m.engines.models[msg.id] = msg.models
-	}
-	if m.picker == nil || (m.pickerFor != pickModel && m.pickerFor != pickTypeModel && m.pickerFor != pickReviewerModel && m.pickerFor != pickSideModel) || m.pickerEngine != msg.id {
-		return m
-	}
-	if msg.err != nil {
-		m.picker.Message, m.picker.Problem = "Couldn't list the models: "+msg.err.Error()+" Enter tries again.", true
-		return m
-	}
-	m.picker.Message = ""
-	return m.setModelItems(msg.models)
-}
-
-// setModelItems lists the engine's default, its models and a row to
-// type one in the picker, marking the model in use: the engine's
-// default, or the track type's.
-func (m Model) setModelItems(models []agents.Model) Model {
-	id := m.pickerEngine
-	en, _ := agents.ByID(id)
-	conf := m.engines.settings.Get(id)
-	def, current := en.Name+" chooses", ""
-	if conf != nil {
-		current = conf.Model
-	}
-	switch m.pickerFor {
 	case pickTypeModel:
-		def, current = m.defaultModel(id), m.typeModel()
+		current = m.typeModel()
 	case pickReviewerModel:
-		def, current = m.defaultModel(id), m.reviewerModel()
-	case pickSideModel:
-		def, current = m.defaultModel(id), ""
+		current = m.reviewerModel()
 	}
-	items := []widget.PickerItem{{Label: "Default", Detail: def}}
-	for _, model := range models {
-		items = append(items, widget.PickerItem{Label: model.ID, Detail: model.Label})
+	note := "Empty uses the organisation's default."
+	if conf := m.engines.settings.Get(en.ID); purpose != pickModel && conf != nil && conf.Model != "" {
+		note = "Empty uses " + en.Name + "'s default: " + conf.Model + "."
 	}
-	marked := 0
-	for i, it := range items[1:] {
-		if current == it.Label {
-			marked = i + 1
+	p := widget.NewModelPrompt(title, current, note)
+	m.prompt, m.promptFor, m.promptEngine = &p, purpose, en.ID
+	return m, nil
+}
+
+// modelAsked acts on what the model prompt did.
+func (m Model) modelAsked(r widget.PromptResult) (Model, tea.Cmd) {
+	switch r {
+	case widget.PromptCanceled:
+		m.prompt = nil
+	case widget.PromptDone:
+		model, engine := m.prompt.Value(), m.promptEngine
+		m.prompt = nil
+		switch m.promptFor {
+		case pickTypeModel:
+			return m.setType(&settings.TrackType{Engine: engine, Model: model, Effort: m.carriedEffort(engine)})
+		case pickReviewerModel:
+			return m.setReviewer(&settings.TrackType{Engine: engine, Model: model})
+		case pickSideModel:
+			return m.addSideModel(settings.SideModel{Engine: engine, Model: model})
 		}
+		return m.editEngine(engine, func(s *settings.Engine) { s.Model = model })
 	}
-	if marked == 0 && current != "" && m.pickerFor != pickSideModel {
-		items = append(items, widget.PickerItem{Label: current, Detail: customModel})
-		marked = len(items) - 1
-	}
-	items = append(items, widget.ModelEntry())
-	m.picker.Marked, m.picker.Cursor = marked, marked
-	m.picker.SetItems(items)
+	return m, nil
+}
+
+// promptKey handles a key while the model prompt is open.
+func (m Model) promptKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	p := *m.prompt
+	m.prompt = &p
+	return m.modelAsked(p.Key(msg))
+}
+
+// promptPaste pastes into the model prompt.
+func (m Model) promptPaste(msg tea.PasteMsg) Model {
+	p := *m.prompt
+	p.Paste(msg)
+	m.prompt = &p
 	return m
 }
 
-// modelPicked acts on what the model picker did.
-func (m Model) modelPicked(r widget.PickerResult) (Model, tea.Cmd) {
-	switch r {
-	case widget.PickerClosed:
-		m.picker = nil
-	case widget.PickerRetry:
-		return m.listModels()
-	case widget.PickerChosen:
-		model := m.picker.Value()
-		if m.picker.Cursor == 0 {
-			model = ""
-		}
-		m.picker = nil
-		switch m.pickerFor {
-		case pickTypeModel:
-			return m.setType(&settings.TrackType{Engine: m.pickerEngine, Model: model, Effort: m.carriedEffort(m.pickerEngine)})
-		case pickReviewerModel:
-			return m.setReviewer(&settings.TrackType{Engine: m.pickerEngine, Model: model})
-		case pickSideModel:
-			return m.addSideModel(settings.SideModel{Engine: m.pickerEngine, Model: model})
-		}
-		return m.editEngine(m.pickerEngine, func(s *settings.Engine) { s.Model = model })
+// promptBox is where the model prompt is drawn: centred on the window.
+func (m Model) promptBox() (x, y, w, h int) {
+	w, h = m.prompt.Size(m.width, m.height)
+	return (m.width - w) / 2, (m.height - h) / 2, w, h
+}
+
+// promptMouse takes every mouse event while the prompt is open; a click
+// outside it closes it.
+func (m Model) promptMouse(msg tea.MouseClickMsg) (Model, tea.Cmd) {
+	x, y, w, h := m.promptBox()
+	mouse := msg.Mouse()
+	if mouse.Button == tea.MouseLeft && (mouse.X < x || mouse.X >= x+w || mouse.Y < y || mouse.Y >= y+h) {
+		return m.modelAsked(widget.PromptCanceled)
 	}
 	return m, nil
+}
+
+// withPrompt draws the open model prompt over content.
+func (m Model) withPrompt(content string) string {
+	if m.prompt == nil {
+		return content
+	}
+	x, y, w, h := m.promptBox()
+	box := m.prompt.View(m.palette, w, h)
+	return lipgloss.NewCompositor(lipgloss.NewLayer(content), lipgloss.NewLayer(box).X(x).Y(y).Z(1)).Render()
 }

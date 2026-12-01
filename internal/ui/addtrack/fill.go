@@ -45,7 +45,8 @@ func (m Model) Fill(req tracks.Request) Model {
 	}
 	if req.Engine != "" {
 		on := m.runsOn[req.Kind]
-		m.engine, m.model = req.Engine, req.Model
+		m.engine = req.Engine
+		m = m.withModel(req.Model)
 		m.chosen = on.Engine != req.Engine || on.Model != req.Model
 	}
 	m.draft, m.drafted = req.Draft, req.Draft != ""

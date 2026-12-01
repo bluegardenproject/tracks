@@ -10,14 +10,8 @@ import (
 
 // PickerItem is a row of a Picker. An item with a Problem is listed
 // with it, but can't be picked.
-//
-// An Entry item is for typing a value of one's own: choosing it opens
-// a text entry, asking for Prompt, in place of the list, and Value
-// then has what was typed. It stays listed whatever the filter says.
 type PickerItem struct {
 	Label, Detail, Problem string
-	Entry                  bool
-	Prompt                 string
 }
 
 // PickerResult is what a key or click did to a Picker.
@@ -50,15 +44,10 @@ type Picker struct {
 	Problem bool
 	Ticked  []bool
 	query   string
-	// entering is set while an Entry item's text is typed; entry is
-	// that text, one token, and entryProblem why Enter refused it.
-	entering     bool
-	entry        string
-	entryProblem string
-	hover        int
-	hoverOK      bool
-	offset       int // into the shown items
-	rows         int // rows shown, from the last Size
+	hover   int
+	hoverOK bool
+	offset  int // into the shown items
+	rows    int // rows shown, from the last Size
 }
 
 // The box around the rows is just its borders; the screen's hint row
@@ -88,7 +77,7 @@ func (p Picker) shown() []int {
 	q := strings.ToLower(p.query)
 	var out []int
 	for i, it := range p.Items {
-		if q == "" || it.Entry || strings.Contains(strings.ToLower(it.Label+" "+it.Detail), q) {
+		if q == "" || strings.Contains(strings.ToLower(it.Label+" "+it.Detail), q) {
 			out = append(out, i)
 		}
 	}
@@ -102,9 +91,6 @@ func (p *Picker) Size(width, height int) (w, h int) {
 	label := p.labelWidth()
 	for _, it := range p.Items {
 		w = max(w, 4+markWidth+label+pickerGap+lipgloss.Width(p.detail(it)))
-	}
-	if p.entering {
-		w = max(w, 4+lipgloss.Width(p.prompt())+2+len([]rune(p.entry))+1)
 	}
 	w = max(0, min(max(w, lipgloss.Width(p.Message)+4), width-4))
 	p.rows = max(1, min(len(p.Items), height-2-pickerChrome-p.footer()))
@@ -122,9 +108,6 @@ func (p *Picker) Key(key string) PickerResult {
 			return PickerRetry
 		}
 		return PickerOpen
-	}
-	if p.entering {
-		return p.entryKey(key)
 	}
 	if p.Ticked != nil {
 		switch key {
@@ -235,10 +218,6 @@ func (p *Picker) choose() PickerResult {
 	}
 	for _, i := range p.shown() {
 		if i == p.Cursor {
-			if p.Items[i].Entry {
-				p.entering = true
-				return PickerOpen
-			}
 			return PickerChosen
 		}
 	}
@@ -248,7 +227,7 @@ func (p *Picker) choose() PickerResult {
 func (p Picker) rowAt(x, y, w int) (int, bool) {
 	shown := p.shown()
 	i := p.offset + y - 1
-	if p.Message != "" || p.entering || x < 1 || x >= w-1 || y < 1 || y > p.rows || i >= len(shown) {
+	if p.Message != "" || x < 1 || x >= w-1 || y < 1 || y > p.rows || i >= len(shown) {
 		return 0, false
 	}
 	return shown[i], true
@@ -294,7 +273,7 @@ func (p Picker) View(pal style.Palette, w, h int) string {
 	bg := lipgloss.NewStyle().Background(pal.Color(theme.OverlayBg))
 	border := bg.Foreground(pal.Color(theme.OverlayBorder))
 	title := p.Title
-	if p.query != "" && !p.entering {
+	if p.query != "" {
 		title += " · " + p.query
 	}
 	title = cutTo(title, w-6)
@@ -312,15 +291,6 @@ func (p Picker) View(pal style.Palette, w, h int) string {
 				color = theme.StateDangerText
 			}
 			lines = append(lines, body(bg.Foreground(pal.Color(color)).Render(cutTo(p.Message, inner)), bg))
-		case p.entering && r == 0:
-			prompt := bg.Foreground(pal.Color(theme.OverlayTextMuted)).Render(p.prompt() + ": ")
-			room := max(1, inner-lipgloss.Width(p.prompt())-3)
-			typed := bg.Foreground(pal.Color(theme.OverlayTextDefault)).Render(tail(p.entry, room))
-			lines = append(lines, body(prompt+typed+bg.Foreground(pal.Color(theme.OverlayTextMuted)).Render("▏"), bg))
-		case p.entering && r == 1 && p.entryProblem != "":
-			lines = append(lines, body(bg.Foreground(pal.Color(theme.StateDangerText)).Render(cutTo(p.entryProblem, inner)), bg))
-		case p.entering:
-			lines = append(lines, body("", bg))
 		case r == 0 && len(shown) == 0:
 			lines = append(lines, body(bg.Foreground(pal.Color(theme.OverlayTextFaint)).Render(cutTo("Nothing matches.", inner)), bg))
 		case p.Message != "" || p.offset+r >= len(shown):
