@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.12.1](https://github.com/bluegardenproject/tracks/compare/v3.12.0...v3.12.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **decisions:** the inbox's frame takes the Fast Track's accent colour ([c81c2dd](https://github.com/bluegardenproject/tracks/commit/c81c2dd531aad24491ac3c21ba9dda888992b401))
+
+
+### Documentation
+
+* Phase 3 steps 1, 2, 3 and 5 are built, in 3.12.0 ([a17449e](https://github.com/bluegardenproject/tracks/commit/a17449e3eae47d39e2368168fcaa4fcc2894e747))
+* **trains:** Phase 3 step 6, models for side tracks, decided ([1323484](https://github.com/bluegardenproject/tracks/commit/13234848198cd3334ec320183f0ff946632e34f8))
+
 ## [3.12.0](https://github.com/bluegardenproject/tracks/compare/v3.11.0...v3.12.0) (2026-12-01)
 
 
