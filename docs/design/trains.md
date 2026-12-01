@@ -944,9 +944,9 @@ track's policy has Tracks tell it (built, step 4).
 
 ## Phase 3: Autonomous side tracks
 
-**Status:** agreed in discussion (2026-11-30). Step 1 (#291) and the
-Platform change (#290) and step 2 (#295) are built; steps 3 and 5
-are being built.
+**Status:** agreed in discussion (2026-11-30). Steps 1 (#291), 2 (#295),
+3 (#299, #300) and 5 (#301) are built, with the Platform changes (#290,
+#297), in 3.12.0. Step 4 is next.
 
 Side tracks are run by their main track, not by the user: started,
 answered, re-reviewed, rebased, promoted, ended, restarted by it. The

@@ -22,9 +22,10 @@ the v2.0.0 release; git history keeps them.
   relay, grouped under it in the Station; the main track starts, lists and
   ends them (`tracks side new|list|end`). Phase 3: autonomous side tracks,
   handled by the main track alone; the user decides only what's theirs.
-  Step 1 (side tracks' states wake the main track, `tracks side restart`)
-  and step 2 (ending a side track when its PR merges) are built; steps
-  3 (a decision inbox) and 5 (checks Tracks runs) are being built.
+  Steps 1 (side tracks' states wake the main track, `tracks side
+  restart`), 2 (ending a side track when its PR merges), 3 (a decision
+  inbox) and 5 (checks Tracks runs) are built, in 3.12.0. Next: step 4,
+  merge order and merge gates.
 - **Agent protocol (v2)** ([docs/design/protocol.md](design/protocol.md)):
   planning. Decided 2026-11-27: plugins as packages of `train` and `track`
   components in a `tracks-plugins` repo, code in declared slots, a Plugins
