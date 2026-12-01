@@ -22,9 +22,12 @@ const notListed = "not listed on the Engines tab"
 type typesState struct {
 	tracks  settings.Tracks
 	loadErr error
-	kind    int // the selected type, in track.Kinds
+	kind    int // the selected type, in typeKinds
 	focus   int // typeRow to typeUnsaved
-	hover   typeHit
+	// allowedAt is the selected row of the side tracks' models: each
+	// one, then Add.
+	allowedAt int
+	hover     typeHit
 	// saving is a save on its way; pending is another one due after it.
 	saving, pending bool
 }
@@ -35,7 +38,8 @@ const (
 	typeRow = iota
 	typeAgent
 	typeModel
-	typeEffort // shown for an engine with effort levels
+	typeEffort  // shown for an engine with effort levels
+	typeAllowed // the side tracks' models, shown for them
 	typeAutoArchive
 	typeUnsaved
 )
@@ -86,6 +90,10 @@ func (m Model) setType(d *settings.TrackType) (Model, tea.Cmd) {
 	t := &m.settings.types
 	kind := m.selectedKind()
 	t.tracks.Set(string(kind), d)
+	if d == nil {
+		m.settings.notice = notice{text: rowTitle(kind) + " run like Work tracks."}
+		return m.saveTypes()
+	}
 	en, _ := agents.ByID(d.Engine)
 	text := kindTitle(kind) + " tracks run on " + en.Name
 	if d.Model != "" {
@@ -125,7 +133,7 @@ func (m Model) typesSaved(msg typesSavedMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) selectedKind() track.Kind { return track.Kinds[m.settings.types.kind] }
+func (m Model) selectedKind() track.Kind { return typeKinds[m.settings.types.kind] }
 
 func kindTitle(k track.Kind) string { return strings.ToUpper(string(k[:1])) + string(k[1:]) }
 
@@ -184,7 +192,7 @@ func (m Model) listed(en agents.Engine, model string) bool {
 
 // typesIntro is the section's text above the types.
 func (m Model) typesIntro(width int) []string {
-	about := "The agent and model each type of track starts with, and for Claude Code its effort. A type you haven't set follows the Engines tab."
+	about := "The agent and model each type of track starts with, and for Claude Code its effort. A type you haven't set follows the Engines tab, and side tracks follow Work."
 	lines := []string{m.fg(theme.TextDefault).Render("Track type default models")}
 	lines = append(lines, strings.Split(m.fg(theme.TextMuted).Width(max(1, width)).Render(about), "\n")...)
 	return append(lines, "")
@@ -198,33 +206,11 @@ func (m Model) typesView(width int) []string {
 // typesBody is the section above Tracks History.
 func (m Model) typesBody(width int) []string {
 	t := m.settings.types
-	focus := t.focus
-	if !m.typeFieldShown(focus) {
-		focus = typeModel
+	lines := m.typesHead(width)
+	if m.sideSelected() {
+		lines = append(lines, m.allowedLines(width)...)
 	}
-	lit := func(field int) bool {
-		return t.hover.field == field || m.settings.editing && focus == field
-	}
-	var row []string
-	for i, k := range track.Kinds {
-		row = append(row, m.listItem(kindTitle(k), t.hover.kind == i, i == t.kind))
-	}
-	en, fw := m.typeEngine(), m.themeFieldWidth()
-	label := func(s string) string { return m.fg(theme.TextFaint).Render(pad(s, labelWidth)) }
-	model := label("Model") + m.selectField(m.modelText(), fw, lit(typeModel))
-	if name := m.typeModel(); name != "" && !m.listed(en, name) {
-		model += m.fg(theme.StateWarningText).Render(cut("  "+notListed, max(0, width-labelWidth-fw-2)))
-	}
-	lines := append(m.typesIntro(width), strings.Join(row, " "), "",
-		label("Agent")+m.selectField(en.Name, fw, lit(typeAgent)), model)
-	if m.typeFieldShown(typeEffort) {
-		effort := label("Effort") + m.selectField(m.effortText(), fw, lit(typeEffort))
-		if !m.effortListed() {
-			effort += m.fg(theme.StateWarningText).Render(cut("  "+unknownEffort(en), max(0, width-labelWidth-fw-2)))
-		}
-		lines = append(lines, effort)
-	}
-	if m.engines.settings.Get(en.ID) == nil {
+	if en := m.typeEngine(); m.engines.settings.Get(en.ID) == nil {
 		warn := en.Name + " isn't added on the Engines tab, so " + kindTitle(m.selectedKind()) + " tracks can't start."
 		lines = append(lines, "")
 		lines = append(lines, strings.Split(m.fg(theme.StateWarningText).Width(max(1, width)).Render(warn), "\n")...)
@@ -235,21 +221,54 @@ func (m Model) typesBody(width int) []string {
 	return lines
 }
 
+// typesHead is the section down to the selected type's fields.
+func (m Model) typesHead(width int) []string {
+	t := m.settings.types
+	focus := m.shownField(t.focus)
+	lit := func(field int) bool {
+		return t.hover.field == field || m.settings.editing && focus == field
+	}
+	var row []string
+	for i, k := range typeKinds {
+		row = append(row, m.listItem(rowTitle(k), t.hover.kind == i, i == t.kind))
+	}
+	en, fw := m.typeEngine(), m.themeFieldWidth()
+	label := func(s string) string { return m.fg(theme.TextFaint).Render(pad(s, labelWidth)) }
+	lines := append(m.typesIntro(width), strings.Join(row, " "), "")
+	if m.sideFollowsWork() {
+		return append(lines, label("Agent")+m.selectField(followsWork, fw, lit(typeAgent)),
+			label("Model")+m.fg(theme.TextMuted).Render("Work's"))
+	}
+	model := label("Model") + m.selectField(m.modelText(), fw, lit(typeModel))
+	if name := m.typeModel(); name != "" && !m.listed(en, name) {
+		model += m.fg(theme.StateWarningText).Render(cut("  "+notListed, max(0, width-labelWidth-fw-2)))
+	}
+	lines = append(lines, label("Agent")+m.selectField(en.Name, fw, lit(typeAgent)), model)
+	if m.typeFieldShown(typeEffort) {
+		effort := label("Effort") + m.selectField(m.effortText(), fw, lit(typeEffort))
+		if !m.effortListed() {
+			effort += m.fg(theme.StateWarningText).Render(cut("  "+unknownEffort(en), max(0, width-labelWidth-fw-2)))
+		}
+		lines = append(lines, effort)
+	}
+	return lines
+}
+
 // typeAt is what's at bx, by inside the section.
 func (m Model) typeAt(bx, by int) typeHit {
 	top := len(m.typesIntro(m.sectionWidth()))
 	switch by {
 	case top:
 		x := 0
-		for i, k := range track.Kinds {
-			w := lipgloss.Width(kindTitle(k)) + 2
+		for i, k := range typeKinds {
+			w := lipgloss.Width(rowTitle(k)) + 2
 			if bx >= x && bx < x+w {
 				return typeHit{i, -1}
 			}
 			x += w + 1
 		}
 	case top + 2, top + 3, top + 4:
-		if by == top+4 && !m.typeFieldShown(typeEffort) {
+		if by == top+4 && !m.typeFieldShown(typeEffort) || by == top+3 && !m.typeFieldShown(typeModel) {
 			break
 		}
 		if bx >= labelWidth && bx < labelWidth+m.themeFieldWidth()+2 {
@@ -272,6 +291,10 @@ func (m Model) typeAt(bx, by int) typeHit {
 
 func (m Model) typesClick(bx, by int) (Model, tea.Cmd) {
 	t := &m.settings.types
+	if row := m.allowedHit(bx, by); row >= 0 {
+		t.focus, t.allowedAt = typeAllowed, row
+		return m.pressAllowed()
+	}
 	h := m.typeAt(bx, by)
 	switch {
 	case h.kind >= 0:
@@ -291,6 +314,8 @@ func (m Model) pressTypeField() (Model, tea.Cmd) {
 		return m.toggleAutoArchive()
 	case typeUnsaved:
 		return m.openUnsavedPicker()
+	case typeAllowed:
+		return m.pressAllowed()
 	}
 	return m.openTypePicker()
 }
@@ -298,28 +323,31 @@ func (m Model) pressTypeField() (Model, tea.Cmd) {
 // typesKey handles a key while the Tracks section has focus.
 func (m Model) typesKey(key string) (Model, tea.Cmd) {
 	t := &m.settings.types
-	if !m.typeFieldShown(t.focus) {
-		t.focus = typeModel
-	}
+	t.focus = m.shownField(t.focus)
 	switch key {
 	case "left", "h":
 		t.kind = max(0, t.kind-1)
 	case "right", "l":
-		t.kind = min(len(track.Kinds)-1, t.kind+1)
+		t.kind = min(len(typeKinds)-1, t.kind+1)
 	}
-	if !m.typeFieldShown(t.focus) {
-		t.focus = typeModel
-	}
+	t.focus = m.shownField(t.focus)
+	rows := len(t.tracks.SideModels)
 	switch key {
 	case "up", "k", "shift+tab":
-		t.focus = max(typeRow, t.focus-1)
-		if !m.typeFieldShown(t.focus) {
-			t.focus--
+		if t.focus == typeAllowed && m.allowedRow() > 0 {
+			t.allowedAt = m.allowedRow() - 1
+			return m, nil
+		}
+		if t.focus = m.stepField(t.focus, -1); t.focus == typeAllowed {
+			t.allowedAt = rows
 		}
 	case "down", "j", "tab":
-		t.focus = min(m.lastTypeField(), t.focus+1)
-		if !m.typeFieldShown(t.focus) {
-			t.focus++
+		if t.focus == typeAllowed && m.allowedRow() < rows {
+			t.allowedAt = m.allowedRow() + 1
+			return m, nil
+		}
+		if t.focus = m.stepField(t.focus, 1); t.focus == typeAllowed {
+			t.allowedAt = 0
 		}
 	case "enter", "space":
 		if t.focus == typeRow {
@@ -343,16 +371,20 @@ func (m Model) openTypePicker() (Model, tea.Cmd) {
 		return m.openEffortPicker()
 	}
 	cur := m.typeEngine().ID
-	items := make([]widget.PickerItem, len(agents.Runners()))
+	var items []widget.PickerItem
 	marked := 0
-	for i, en := range agents.Runners() {
-		items[i] = widget.PickerItem{Label: en.Name}
+	if m.sideSelected() {
+		items = append(items, widget.PickerItem{Label: followsWork, Detail: "Work tracks' agent, model and effort"})
+	}
+	for _, en := range agents.Runners() {
+		item := widget.PickerItem{Label: en.Name}
 		if m.engines.settings.Get(en.ID) == nil {
-			items[i].Detail = "not added"
+			item.Detail = "not added"
 		}
-		if en.ID == cur {
-			marked = i
+		if en.ID == cur && !m.sideFollowsWork() {
+			marked = len(items)
 		}
+		items = append(items, item)
 	}
 	p := widget.NewPicker(kind+" tracks: agent", items, marked)
 	p.Cursor = marked
@@ -367,10 +399,17 @@ func (m Model) agentPicked(r widget.PickerResult) (Model, tea.Cmd) {
 	case widget.PickerClosed:
 		m.picker = nil
 	case widget.PickerChosen:
-		en := agents.Runners()[m.picker.Cursor]
+		i := m.picker.Cursor
 		m.picker = nil
+		if m.sideSelected() {
+			if i == 0 {
+				return m.setType(nil)
+			}
+			i--
+		}
+		en := agents.Runners()[i]
 		model, effort := "", ""
-		if en.ID == m.typeEngine().ID {
+		if en.ID == m.typeEngine().ID && !m.sideFollowsWork() {
 			model, effort = m.typeModel(), m.typeEffort()
 		}
 		return m.setType(&settings.TrackType{Engine: en.ID, Model: model, Effort: effort})

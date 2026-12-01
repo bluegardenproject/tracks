@@ -62,7 +62,7 @@ func (m Model) engineModels(msg engineModelsMsg) Model {
 		m.engines.models = maps.Clone(m.engines.models)
 		m.engines.models[msg.id] = msg.models
 	}
-	if m.picker == nil || (m.pickerFor != pickModel && m.pickerFor != pickTypeModel && m.pickerFor != pickReviewerModel) || m.pickerEngine != msg.id {
+	if m.picker == nil || (m.pickerFor != pickModel && m.pickerFor != pickTypeModel && m.pickerFor != pickReviewerModel && m.pickerFor != pickSideModel) || m.pickerEngine != msg.id {
 		return m
 	}
 	if msg.err != nil {
@@ -89,6 +89,8 @@ func (m Model) setModelItems(models []agents.Model) Model {
 		def, current = m.defaultModel(id), m.typeModel()
 	case pickReviewerModel:
 		def, current = m.defaultModel(id), m.reviewerModel()
+	case pickSideModel:
+		def, current = m.defaultModel(id), ""
 	}
 	items := []widget.PickerItem{{Label: "Default", Detail: def}}
 	for _, model := range models {
@@ -132,6 +134,8 @@ func (m Model) modelPicked(r widget.PickerResult) (Model, tea.Cmd) {
 			return m.setType(&settings.TrackType{Engine: m.pickerEngine, Model: model, Effort: m.carriedEffort(m.pickerEngine)})
 		case pickReviewerModel:
 			return m.setReviewer(&settings.TrackType{Engine: m.pickerEngine, Model: model})
+		case pickSideModel:
+			return m.addSideModel(settings.SideModel{Engine: m.pickerEngine, Model: model})
 		}
 		return m.editEngine(m.pickerEngine, func(s *settings.Engine) { s.Model = model })
 	}

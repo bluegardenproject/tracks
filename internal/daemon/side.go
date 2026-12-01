@@ -78,3 +78,11 @@ func (c Config) sideRestart(ctx context.Context, call *rpc.Call) (any, error) {
 	c.Log.Printf("restarted side track %s's agent", st.Name)
 	return rpc.SideRestartResult{Name: cmp.Or(st.Title, st.Name), Handle: st.Side}, nil
 }
+
+func (c Config) sideModels(context.Context, *rpc.Call) (any, error) {
+	def, allowed, err := c.Tracks.SideModels()
+	if err != nil {
+		return nil, err
+	}
+	return rpc.SideModelsResult{Default: def, Allowed: allowed}, nil
+}

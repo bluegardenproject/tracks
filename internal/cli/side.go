@@ -32,7 +32,7 @@ func newSideCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(newSideNewCmd(), newSideListCmd(), newSideEndCmd(), newSideRestartCmd())
+	cmd.AddCommand(newSideNewCmd(), newSideListCmd(), newSideModelsCmd(), newSideEndCmd(), newSideRestartCmd())
 	return cmd
 }
 
@@ -82,8 +82,8 @@ func newSideNewCmd() *cobra.Command {
 		"(default: this track's)")
 	cmd.Flags().StringVar(&f.on, "on", "", "stack it on this track's branch (track) or a side track's (its handle): "+
 		"the repos they share branch from that one's pushed branch, and its pull request goes against it")
-	cmd.Flags().StringVar(&f.engine, "engine", "", "the agent CLI (default: the one Settings picks for Work tracks)")
-	cmd.Flags().StringVar(&f.model, "model", "", "the model, with --engine (default: the engine's)")
+	cmd.Flags().StringVar(&f.engine, "engine", "", "the agent CLI: one of `tracks side models`' (default: the one Settings picks for side tracks)")
+	cmd.Flags().StringVar(&f.model, "model", "", "the model, with --engine; only those `tracks side models` lists")
 	return cmd
 }
 
@@ -125,6 +125,29 @@ func newSideListCmd() *cobra.Command {
 				return err
 			}
 			return printSides(c.OutOrStdout(), sides)
+		},
+	}
+}
+
+func newSideModelsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "models",
+		Short: "list the models a side track runs on: the default, and the others you may choose",
+		Long: "Prints the engine and model side tracks run on unless `tracks side new` names others, and the pairs " +
+			"you may name with --engine and --model: the ones the user allowed in Settings → Tracks. Another " +
+			"model is for a cheaper or faster run of mechanical work; the default otherwise.",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			client, _, err := trackClient("side models")
+			if err != nil {
+				return err
+			}
+			r, err := client.SideModels(c.Context())
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(c.OutOrStdout(), side.Models(r.Default, r.Allowed))
+			return err
 		},
 	}
 }

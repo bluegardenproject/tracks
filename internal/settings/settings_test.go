@@ -3,13 +3,14 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestMissingFileIsDefaults(t *testing.T) {
 	s, err := Load(filepath.Join(t.TempDir(), "settings.yaml"))
-	if err != nil || s != (Settings{}) {
+	if err != nil || !reflect.DeepEqual(s, Settings{}) {
 		t.Errorf("Load of a missing file = %+v, %v; want the defaults", s, err)
 	}
 }

@@ -10,9 +10,19 @@ import (
 )
 
 // typeFieldShown reports whether the Tracks section shows field: the
-// effort only for an engine with effort levels.
+// effort only for an engine with effort levels, the model and effort
+// not while side tracks follow Work's, and the models side tracks may
+// choose from only for them.
 func (m Model) typeFieldShown(field int) bool {
-	return field != typeEffort || len(m.typeEngine().Efforts) > 0
+	switch field {
+	case typeModel:
+		return !m.sideFollowsWork()
+	case typeEffort:
+		return len(m.typeEngine().Efforts) > 0 && !m.sideFollowsWork()
+	case typeAllowed:
+		return m.sideSelected()
+	}
+	return true
 }
 
 // typeEffort is the selected type's own effort, "" for the engine's.
