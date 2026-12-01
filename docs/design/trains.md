@@ -1050,6 +1050,23 @@ needed the user for:
    - **Order:** this minimal version comes in Phase 3, before
      backends.md's config file.
 
+6. **Models for side tracks**: a side track's engine, model and effort
+   come from Settings, not only from Work tracks'. Decided
+   (2026-12-01):
+   - **A default of their own:** a "Side tracks" row in Settings →
+     Tracks, beside Work, with engine, model and effort; unset, it
+     follows Work's.
+   - **The main track may override it, within a list the user allows:**
+     Settings names the models it may choose (a "Models for side
+     tracks" list); `tracks side new --engine --model` outside the list
+     is refused. Without a list the main track can't override. The main
+     track's prompt says how to choose: a cheaper or faster model for
+     mechanical parts, the default otherwise (golden; the user agrees
+     the wording first).
+   - **A model that's switched off:** a side track whose model is no
+     longer offered starts on Work's default instead, and the main track
+     is told in a notice, rather than starting one that fails.
+
 ## Open
 
 - Claude on a machine without managed settings: the train switches its
