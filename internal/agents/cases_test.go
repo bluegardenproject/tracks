@@ -25,6 +25,7 @@ type spawnCase struct {
 	noPrompt  bool
 	setup     bool
 	servers   bool
+	checks    bool
 	side      bool
 	stacked   bool
 }
@@ -40,6 +41,7 @@ var spawnCases = []spawnCase{
 	{name: "side track, stacked", kind: track.Work, repos: 1, auto: true, side: true, stacked: true},
 	{name: "work with setup", kind: track.Work, repos: 1, auto: true, setup: true},
 	{name: "work with setup and dev servers", kind: track.Work, repos: 1, auto: true, setup: true, servers: true},
+	{name: "work with checks", kind: track.Work, repos: 2, auto: true, checks: true},
 	{name: "review with dev servers", kind: track.Review, repos: 1, auto: true, servers: true},
 	{name: "review", kind: track.Review, repos: 1, auto: true},
 	{name: "review without prompt", kind: track.Review, repos: 1, auto: true, noPrompt: true},
@@ -94,6 +96,9 @@ func (c spawnCase) spec(tr track.Track, program string) agents.Spec {
 		if i < len(c.draft) && c.draft[i] {
 			s.DraftPRs = append(s.DraftPRs, r.Name)
 		}
+	}
+	if c.checks {
+		s.Checks = []agents.RepoCheck{{Repo: "api", Name: "lint"}, {Repo: "api", Name: "test", TakesArgs: true}, {Repo: "web", Name: "typecheck"}}
 	}
 	if c.side {
 		s.Side = &agents.SideTrack{Main: "api-cache", Handle: "side-000123"}

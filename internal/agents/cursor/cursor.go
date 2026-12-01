@@ -71,6 +71,9 @@ func Command(s agents.Spec) (agents.Start, error) {
 		if s.DevServers {
 			prompt += "\n\n" + agents.DevServersContract
 		}
+		if len(s.Checks) > 0 {
+			prompt += "\n\n" + agents.ChecksContract(s.Checks)
+		}
 		switch {
 		case s.Side != nil && t.Kind == track.Work:
 			prompt += "\n\n" + agents.SideTrackContract(*s.Side, s.DraftPRs, len(t.Repos))
