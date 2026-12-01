@@ -14,6 +14,7 @@ import (
 var agentCalls = map[string]bool{
 	rpc.Agent: true, rpc.RelaySend: true, rpc.RelayRead: true, rpc.RelayWait: true, rpc.RelayWho: true,
 	rpc.Servers: true, rpc.Check: true, rpc.Checks: true, rpc.Decide: true,
+	rpc.PRComment: true, rpc.PRReply: true,
 }
 
 // agentHandlers are handlers, each answering a call that carries an

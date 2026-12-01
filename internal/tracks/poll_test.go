@@ -27,6 +27,27 @@ type fakeGitHub struct {
 	// PRTitle's answer, or titleErr.
 	title    string
 	titleErr error
+	// PRComment / PRReply answers and recorded calls.
+	commentURL       string
+	commentErr       error
+	lastCommentBody  string
+	replyURL         string
+	replyErr         error
+	lastReplyBody    string
+	lastReplyResolve bool
+}
+
+func (g *fakeGitHub) PRComment(_ context.Context, pr track.PR, body string) (string, error) {
+	g.asked = append(g.asked, "comment "+pr.URL)
+	g.lastCommentBody = body
+	return g.commentURL, g.commentErr
+}
+
+func (g *fakeGitHub) PRReply(_ context.Context, threadID, body string, resolve bool) (string, error) {
+	g.asked = append(g.asked, "reply "+threadID)
+	g.lastReplyBody = body
+	g.lastReplyResolve = resolve
+	return g.replyURL, g.replyErr
 }
 
 func (g *fakeGitHub) PRTitle(_ context.Context, pr track.PR) (string, error) {

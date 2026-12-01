@@ -205,6 +205,22 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 			}
 			return rpc.ActionResult{Name: name}, err
 		},
+		rpc.PRComment: func(ctx context.Context, call *rpc.Call) (any, error) {
+			var p rpc.PRCommentParams
+			if err := call.Decode(&p); err != nil {
+				return nil, err
+			}
+			url, err := c.Tracks.PRComment(ctx, p.URL, p.Body)
+			return rpc.PRCommentResult{URL: url}, err
+		},
+		rpc.PRReply: func(ctx context.Context, call *rpc.Call) (any, error) {
+			var p rpc.PRReplyParams
+			if err := call.Decode(&p); err != nil {
+				return nil, err
+			}
+			url, err := c.Tracks.PRReply(ctx, p.ThreadID, p.Body, p.Resolve)
+			return rpc.PRCommentResult{URL: url}, err
+		},
 		rpc.Report: func(ctx context.Context, call *rpc.Call) (any, error) {
 			var p rpc.ReportParams
 			if err := call.Decode(&p); err != nil {

@@ -253,6 +253,69 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			},
 		},
 		{
+			Name: "pr_comment",
+			Description: "Post a top-level comment on a GitHub pull request, ending with the hidden Tracks " +
+				"watermark so Tracks and the user can tell it from a personal comment. Always use this tool " +
+				"(or tracks pr comment) instead of gh pr comment.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"url":  map[string]any{"type": "string", "description": "the pull request URL (https://github.com/owner/repo/pull/N)"},
+					"body": map[string]any{"type": "string", "description": "the comment body"},
+				},
+				"required": []string{"url", "body"},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var a struct {
+					URL, Body string
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return "", err
+				}
+				url, err := client.PRComment(ctx, a.URL, a.Body)
+				if err != nil {
+					return "", err
+				}
+				if url == "" {
+					return "Posted.", nil
+				}
+				return url, nil
+			},
+		},
+		{
+			Name: "pr_reply",
+			Description: "Post a reply on a GitHub pull request review thread, ending with the hidden Tracks " +
+				"watermark, and optionally resolve the thread (for bot threads). Always use this tool " +
+				"(or tracks pr reply) instead of calling addPullRequestReviewThreadReply directly.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"thread_id": map[string]any{"type": "string", "description": "the review thread's GraphQL node ID"},
+					"body":      map[string]any{"type": "string", "description": "the reply body"},
+					"resolve":   map[string]any{"type": "boolean", "description": "resolve the thread after replying"},
+				},
+				"required": []string{"thread_id", "body"},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var a struct {
+					ThreadID string `json:"thread_id"`
+					Body     string `json:"body"`
+					Resolve  bool   `json:"resolve"`
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return "", err
+				}
+				url, err := client.PRReply(ctx, a.ThreadID, a.Body, a.Resolve)
+				if err != nil {
+					return "", err
+				}
+				if url == "" {
+					return "Posted.", nil
+				}
+				return url, nil
+			},
+		},
+		{
 			Name: "panes_list",
 			Description: "The panes beside this track's agent: terminals, dev servers, setup, checks, each with the number " +
 				"tracks close takes, what runs in it and the ports it listens on.",
