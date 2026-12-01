@@ -25,20 +25,21 @@ func (m Model) Flags() string {
 // default or one of the allowed ones, and the default when nothing was
 // asked. Anything else is refused, naming what's allowed.
 func Choose(def Model, allowed []Model, asked *Model) (Model, error) {
-	switch {
-	case asked == nil:
+	if asked == nil || *asked == def {
 		return def, nil
-	case *asked == def || slices.Contains(allowed, *asked):
+	}
+	if slices.Contains(allowed, *asked) {
 		return *asked, nil
-	case len(allowed) == 0:
-		return Model{}, errors.New("A side track can't run on " + asked.Flags() + ": the user hasn't allowed other models for " +
-			"side tracks (Settings → Tracks), so they run on " + def.Flags() + ". Leave out --engine and --model.")
 	}
 	names := []string{def.Flags() + " (the default)"}
 	for _, m := range allowed {
 		if m != def {
 			names = append(names, m.Flags())
 		}
+	}
+	if len(names) == 1 {
+		return Model{}, errors.New("A side track can't run on " + asked.Flags() + ": the user hasn't allowed other models for " +
+			"side tracks (Settings → Tracks), so they run on " + def.Flags() + ". Leave out --engine and --model.")
 	}
 	return Model{}, errors.New("A side track can't run on " + asked.Flags() + ". It may run on " + strings.Join(names, "; ") +
 		": `tracks side models` lists them.")

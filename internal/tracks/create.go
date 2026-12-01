@@ -73,8 +73,12 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 	case set.Engines.Get(id) == nil && req.Engine != "":
 		return Created{}, Problem(fmt.Sprintf("Add %s on the Engines tab, or pick another agent.", info.Name))
 	case set.Engines.Get(id) == nil:
+		kind := title(req.Kind)
+		if req.Side {
+			kind = "Side"
+		}
 		return Created{}, Problem(fmt.Sprintf("Add %s on the Engines tab, or pick another agent for %s tracks in Settings → Tracks.",
-			info.Name, title(req.Kind)))
+			info.Name, kind))
 	}
 	conf := set.Engines.Get(id)
 	if model == "" {
