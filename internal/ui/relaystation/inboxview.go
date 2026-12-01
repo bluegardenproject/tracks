@@ -169,12 +169,12 @@ func (m Model) inboxTitle() string {
 
 // inboxFrame is the inbox drawn in its frame, focused or not.
 func (m Model) inboxFrame() []string {
-	border := theme.OverlayBorder
+	border := theme.BorderAccent
 	if m.inbox.focused {
-		border = theme.OverlayBorderFocus
+		border = theme.BorderFocus
 	}
 	drawn := m.drawInbox()
-	return widget.Frame(m.palette, m.inboxTitle(), drawn.lines, m.width, len(drawn.lines)+2, border)
+	return widget.BorderTitledFrame(m.palette, m.inboxTitle(), drawn.lines, m.width, len(drawn.lines)+2, border)
 }
 
 // inboxClick is the control at x, y of the popup, -1 for none: a
