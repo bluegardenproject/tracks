@@ -124,17 +124,20 @@ func TestEndTrain(t *testing.T) {
 	}
 }
 
-// A review's run goes with its track's window, so tracks review --wait
-// doesn't wait on a reviewer that's gone.
+// A review's run and hidden session go with its track, so tracks
+// review --wait doesn't wait on a reviewer that's gone and no pane
+// outlives the track.
 func TestReviewGoesWithTheTrack(t *testing.T) {
 	ctx := context.Background()
 	for _, end := range []struct {
-		name string
-		do   func(f *fixture) error
+		name       string
+		wantHidden bool
+		do         func(f *fixture) error
 	}{
-		{"End", func(f *fixture) error { return f.svc.End(ctx, "r") }},
-		{"Sweep", func(f *fixture) error { f.windows.windows = nil; return f.svc.Sweep(ctx) }},
-		{"Interrupt", func(f *fixture) error { f.windows.windows = nil; _, err := f.svc.Interrupt(ctx); return err }},
+		{"End", false, func(f *fixture) error { return f.svc.End(ctx, "r") }},
+		{"End without window", true, func(f *fixture) error { f.windows.windows = nil; return f.svc.End(ctx, "r") }},
+		{"Sweep", true, func(f *fixture) error { f.windows.windows = nil; return f.svc.Sweep(ctx) }},
+		{"Interrupt", false, func(f *fixture) error { f.windows.windows = nil; _, err := f.svc.Interrupt(ctx); return err }},
 	} {
 		f, _, worktree := trainsFixture(t, "cursor")
 		startReview(t, f, worktree)
@@ -144,9 +147,152 @@ func TestReviewGoesWithTheTrack(t *testing.T) {
 		if exists(filepath.Join(f.svc.reviewDir("r"), "run")) {
 			t.Errorf("after %s the review's run is still there", end.name)
 		}
+		if end.wantHidden && (len(f.windows.endedHidden) != 1 || f.windows.endedHidden[0] != "r") {
+			t.Errorf("after %s EndHidden = %v; want [r]", end.name, f.windows.endedHidden)
+		}
 		msgs := relayOf(t, f)
 		if last := msgs[len(msgs)-1]; last.Kind != relay.Notice || !strings.Contains(last.Body, " left: ") {
 			t.Errorf("after %s the relay ends with %+v, want the reviewer's left notice", end.name, last)
 		}
+	}
+}
+
+func TestPollEndsTrainsWhenPRsSettle(t *testing.T) {
+	ctx := context.Background()
+	f, panes, worktree := trainsFixture(t, "cursor")
+	if err := f.store.AddTrack(ctx, track.Track{ID: "p", Kind: track.Work, Name: "p", Engine: "claude",
+		Repos: []track.Repo{{Name: "api", Path: "/repo/api", Worktree: worktree, Branch: "tracks/p"}}}); err != nil {
+		t.Fatal(err)
+	}
+	f.windows.windows = append(f.windows.windows, trackwin.Info{Window: "@p", Track: "p", Name: "p"})
+	gh := &fakeGitHub{}
+	f.svc.GitHub = gh
+
+	startOn := func(id string) string {
+		t.Helper()
+		s, err := f.svc.StartReview(ctx, ReviewRequest{ID: id, Dir: worktree,
+			Packet: review.Packet{Diffs: []review.FileDiff{{Path: "a", Text: "+changed\n"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Handle
+	}
+
+	// Open PR: reviewer stays.
+	pr1, _ := track.ParsePR("https://github.com/acme/api/pull/10")
+	pr1.State = track.PROpen
+	pr2, _ := track.ParsePR("https://github.com/acme/api/pull/11")
+	pr2.State = track.PRDraft
+	gh.branches = map[string][]track.PR{"tracks/p": {pr1, pr2}}
+	h := startOn("p")
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if trs, err := f.svc.Trains(ctx, "p"); err != nil || len(trs) != 1 {
+		t.Fatalf("with open+draft PRs: trains %+v, %v; want reviewer kept", trs, err)
+	}
+
+	// One merged, one still draft: reviewer stays.
+	pr1.State = track.PRMerged
+	gh.branches["tracks/p"] = []track.PR{pr1, pr2}
+	gh.states = map[string]track.PRState{pr1.URL: track.PRMerged, pr2.URL: track.PRDraft}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if trs, err := f.svc.Trains(ctx, "p"); err != nil || len(trs) != 1 {
+		t.Fatalf("with merged+draft PRs: trains %+v, %v; want reviewer kept", trs, err)
+	}
+
+	// Both settled, but reviewer is being asked a question: stays.
+	pr2.State = track.PRClosed
+	gh.branches["tracks/p"] = []track.PR{pr1, pr2}
+	gh.states[pr2.URL] = track.PRClosed
+	dir := f.svc.reviewDir("p")
+	question := filepath.Join(dir, "question.md")
+	if err := os.WriteFile(question, []byte("Why?"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if trs, err := f.svc.Trains(ctx, "p"); err != nil || len(trs) != 1 {
+		t.Fatalf("while asking: trains %+v, %v; want reviewer kept", trs, err)
+	}
+
+	// Question answered, but messages are held for Collect: stays.
+	if err := os.Remove(question); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.setHeld("p", []relay.Message{{From: h}})
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if trs, err := f.svc.Trains(ctx, "p"); err != nil || len(trs) != 1 {
+		t.Fatalf("while held: trains %+v, %v; want reviewer kept", trs, err)
+	}
+
+	// Held cleared: next poll ends the reviewer as tracks train end does.
+	f.svc.setHeld("p", nil)
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if trs, err := f.svc.Trains(ctx, "p"); err != nil || len(trs) != 0 {
+		t.Fatalf("after PRs settled: trains %+v, %v; want none", trs, err)
+	}
+	if len(panes.closed) != 1 || panes.closed[0] != "p "+h {
+		t.Errorf("closed %v; want [p %s]", panes.closed, h)
+	}
+	if exists(dir) {
+		t.Errorf("reviewer dir %s still exists after poll ended it", dir)
+	}
+	msgs, err := f.store.RelayUnread(ctx, "p", relay.TrackHandle)
+	if err != nil || len(msgs) == 0 || !strings.Contains(msgs[len(msgs)-1].Body, " left: it was ended.") {
+		t.Errorf("relay after poll ended reviewer: %+v, %v; want left notice", msgs, err)
+	}
+
+	// A new reviewer started after the PRs already settled is not ended by
+	// later polls (e.g. rework or another repo's changes before opening a new PR).
+	startOn("p")
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if trs, err := f.svc.Trains(ctx, "p"); err != nil || len(trs) != 1 {
+		t.Errorf("new reviewer after PRs settled: trains %+v, %v; want it kept", trs, err)
+	}
+}
+
+func TestSideTrackMergeEndsItsTrainsAndKeepsMainTracks(t *testing.T) {
+	ctx := context.Background()
+	f, main, st, gh, pr := sidePRFixture(t)
+	panes := &fakeReviewers{}
+	f.svc.Reviewers = panes
+	f.svc.Settings = func() (settings.Settings, error) {
+		return settings.Settings{Engines: f.engines, Agents: settings.Agents{Reviewer: &settings.Agent{Engine: "cursor", Model: "m1"}}}, nil
+	}
+	for _, tc := range []struct{ id, wt string }{{main.ID, main.Repos[0].Worktree}, {st.ID, st.Repos[0].Worktree}} {
+		if _, err := f.svc.StartReview(ctx, ReviewRequest{ID: tc.id, Dir: tc.wt,
+			Packet: review.Packet{Diffs: []review.FileDiff{{Path: "a", Text: "+changed\n"}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sideDir := f.svc.reviewDir(st.ID)
+
+	merge(gh, st.Repos[0].Branch, pr)
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Side track ended on merge and took its reviewer with it.
+	if now, err := f.store.Track(ctx, st.ID); err != nil || now.Open() {
+		t.Fatalf("side track open (%v); want ended on merge", err)
+	}
+	if exists(sideDir) {
+		t.Errorf("side track reviewer dir %s still exists after merge", sideDir)
+	}
+	if len(f.windows.closed) == 0 || f.windows.closed[len(f.windows.closed)-1] != "@relay-store" {
+		t.Errorf("closed = %v; want @relay-store", f.windows.closed)
+	}
+	// Main track's only PR was the side track's echo: its reviewer stays.
+	if trs, err := f.svc.Trains(ctx, main.ID); err != nil || len(trs) != 1 {
+		t.Errorf("main track trains = %+v, %v; want its reviewer kept (side PR is an echo)", trs, err)
 	}
 }

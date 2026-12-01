@@ -92,7 +92,13 @@ func (f *fakeReviewers) Reviewers() (map[string][]ReviewerState, error) {
 	out := map[string][]ReviewerState{}
 	for _, r := range f.all() {
 		r.Attached = false
-		out["r"] = append(out["r"], r)
+		id := "r"
+		if rest, ok := strings.CutPrefix(r.Session, trackwin.TrainPrefix); ok {
+			if tr, ok := strings.CutSuffix(rest, "-"+r.Handle); ok && tr != "" {
+				id = tr
+			}
+		}
+		out[id] = append(out[id], r)
 	}
 	return out, nil
 }

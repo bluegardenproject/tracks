@@ -52,23 +52,25 @@ func TestPlatformSidesHidesEnded(t *testing.T) {
 	}
 }
 
-func TestPlatformEntriesHidesTrainsNoLongerUsed(t *testing.T) {
+func TestPlatformEntriesListsEveryTrain(t *testing.T) {
 	entries, err := platformEntries([]rpc.Train{
 		{Handle: "reviewer-1", StatusID: "done", OutcomeID: "pass"},
 		{Handle: "reviewer-2", StatusID: "active"},
 		{Handle: "reviewer-3", StatusID: "exited", Held: true},
-		{Handle: "reviewer-4", StatusID: "done", Asking: true},
-		{Handle: "reviewer-5", StatusID: "error"},
-		{Handle: "reviewer-6", StatusID: "action_required"},
+		{Handle: "reviewer-4", StatusID: "error"},
+		{Handle: "reviewer-5", StatusID: "action_required"},
 	}, nil)
 	var got []string
 	for _, e := range entries {
 		got = append(got, e.Handle)
 	}
-	if err != nil || strings.Join(got, " ") != "reviewer-2 reviewer-3 reviewer-4 reviewer-6" {
-		t.Fatalf("platformEntries = %v, %v; want the active, held, asked and action-required ones, in order", got, err)
+	if err != nil || strings.Join(got, " ") != "reviewer-1 reviewer-2 reviewer-3 reviewer-4 reviewer-5" {
+		t.Fatalf("platformEntries = %v, %v; want every train in order", got, err)
 	}
-	if e := entries[1]; e.Status != track.Exited || !e.Held {
+	if e := entries[0]; e.Status != track.Done || e.Outcome.ID != "pass" {
+		t.Errorf("a reported reviewer = %+v; want done with its outcome badge", e)
+	}
+	if e := entries[2]; e.Status != track.Exited || !e.Held {
 		t.Errorf("a held train = %+v; want its status and Held", e)
 	}
 	if _, err := platformEntries(nil, errors.New("no daemon")); err == nil {

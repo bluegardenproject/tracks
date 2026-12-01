@@ -79,27 +79,51 @@ func TestStatusOf(t *testing.T) {
 	}
 }
 
-func TestListed(t *testing.T) {
+func TestPRsSettled(t *testing.T) {
+	pr := func(s track.PRState) track.PR { return track.PR{State: s} }
 	for _, tc := range []struct {
-		name         string
-		status       track.Status
-		asking, held bool
-		want         bool
+		name string
+		prs  []track.PR
+		want bool
 	}{
-		{"active", track.Active, false, false, true},
-		{"needs action", track.ActionRequired, false, false, true},
-		{"report delivered", track.Done, false, false, false},
-		{"exited", track.Exited, false, false, false},
-		{"error", track.Error, false, false, false},
-		{"closed", track.Closed, false, false, false},
-		{"done, messages held", track.Done, false, true, true},
-		{"exited, messages held", track.Exited, false, true, true},
-		{"exited on a question", track.Exited, true, false, true},
-		{"done, asked a question", track.Done, true, false, true},
-		{"a status this one doesn't know", track.Status{}, false, false, true},
+		{"none", nil, false},
+		{"one open", []track.PR{pr(track.PROpen)}, false},
+		{"one draft", []track.PR{pr(track.PRDraft)}, false},
+		{"merged and open", []track.PR{pr(track.PRMerged), pr(track.PROpen)}, false},
+		{"closed and draft", []track.PR{pr(track.PRClosed), pr(track.PRDraft)}, false},
+		{"unknown state", []track.PR{pr("")}, false},
+		{"one merged", []track.PR{pr(track.PRMerged)}, true},
+		{"one closed", []track.PR{pr(track.PRClosed)}, true},
+		{"merged and closed", []track.PR{pr(track.PRMerged), pr(track.PRClosed)}, true},
 	} {
-		if got := Listed(tc.status, tc.asking, tc.held); got != tc.want {
-			t.Errorf("%s: Listed = %v, want %v", tc.name, got, tc.want)
+		if got := PRsSettled(tc.prs); got != tc.want {
+			t.Errorf("%s: PRsSettled = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestEndOnSettled(t *testing.T) {
+	settled := []track.PR{{State: track.PRMerged}}
+	open := []track.PR{{State: track.PROpen}}
+	for _, tc := range []struct {
+		name string
+		tr   Train
+		prs  []track.PR
+		want bool
+	}{
+		{"done, PR merged", Train{Status: track.Done, Outcome: Pass}, settled, true},
+		{"active, PR merged", Train{Status: track.Active}, settled, true},
+		{"exited, PR merged", Train{Status: track.Exited}, settled, true},
+		{"error, PR merged", Train{Status: track.Error}, settled, true},
+		{"needs action, PR merged", Train{Status: track.ActionRequired}, settled, true},
+		{"being asked a question", Train{Status: track.Active, Asking: true}, settled, false},
+		{"holds messages for Collect", Train{Status: track.Done, Held: true}, settled, false},
+		{"asking and held", Train{Status: track.Active, Asking: true, Held: true}, settled, false},
+		{"PR still open", Train{Status: track.Done}, open, false},
+		{"no PRs", Train{Status: track.Done}, nil, false},
+	} {
+		if got := EndOnSettled(tc.tr, tc.prs); got != tc.want {
+			t.Errorf("%s: EndOnSettled = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

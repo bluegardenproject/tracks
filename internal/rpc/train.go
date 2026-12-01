@@ -32,8 +32,6 @@ type Train struct {
 	// Held says a message of its waits for the track's pointer, held
 	// back.
 	Held bool `json:"held,omitempty"`
-	// Asking says a question to it waits for its answer.
-	Asking bool `json:"asking,omitempty"`
 }
 
 // TrainListResult is a track's trains.
