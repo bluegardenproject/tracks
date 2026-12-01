@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.13.0](https://github.com/bluegardenproject/tracks/compare/v3.12.1...v3.13.0) (2026-12-01)
+
+
+### Features
+
+* **side:** models for side tracks ([e319ccb](https://github.com/bluegardenproject/tracks/commit/e319ccbb756fdc674c0a7fec388a4762fa0d122c))
+
+
+### Bug Fixes
+
+* **side:** review findings on side models ([1c46aa6](https://github.com/bluegardenproject/tracks/commit/1c46aa6853ecb7fe8ed7d88c3a5ae4cfa2228338))
+
 ## [3.12.1](https://github.com/bluegardenproject/tracks/compare/v3.12.0...v3.12.1) (2026-12-01)
 
 
