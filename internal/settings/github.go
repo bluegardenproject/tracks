@@ -13,7 +13,14 @@ type GitHub struct {
 	// EndOnMerge has Tracks end a side track once its PR merges, when
 	// nothing else keeps it open; nil means on.
 	EndOnMerge *bool `yaml:"end_on_merge,omitempty"`
+	// MergePlans lets Tracks merge PRs in approved merge plans; off by
+	// default.
+	MergePlans bool `yaml:"merge_plans,omitempty"`
 }
+
+// MergesPlans reports whether Tracks may merge PRs in approved merge
+// plans. Off by default.
+func (g GitHub) MergesPlans() bool { return g.MergePlans }
 
 // EndsOnMerge reports whether Tracks ends a side track once its PR
 // merges.

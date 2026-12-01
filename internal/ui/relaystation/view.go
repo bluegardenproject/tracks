@@ -280,12 +280,20 @@ func (m Model) render() string {
 	var lines []string
 	border, keys := theme.OverlayBorderFocus, Keys
 	if len(m.inbox.decisions) > 0 && m.err == "" {
-		lines = m.inboxFrame()
-		if m.inbox.focused {
-			border, keys = theme.OverlayBorder, InboxKeys
-		} else {
-			keys = append([]widget.KeyHelp{{Key: "Tab", Help: "decisions"}}, Keys...)
-		}
+		lines = append(lines, m.inboxFrame()...)
+	}
+	if len(m.plans.plans) > 0 && m.err == "" {
+		lines = append(lines, m.plansFrame()...)
+	}
+	switch {
+	case m.inbox.focused && m.err == "":
+		border, keys = theme.OverlayBorder, InboxKeys
+	case m.plans.focused && m.err == "":
+		border, keys = theme.OverlayBorder, PlansKeys
+	case len(m.inbox.decisions) > 0 && m.err == "":
+		keys = append([]widget.KeyHelp{{Key: "Tab", Help: "decisions"}}, Keys...)
+	case len(m.plans.plans) > 0 && m.err == "":
+		keys = append([]widget.KeyHelp{{Key: "Tab", Help: "merge plans"}}, Keys...)
 	}
 	lines = append(lines, widget.Frame(m.palette, title, body, m.width, m.height-1-len(lines), border)...)
 	lines = append(lines, " "+widget.Hints(m.fg(theme.TextAccent), m.fg(theme.TextFaint), keys))

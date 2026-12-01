@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -138,6 +139,15 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		{"AddDecision", func() error { return addDecision(ctx, w) }, true},
 		{"CloseDecisions", func() error { _, err := w.CloseDecisions(ctx, "a", now); return err }, true},
 		{"CloseDecisions", func() error { _, err := w.CloseDecisions(ctx, "a", now); return err }, false},
+		{"AddMergePlan", func() error {
+			_, err := w.AddMergePlan(ctx, mergeplan.Plan{Track: "a", State: mergeplan.Pending, CreatedAt: now, UpdatedAt: now})
+			return err
+		}, true},
+		{"SaveMergePlan", func() error {
+			return w.SaveMergePlan(ctx, mergeplan.Plan{ID: 1, Track: "a", State: mergeplan.Approved, UpdatedAt: now})
+		}, true},
+		{"CancelTrackMergePlans", func() error { _, err := w.CancelTrackMergePlans(ctx, "a", now); return err }, true},
+		{"CancelTrackMergePlans", func() error { _, err := w.CancelTrackMergePlans(ctx, "a", now); return err }, false},
 		{"DeleteTrack", func() error { return w.DeleteTrack(ctx, "a") }, true},
 		{"DeleteTrack", func() error { return w.DeleteTrack(ctx, "a") }, false},
 	}
@@ -160,7 +170,8 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		"ClaimPorts": true, "SavePRHealth": true, "SavePRThreads": true,
 		"AddInstruction": true, "WaitingInstructions": true, "InstructionTyped": true, "DropInstructions": true, "InstructionWaiting": true, "SetBase": true, "DropInstruction": true,
 		"SetAgentToken": true, "DropAgentTokens": true, "AgentToken": true,
-		"Decision": true, "TrackDecisions": true, "OpenDecisions": true, "MarkReminded": true}
+		"Decision": true, "TrackDecisions": true, "OpenDecisions": true, "MarkReminded": true,
+		"MergePlan": true, "MergePlanByDecision": true, "TrackMergePlans": true, "ActiveMergePlans": true}
 	methods := reflect.TypeFor[Store]()
 	for i := range methods.NumMethod() {
 		if name := methods.Method(i).Name; !reads[name] && !tested[name] {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -21,13 +22,16 @@ type Query struct {
 	PRs      []track.PR
 }
 
-// PRFacts is a PR as GitHub has it, with its health, and Threads, its
+// PRFacts is a PR as GitHub has it, with its health, Threads (its
 // review threads that wait on the gh user: unresolved, with someone
-// else having the last word. Threads are read only for the PRs asked
-// for by their links.
+// else having the last word), the repo's allowed merge methods, and
+// whether the PR's history has merge commits. Threads, Allowed and
+// HasMergeCommits are read only for the PRs asked for by their links.
 type PRFacts struct {
 	track.PR
-	Threads int
+	Threads         int
+	Allowed         mergeplan.AllowedMethods
+	HasMergeCommits bool
 }
 
 // Answer is GitHub's answer to a Query: each branch's PRs, and each PR
@@ -56,6 +60,7 @@ const (
 `
 	prThreadsFragment = `fragment prThreads on PullRequest {
   ...pr
+  history: commits(first: 100) { nodes { commit { parents(first: 2) { totalCount } } } }
   reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { nodes { author { login } } } } }
 }
 `
@@ -74,7 +79,7 @@ func pollQuery(branches []BranchQuery, prs []track.PR) string {
 	}
 	for i, pr := range prs {
 		owner, name, _ := strings.Cut(pr.Repo, "/")
-		fmt.Fprintf(&b, "  p%d: repository(owner: %s, name: %s) { pullRequest(number: %d) { ...prThreads } }\n", i, quote(owner), quote(name), pr.Number)
+		fmt.Fprintf(&b, "  p%d: repository(owner: %s, name: %s) { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed pullRequest(number: %d) { ...prThreads } }\n", i, quote(owner), quote(name), pr.Number)
 	}
 	b.WriteString("}\n")
 	if len(branches)+len(prs) > 0 {
@@ -109,6 +114,13 @@ type gqlPR struct {
 			}
 		}
 	}
+	History struct {
+		Nodes []struct {
+			Commit struct {
+				Parents struct{ TotalCount int }
+			}
+		}
+	} `json:"history"`
 	ReviewThreads struct {
 		Nodes []struct {
 			IsResolved bool
@@ -134,6 +146,12 @@ func (p gqlPR) facts(viewer string) (PRFacts, bool) {
 		return PRFacts{}, false
 	}
 	f := PRFacts{PR: pr}
+	for _, n := range p.History.Nodes {
+		if n.Commit.Parents.TotalCount > 1 {
+			f.HasMergeCommits = true
+			break
+		}
+	}
 	for _, t := range p.ReviewThreads.Nodes {
 		if t.IsResolved || len(t.Comments.Nodes) == 0 {
 			continue
@@ -198,7 +216,12 @@ func pollAnswer(out []byte, branches []BranchQuery, prs []track.PR, a Answer) er
 		a.Branches[q] = list
 	}
 	for i, pr := range prs {
-		var repo *struct{ PullRequest *gqlPR }
+		var repo *struct {
+			MergeCommitAllowed bool
+			SquashMergeAllowed bool
+			RebaseMergeAllowed bool
+			PullRequest        *gqlPR
+		}
 		if json.Unmarshal(answer(fmt.Sprintf("p%d", i)), &repo) != nil || repo == nil || repo.PullRequest == nil {
 			missing = append(missing, pr.URL)
 			continue
@@ -210,6 +233,11 @@ func pollAnswer(out []byte, branches []BranchQuery, prs []track.PR, a Answer) er
 		}
 		// The link asked for, which the store knows it by.
 		f.URL = pr.URL
+		f.Allowed = mergeplan.AllowedMethods{
+			Merge:  repo.MergeCommitAllowed,
+			Squash: repo.SquashMergeAllowed,
+			Rebase: repo.RebaseMergeAllowed,
+		}
 		a.PRs[pr.URL] = f
 	}
 	if len(missing) > 0 {

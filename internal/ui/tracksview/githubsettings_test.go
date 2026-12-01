@@ -109,11 +109,11 @@ func TestGitHubKeysSave(t *testing.T) {
 		t.Errorf("enter should cycle back to auto: saved %+v", f.saved)
 	}
 	saves := f.saves
-	m = settle(m, tea.KeyPressMsg{Code: tea.KeyLeft}, downKey, downKey, downKey, downKey)
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyLeft}, downKey, downKey, downKey, downKey, downKey)
 	if f.saves != saves || m.settings.github.focus != githubLast {
 		t.Errorf("left on the first choice saved (%d saves, want %d), or focus %d went past the last toggle", f.saves, saves, m.settings.github.focus)
 	}
-	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyLeft})
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if f.saved.ReviewThreads != settings.PolicyAuto || f.saved.CIFailed != settings.PolicyAuto {
 		t.Errorf("left on review threads saved %+v", f.saved)
 	}
@@ -180,11 +180,11 @@ func TestGitHubHumanRepliesToggle(t *testing.T) {
 	}
 	m = settle(m, enterKey, downKey, downKey, downKey, downKey)
 	if m.settings.github.focus != githubToggle+1 || !strings.Contains(plainView(m), "Enter toggle") {
-		t.Fatalf("focus %d, want the replies toggle, last, its keys shown:\n%s", m.settings.github.focus, plainView(m))
+		t.Fatalf("focus %d, want the replies toggle, its keys shown:\n%s", m.settings.github.focus, plainView(m))
 	}
-	m = settle(m, tea.KeyPressMsg{Code: tea.KeyLeft}, tea.KeyPressMsg{Code: tea.KeyRight}, downKey)
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyLeft}, tea.KeyPressMsg{Code: tea.KeyRight})
 	if f.saves != 0 || m.settings.github.focus != githubToggle+1 {
-		t.Fatalf("left or right on the toggle saved (%d saves), or down left it (focus %d)", f.saves, m.settings.github.focus)
+		t.Fatalf("left or right on the toggle saved (%d saves), or left it (focus %d)", f.saves, m.settings.github.focus)
 	}
 	m = settle(m, enterKey)
 	if f.saved.AsksBeforeHumanReplies() || f.saved.ReviewThreads != settings.PolicyAsk || f.saved.EndOnMerge != nil {
@@ -225,5 +225,28 @@ func TestGitHubEndOnMergeToggle(t *testing.T) {
 	m = clickText(t, m, "[ ] "+githubEndLabel)
 	if f.saved.EndOnMerge != nil || f.saves != 2 || !strings.Contains(plainView(m), "Ending side tracks once their PR merges.") {
 		t.Errorf("a click should switch it back on, to the default, and say so: saved %+v, %d saves\n%s", f.saved, f.saves, plainView(m))
+	}
+}
+
+func TestGitHubMergePlansToggle(t *testing.T) {
+	f := &fakeGitHub{}
+	m := openGitHub(t, f, 140)
+	if got := githubToggleShown(m, githubMergeLabel); got != "[ ] "+githubMergeLabel {
+		t.Fatalf("the toggle shows %q; want it off by default", got)
+	}
+	m = settle(m, enterKey, downKey, downKey, downKey, downKey, downKey)
+	if m.settings.github.focus != githubLast {
+		t.Fatalf("focus %d, want last toggle %d", m.settings.github.focus, githubLast)
+	}
+	m = settle(m, enterKey)
+	if !f.saved.MergesPlans() {
+		t.Errorf("enter on the toggle saved %+v; want MergePlans on", f.saved)
+	}
+	if githubToggleShown(m, githubMergeLabel) != "[x] "+githubMergeLabel || !strings.Contains(plainView(m), "Letting Tracks merge approved plans.") {
+		t.Errorf("the view should show it on and say so:\n%s", plainView(m))
+	}
+	m = clickText(t, m, "[x] "+githubMergeLabel)
+	if f.saved.MergesPlans() || f.saves != 2 || !strings.Contains(plainView(m), "Refusing merge plans") {
+		t.Errorf("a click should switch it back off: saved %+v, %d saves\n%s", f.saved, f.saves, plainView(m))
 	}
 }

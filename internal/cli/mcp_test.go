@@ -43,7 +43,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		names = append(names, tool.Name)
 	}
-	if got := strings.Join(names, " "); got != "relay_send ask_user relay_read relay_wait relay_who proxy_status check_run check_list pr_comment pr_reply panes_list" {
+	if got := strings.Join(names, " "); got != "relay_send ask_user merge_plan relay_read relay_wait relay_who proxy_status check_run check_list pr_comment pr_reply panes_list" {
 		t.Errorf("tools %s", got)
 	}
 	if got, err := mcpSocket("/state/tracks"); err != nil || got != "/state/tracks/daemon.sock" {
@@ -86,8 +86,8 @@ func TestMCPEndToEnd(t *testing.T) {
 
 	// The main track's agent finds the daemon where Tracks keeps it.
 	mainAgent := startMCP(t, main.ID, tokens[main.ID], "")
-	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 11 {
-		t.Errorf("tools/list = %v, want 11 tools", tools)
+	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 12 {
+		t.Errorf("tools/list = %v, want 12 tools", tools)
 	}
 	who, isErr := mainAgent.tool("relay_who", nil)
 	if isErr || !strings.Contains(who, "@track") || !strings.Contains(who, "@side-1") {
@@ -180,6 +180,9 @@ func TestMCPEndToEnd(t *testing.T) {
 	// Open again: the daemon's start interrupted it, having no window.
 	if err := st.SetState(ctx, main.ID, track.State{}); err != nil {
 		t.Fatal(err)
+	}
+	if msg, isErr := mainAgent.tool("merge_plan", map[string]any{"prs": []string{"https://github.com/acme/api/pull/1"}}); !isErr || !strings.Contains(msg, "Let Tracks merge approved plans") {
+		t.Errorf("merge_plan while off = %q, error %v; want refused by setting", msg, isErr)
 	}
 	got, isErr = mainAgent.tool("ask_user", map[string]any{"question": "Ship it?", "options": []string{"Yes", "No"}})
 	if isErr || !strings.HasPrefix(got, "Decision #") || !strings.Contains(got, "open in the Relay Station") {
