@@ -127,4 +127,28 @@ func TestSideTracksModelsListWarnsAndClicks(t *testing.T) {
 	}
 }
 
+func TestSideTracksModelsListIgnoresTheFrame(t *testing.T) {
+	m, types := openTypes(t)
+	types.saved.SideModels = []settings.SideModel{{Engine: "claude", Model: "haiku"}}
+	m = settle(m, rightKey)
+	m.settings.types.tracks = types.saved
+	for y, line := range strings.Split(plainView(m), "\n") {
+		x := strings.Index(line, "Claude Code, haiku")
+		if x < 0 {
+			continue
+		}
+		x = len([]rune(line[:x]))
+		bx, by, ok := m.inSection(x, y)
+		if !ok {
+			t.Fatalf("the row is outside the section at %d,%d", x, y)
+		}
+		if row := m.allowedHit(bx, by); row != 0 {
+			t.Errorf("a click on the row hit %d, want 0", row)
+		}
+		if row := m.allowedHit(-1, by); row != -1 {
+			t.Errorf("a click left of the section hit row %d", row)
+		}
+	}
+}
+
 var upKey = tea.KeyPressMsg{Code: tea.KeyUp}

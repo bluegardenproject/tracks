@@ -44,7 +44,7 @@ func (m Model) shownField(field int) int {
 			return f
 		}
 	}
-	return max(typeRow, min(field, typeRow))
+	return typeRow
 }
 
 // stepField is the field dir (1 or -1) steps from field to, the same
@@ -58,7 +58,7 @@ func (m Model) stepField(field, dir int) int {
 	return field
 }
 
-// allowedAt is the list's selected row, clamped: the models, then Add.
+// allowedRow is the list's selected row, clamped: the models, then Add.
 func (m Model) allowedRow() int {
 	return min(m.settings.types.allowedAt, len(m.settings.types.tracks.SideModels))
 }
@@ -113,7 +113,7 @@ func (m Model) allowedHit(bx, by int) int {
 	row := by - len(m.typesHead(width)) - len(m.allowedHead(width))
 	n := len(m.settings.types.tracks.SideModels)
 	switch {
-	case row < 0 || row > n:
+	case bx < 0 || bx >= width || row < 0 || row > n:
 		return -1
 	case row == n && bx >= m.themeFieldWidth()+2:
 		return -1

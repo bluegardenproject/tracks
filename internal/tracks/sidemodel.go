@@ -2,6 +2,7 @@ package tracks
 
 import (
 	"context"
+	"os/exec"
 	"slices"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
@@ -23,7 +24,9 @@ type sideStart struct {
 func sideModels(set settings.Settings) (def side.Model, allowed []side.Model) {
 	engine, model := set.RunsOn(settings.SideKind)
 	for _, m := range set.Tracks.SideModels {
-		allowed = append(allowed, side.Model{Engine: m.Engine, Model: set.ModelOn(m.Engine, m.Model)})
+		if a := (side.Model{Engine: m.Engine, Model: set.ModelOn(m.Engine, m.Model)}); !slices.Contains(allowed, a) {
+			allowed = append(allowed, a)
+		}
 	}
 	return side.Model{Engine: engine, Model: model}, allowed
 }
@@ -93,9 +96,9 @@ func (s *Service) listModels(ctx context.Context, en agents.Engine) ([]agents.Mo
 	if s.Models != nil {
 		return s.Models(ctx, en)
 	}
-	found, err := agents.Check(ctx, en)
+	path, err := exec.LookPath(en.Program)
 	if err != nil {
 		return nil, err
 	}
-	return agents.ListModels(ctx, found.Path)
+	return agents.ListModels(ctx, path)
 }

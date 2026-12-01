@@ -29,6 +29,10 @@ func TestChoose(t *testing.T) {
 			refused: []string{"--engine claude --model haiku"},
 		},
 		{
+			name: "a list of the default alone", allowed: []Model{def}, asked: &haiku,
+			refused: []string{"hasn't allowed other models"},
+		},
+		{
 			name: "an empty list", asked: &haiku,
 			refused: []string{"--engine claude --model haiku", "hasn't allowed other models", "Leave out --engine and --model"},
 		},

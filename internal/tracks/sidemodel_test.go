@@ -139,9 +139,19 @@ func TestSideTrackModelNobodyCanListIsOffered(t *testing.T) {
 
 func TestSideModels(t *testing.T) {
 	f, _ := sideModelFixture(t)
-	f.types.SideModels = []settings.SideModel{{Engine: "cursor"}, {Engine: "claude", Model: "haiku"}}
+	f.types.SideModels = []settings.SideModel{{Engine: "cursor"}, {Engine: "claude", Model: "haiku"}, {Engine: "cursor", Model: "gpt-5"}}
 	def, allowed, err := f.svc.SideModels()
 	if err != nil || def.Engine != "claude" || def.Model != "sonnet" || len(allowed) != 2 || allowed[0].Model != "gpt-5" || allowed[1].Model != "haiku" {
-		t.Errorf("SideModels = %+v, %+v, %v; want Work's sonnet and the list with the engines' defaults resolved", def, allowed, err)
+		t.Errorf("SideModels = %+v, %+v, %v; want Work's sonnet and the list with the engines' defaults resolved, once each", def, allowed, err)
+	}
+}
+
+func TestSideTrackOnAnEngineThatIsntAdded(t *testing.T) {
+	f, main := sideModelFixture(t)
+	f.engines.Cursor = nil
+	f.types.Set(settings.SideKind, &settings.TrackType{Engine: "cursor"})
+	var problem Problem
+	if _, err := newSide(f, main, "", ""); !errors.As(err, &problem) || !strings.Contains(err.Error(), "for Side tracks") {
+		t.Errorf("a side default on an engine that isn't added: %v; want a Problem naming Side tracks", err)
 	}
 }
