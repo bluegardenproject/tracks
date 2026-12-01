@@ -24,8 +24,8 @@ the v2.0.0 release; git history keeps them.
   handled by the main track alone; the user decides only what's theirs.
   Steps 1 (side tracks' states wake the main track, `tracks side
   restart`), 2 (ending a side track when its PR merges), 3 (a decision
-  inbox) and 5 (checks Tracks runs) are built, in 3.12.0. Next: step 4,
-  merge order and merge gates.
+  inbox) and 5 (checks Tracks runs) are built, in 3.12.0. Step 4, merge
+  plans, is being built.
 - **Agent protocol (v2)** ([docs/design/protocol.md](design/protocol.md)):
   planning. Decided 2026-11-27: plugins as packages of `train` and `track`
   components in a `tracks-plugins` repo, code in declared slots, a Plugins
@@ -102,6 +102,10 @@ the v2.0.0 release; git history keeps them.
   Engines tab.
 - **Prompts:** viewing and editing the prompts each engine gets, with v1's text
   as the default.
+  To discuss: customising Tracks' system prompt, such as instructions per
+  repo or for the user. They would carry rules that belong to one repo,
+  for example how migrations are numbered or in which order PRs merge,
+  which Tracks doesn't handle itself (see trains.md, Phase 3 step 4).
 - **Notifications:** clicking one switches to its track; platforms other than
   macOS.
 - **Status:** a "your turn" status; the running tool and the last message as a

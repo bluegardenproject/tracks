@@ -946,7 +946,7 @@ track's policy has Tracks tell it (built, step 4).
 
 **Status:** agreed in discussion (2026-11-30). Steps 1 (#291), 2 (#295),
 3 (#299, #300) and 5 (#301) are built, with the Platform changes (#290,
-#297), in 3.12.0. Step 4 is next.
+#297), in 3.12.0. Step 4 is being built.
 
 Side tracks are run by their main track, not by the user: started,
 answered, re-reviewed, rebased, promoted, ended, restarted by it. The
@@ -1020,8 +1020,39 @@ needed the user for:
    - **After a restart,** Tracks tells each main track once what's
      open: side tracks' unanswered questions and decisions waiting for
      the user.
-4. **Merge order and merge gates**: "merge #283, #284, #285 in this
-   order once CI is green: approve?", on 3.
+4. **Merge order and merge gates**: the main track proposes a **merge
+   plan**, an ordered list of PRs (`tracks merge plan --pr <url>
+   --pr <url> ...`, and an MCP tool), and Tracks merges them in that
+   order after the user approves it, on 3. Decided (2026-12-01):
+   - **Tracks merges, on approval.** The main track's agent still never
+     merges; Tracks does, as the user's delegate, after the user
+     approved the plan in the Relay Station. Behind a setting, "Let
+     Tracks merge approved plans", off by default; while it's off a plan
+     is refused and the main track tells the user when PRs are ready, as
+     before. Several plans, and so several confirmations, may be open at
+     once; the inbox pages through them.
+   - **The gate shows each PR** in order, with its state: CI, conflicts,
+     whether its history can be merged by a method the repo allows
+     (a repo that only allows rebase merges can't take a PR with merge
+     commits), and the commit approved.
+   - **Each PR is pinned to its commit.** A PR that gets new commits
+     after the approval pauses the plan at that PR and asks again.
+   - **Before each merge:** the PR is open and not a draft, CI is green,
+     there are no conflicts, and the repo's merge method works for it.
+     Optionally the PR's last review passed.
+   - **When something goes wrong,** the plan stops at that PR and tells
+     the main track, which can fix the side track and tell Tracks to
+     resume; the user can cancel a plan any time in the Relay Station.
+     A plan never skips ahead of a failed PR.
+   - **Stacked PRs:** the restacking after a merge stays as it is, and
+     the plan continues once the next PR is clean again.
+   - **Tracks drives it** with the polling it already does, rather than
+     GitHub's auto-merge or merge queue, which need setting up per repo
+     and know nothing of the plan.
+   - **Not handled by Tracks:** what a migration's number should be, and
+     other rules that belong to one repo. The user, or a repo's own
+     instructions (see ROADMAP.md, "Prompts"), decides them; a plan only
+     fixes the merge order.
 5. **Checks Tracks runs**: `tracks check [name] [-- args]` (and an MCP
    tool, `check_run`) runs a check the repo declares in a pane of the
    track, outside the agent's sandbox, as `tracks setup` and `tracks up`
