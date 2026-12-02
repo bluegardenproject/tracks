@@ -380,7 +380,7 @@ across its versions.
    identity per instance; `agents_list`.
 3. In parallel, apart from 2: the envelope's fields (`outcome`,
    `refs`); the manifest and the plugin store (`tracks plugin …`,
-   approval, the Plugins tab).
+   approval, the Plugins tab). Done.
 4. On 3: a registry of train kinds and one of track types, in place of
    the hard-coded `train.Reviewer` and `track.Kinds`.
 5. On 2 and 4: the gateway for plugins' MCP servers, then context

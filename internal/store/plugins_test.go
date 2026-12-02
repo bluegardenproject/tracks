@@ -16,8 +16,11 @@ func TestPluginsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if added.ID == 0 || added.InstalledAt.IsZero() || added.Pinned != "abc" || !added.Enabled || added.Local {
+	if added.ID == 0 || added.InstalledAt.IsZero() || added.Pinned != "abc" || !added.Enabled || added.Local || added.Settings != "{}" {
 		t.Fatalf("added %+v", added)
+	}
+	if err := s.SetPluginSettings(ctx, "acme", `{"adr_dir":"docs/adr"}`); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := s.AddPlugin(ctx, p); !errors.Is(err, ErrNameTaken) {
 		t.Errorf("same name: %v", err)
@@ -27,7 +30,7 @@ func TestPluginsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Pinned != "def" || updated.Dir != "/p/acme/def" || updated.Approved != added.Approved || updated.Ref != "v1" {
+	if updated.Pinned != "def" || updated.Dir != "/p/acme/def" || updated.Approved != added.Approved || updated.Ref != "v1" || updated.Settings != `{"adr_dir":"docs/adr"}` {
 		t.Errorf("updated %+v", updated)
 	}
 	if err := s.SetPluginEnabled(ctx, "acme", false); err != nil {
@@ -49,6 +52,7 @@ func TestPluginsRoundTrip(t *testing.T) {
 	for _, err := range []error{
 		s.DeletePlugin(ctx, "acme"),
 		s.SetPluginEnabled(ctx, "acme", true),
+		s.SetPluginSettings(ctx, "acme", `{}`),
 		func() error { _, err := s.Plugin(ctx, "acme"); return err }(),
 		func() error { _, err := s.UpdatePlugin(ctx, added); return err }(),
 	} {

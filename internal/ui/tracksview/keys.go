@@ -17,31 +17,35 @@ import (
 type keyHelp struct{ key, help string }
 
 var (
-	tabKeys          = []keyHelp{{"Tab", "next tab"}, {"Shift+Tab", "previous tab"}}
-	stationKeys      = []keyHelp{{"↑/↓", "select"}, {"Enter", "open"}}
-	endedStationKeys = []keyHelp{{"↑/↓", "select"}, {"Enter", "resume"}}
-	archivedKeys     = []keyHelp{{"↑/↓", "select"}, {"Enter", "unarchive"}}
-	draftKeys        = []keyHelp{{"↑/↓", "select"}, {"Enter", "start again"}}
-	clearFilterKeys  = []keyHelp{{"x", "clear filter"}}
-	selectKeys       = []keyHelp{{"↑/↓", "select"}}
-	emptyStationKeys = []keyHelp{{"Enter", "add a new track"}}
-	proxyKeys        = []keyHelp{{"↑/↓", "select"}, {"Enter", "pick the input"}, {"n", "new port"}, {"Delete", "remove"}}
-	proxyAddKeys     = []keyHelp{{"Enter", "add the port"}, {"Esc", "cancel"}}
-	repoListKeys     = []keyHelp{{"↑/↓", "select"}, {"Enter", "edit"}, {"n", "new"}}
-	repoFormKeys     = []keyHelp{{"Tab", "next field"}, {"Shift+Tab", "previous field"}, {"Space", "toggle"}, {"Ctrl+C/V", "copy, paste"}, {"Esc", "back to the list"}}
-	settingsListKeys = []keyHelp{{"↑/↓", "section"}, {"Enter", "open"}}
-	generalKeys      = []keyHelp{{"↑/↓", "field"}, {"Enter", "pick a theme or toggle"}, {"Esc", "back"}}
-	pickerKeys       = []keyHelp{{"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "close"}}
-	creatorKeys      = []keyHelp{{"Tab", "next"}, {"↑/↓", "token"}, {"Enter", "next or press"}, {"Ctrl+C/V", "copy, paste"}, {"Esc", "back"}}
-	scrollKeys       = []keyHelp{{"↑/↓", "scroll"}, {"Esc", "back"}}
-	engineListKeys   = []keyHelp{{"↑/↓", "scroll"}, {"Enter", "to the controls"}}
-	engineKeys       = []keyHelp{{"Tab", "next"}, {"Shift+Tab", "previous"}, {"Enter", "press"}, {"Esc", "back"}}
-	typeKeys         = []keyHelp{{"←/→", "track type"}, {"↑/↓", "field"}, {"Enter", "choose"}, {"Esc", "back"}}
-	agentKeys        = []keyHelp{{"↑/↓", "field"}, {"Enter", "choose"}, {"Esc", "back"}}
-	githubKeys       = []keyHelp{{"↑/↓", "event"}, {"←/→", "policy"}, {"Enter", "next policy"}, {"Esc", "back"}}
-	githubToggleKeys = []keyHelp{{"↑/↓", "field"}, {"Enter", "toggle"}, {"Esc", "back"}}
-	prefixEditKeys   = []keyHelp{{"Enter", "save"}, {"Esc", "cancel"}}
-	modelPromptKeys  = []keyHelp{{"Type", "a model id"}, {"Enter", "save"}, {"Esc", "cancel"}}
+	tabKeys           = []keyHelp{{"Tab", "next tab"}, {"Shift+Tab", "previous tab"}}
+	stationKeys       = []keyHelp{{"↑/↓", "select"}, {"Enter", "open"}}
+	endedStationKeys  = []keyHelp{{"↑/↓", "select"}, {"Enter", "resume"}}
+	archivedKeys      = []keyHelp{{"↑/↓", "select"}, {"Enter", "unarchive"}}
+	draftKeys         = []keyHelp{{"↑/↓", "select"}, {"Enter", "start again"}}
+	clearFilterKeys   = []keyHelp{{"x", "clear filter"}}
+	selectKeys        = []keyHelp{{"↑/↓", "select"}}
+	emptyStationKeys  = []keyHelp{{"Enter", "add a new track"}}
+	proxyKeys         = []keyHelp{{"↑/↓", "select"}, {"Enter", "pick the input"}, {"n", "new port"}, {"Delete", "remove"}}
+	proxyAddKeys      = []keyHelp{{"Enter", "add the port"}, {"Esc", "cancel"}}
+	repoListKeys      = []keyHelp{{"↑/↓", "select"}, {"Enter", "edit"}, {"n", "new"}}
+	repoFormKeys      = []keyHelp{{"Tab", "next field"}, {"Shift+Tab", "previous field"}, {"Space", "toggle"}, {"Ctrl+C/V", "copy, paste"}, {"Esc", "back to the list"}}
+	settingsListKeys  = []keyHelp{{"↑/↓", "section"}, {"Enter", "open"}}
+	generalKeys       = []keyHelp{{"↑/↓", "field"}, {"Enter", "pick a theme or toggle"}, {"Esc", "back"}}
+	pickerKeys        = []keyHelp{{"↑/↓", "select"}, {"Enter", "choose"}, {"Esc", "close"}}
+	creatorKeys       = []keyHelp{{"Tab", "next"}, {"↑/↓", "token"}, {"Enter", "next or press"}, {"Ctrl+C/V", "copy, paste"}, {"Esc", "back"}}
+	scrollKeys        = []keyHelp{{"↑/↓", "scroll"}, {"Esc", "back"}}
+	engineListKeys    = []keyHelp{{"↑/↓", "scroll"}, {"Enter", "to the controls"}}
+	engineKeys        = []keyHelp{{"Tab", "next"}, {"Shift+Tab", "previous"}, {"Enter", "press"}, {"Esc", "back"}}
+	pluginListKeys    = []keyHelp{{"↑/↓", "select"}, {"Enter", "open"}, {"n", "add"}, {"u", "update"}, {"e", "enable/disable"}, {"d", "remove"}}
+	pluginAddKeys     = []keyHelp{{"Enter", "add"}, {"Ctrl+V", "paste"}, {"Esc", "back"}}
+	pluginApproveKeys = []keyHelp{{"←/→", "choose"}, {"↑/↓", "scroll"}, {"Enter", "confirm"}, {"Esc", "decline"}}
+	pluginDetailKeys  = []keyHelp{{"Tab", "next"}, {"Space", "toggle"}, {"←/→", "cycle"}, {"Enter", "press"}, {"Esc", "back"}}
+	typeKeys          = []keyHelp{{"←/→", "track type"}, {"↑/↓", "field"}, {"Enter", "choose"}, {"Esc", "back"}}
+	agentKeys         = []keyHelp{{"↑/↓", "field"}, {"Enter", "choose"}, {"Esc", "back"}}
+	githubKeys        = []keyHelp{{"↑/↓", "event"}, {"←/→", "policy"}, {"Enter", "next policy"}, {"Esc", "back"}}
+	githubToggleKeys  = []keyHelp{{"↑/↓", "field"}, {"Enter", "toggle"}, {"Esc", "back"}}
+	prefixEditKeys    = []keyHelp{{"Enter", "save"}, {"Esc", "cancel"}}
+	modelPromptKeys   = []keyHelp{{"Type", "a model id"}, {"Enter", "save"}, {"Esc", "cancel"}}
 )
 
 // questionKeys answer q.
@@ -90,6 +94,7 @@ func keyGroups() []keyGroup {
 		{"Proxy", append(append([]keyHelp{}, proxyKeys...), proxyAddKeys...)},
 		{"Repositories", append(append([]keyHelp{}, repoListKeys...), repoFormKeys...)},
 		{"Engines", append(append([]keyHelp{}, engineListKeys...), engineKeys...)},
+		{"Plugins", append(append([]keyHelp{}, pluginListKeys...), pluginDetailKeys...)},
 		{"Model field", modelPromptKeys},
 		{"Settings", append(append([]keyHelp{}, settingsListKeys...), generalKeys...)},
 		{"Theme picker", pickerKeys},

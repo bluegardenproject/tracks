@@ -225,6 +225,7 @@ func (m Model) chosen(msg chosenMsg) Model {
 
 // applyTheme draws the window in t.
 func (m Model) applyTheme(t theme.Theme) Model {
+	m.theme = t
 	m.palette = style.New(t)
 	m.settings.creator.SetApplied(t)
 	return m

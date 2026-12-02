@@ -29,7 +29,7 @@ func (n notice) closable() bool { return n.text != "" && !n.busy }
 type noticeExpiredMsg struct{ tab, seq int }
 
 // noticeTabs are the tabs with a notice.
-var noticeTabs = []int{tabStation, tabProxy, tabRepositories, tabEngines, tabSettings}
+var noticeTabs = []int{tabStation, tabProxy, tabRepositories, tabEngines, tabPlugins, tabSettings}
 
 func (m *Model) noticeOf(tab int) *notice {
 	switch tab {
@@ -41,6 +41,8 @@ func (m *Model) noticeOf(tab int) *notice {
 		return &m.repos.notice
 	case tabEngines:
 		return &m.engines.notice
+	case tabPlugins:
+		return &m.plugins.notice
 	case tabSettings:
 		return &m.settings.notice
 	}
