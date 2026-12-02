@@ -45,7 +45,7 @@ func (f *fakeEngines) MCP(context.Context, string) ([]agents.MCPServer, error) {
 func openEngines(t *testing.T, f *fakeEngines) Model {
 	t.Helper()
 	m := New(Config{Version: "test", Theme: theme.Default(), Engines: f})
-	return settle(m, tea.WindowSizeMsg{Width: 120, Height: 70}, shiftTabKey, shiftTabKey)
+	return settle(m, tea.WindowSizeMsg{Width: 120, Height: 70}, shiftTabKey, shiftTabKey, shiftTabKey)
 }
 
 func claudeFound() map[string]agents.Found {
@@ -201,7 +201,7 @@ func TestCheckingMCPServers(t *testing.T) {
 func TestAddingAPreviewEngine(t *testing.T) {
 	f := &fakeEngines{found: map[string]agents.Found{"copilot": {Path: "/bin/copilot", Version: "1.0.114"}}}
 	m := New(Config{Version: "test", Theme: theme.Default(), Engines: f})
-	m = settle(m, tea.WindowSizeMsg{Width: 120, Height: 90}, shiftTabKey, shiftTabKey)
+	m = settle(m, tea.WindowSizeMsg{Width: 120, Height: 90}, shiftTabKey, shiftTabKey, shiftTabKey)
 	m = press(t, m, "Add GitHub Copilot to Engines")
 	if f.saved.Copilot == nil {
 		t.Fatal("adding GitHub Copilot should save it")
@@ -219,7 +219,7 @@ func TestAddingAPreviewEngine(t *testing.T) {
 
 func TestAMissingEngineWithoutAnInstallCommandPointsToItsDocs(t *testing.T) {
 	m := New(Config{Version: "test", Theme: theme.Default(), Engines: &fakeEngines{}})
-	m = settle(m, tea.WindowSizeMsg{Width: 120, Height: 90}, shiftTabKey, shiftTabKey)
+	m = settle(m, tea.WindowSizeMsg{Width: 120, Height: 90}, shiftTabKey, shiftTabKey, shiftTabKey)
 	m = press(t, m, "Add GitHub Copilot to Engines")
 	if view := plainView(m); !strings.Contains(view, "See "+agents.Copilot.InstallDocs+" to install it.") {
 		t.Errorf("a missing Copilot should point to its install docs:\n%s", view)

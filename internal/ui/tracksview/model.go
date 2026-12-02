@@ -1,9 +1,10 @@
 // Package tracksview is the Tracks window, window 0 of every Tracks
 // session: the banner, and the tabs Station, Proxy, Repositories,
-// Engines and Settings, switched with Tab, Shift+Tab or a click. Station
-// lists the tracks, Proxy the output ports and what they forward to,
-// Repositories manages the repos, Engines sets up the agent CLIs,
-// Settings holds the preferences and the theme creator.
+// Engines, Plugins and Settings, switched with Tab, Shift+Tab or a
+// click. Station lists the tracks, Proxy the output ports and what they
+// forward to, Repositories manages the repos, Engines sets up the agent
+// CLIs, Plugins manages installed plugins, Settings holds the
+// preferences and the theme creator.
 package tracksview
 
 import (
@@ -12,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/track"
+	"github.com/bluegardenproject/tracks/internal/ui/confirm"
 	"github.com/bluegardenproject/tracks/internal/ui/source"
 	"github.com/bluegardenproject/tracks/internal/ui/style"
 	"github.com/bluegardenproject/tracks/internal/ui/themecreator"
@@ -69,6 +71,10 @@ type Config struct {
 	// such as a database that didn't open.
 	Repos    source.Repos
 	ReposErr error
+	// Plugins manages installed plugins; PluginsErr is why there are
+	// none, such as a database that didn't open.
+	Plugins    source.Plugins
+	PluginsErr error
 	// Themes lists, chooses and saves themes; ThemesDir is where users
 	// put theme files.
 	Themes    source.Themes
@@ -93,6 +99,7 @@ type Config struct {
 // Model is the Tracks window.
 type Model struct {
 	version         string
+	theme           theme.Theme
 	palette         style.Palette
 	source          source.Source
 	watchFn         func(ctx context.Context, changed func()) error
@@ -116,6 +123,8 @@ type Model struct {
 	proxy           proxyTab
 	repoSource      source.Repos
 	reposErr        error
+	pluginSource    source.Plugins
+	pluginsErr      error
 	themeSource     source.Themes
 	themesDir       string
 	engineSource    source.Engines
@@ -131,6 +140,7 @@ type Model struct {
 	repos           repoTab
 	settings        settingsTab
 	engines         enginesTab
+	plugins         pluginsTab
 	// picker, when set, is open over the window.
 	picker *widget.Picker
 	// pickerFor is what it chooses, and pickerEngine the engine for
@@ -151,24 +161,25 @@ type Model struct {
 
 // New returns the Tracks window for c.
 func New(c Config) Model {
-	m := Model{version: c.Version, palette: style.New(c.Theme), source: c.Tracks,
+	m := Model{version: c.Version, theme: c.Theme, palette: style.New(c.Theme), source: c.Tracks,
 		station: station{hover: -1, hoverButton: -1, fast: newFastInput()}, fastReview: c.FastReview, open: c.Open, end: c.End, newTrack: c.NewTrack, startDraft: c.StartDraft, discardDraft: c.DiscardDraft,
 		resume: c.Resume, promote: c.Promote, restart: c.Restart, archiveFn: c.Archive, derailFn: c.Derail, lostFn: c.Lost, unarchive: c.Unarchive, dismissFailures: c.DismissFailures, setTitle: c.SetTitle, setFilter: c.SetFilter,
 		proxySource: c.Proxy, proxy: newProxyTab(),
 		repoSource: c.Repos, reposErr: c.ReposErr, repos: repoTab{selected: -1, hover: -1, hoverField: -1},
+		pluginSource: c.Plugins, pluginsErr: c.PluginsErr, plugins: newPluginsTab(),
 		themeSource: c.Themes, themesDir: c.ThemesDir, aboutFacts: c.About, settings: newSettingsTab(c.Theme),
 		engineSource: c.Engines, typeSource: c.TrackTypes, agentSource: c.Agents, historySource: c.History, notifySource: c.Notifications, githubSource: c.GitHub, engines: newEnginesTab()}
 	if c.Watch != nil {
 		m.watchFn, m.changes = c.Watch, make(chan watchMsg, 1)
 	}
-	return m.showRepo(-1)
+	return m.showRepo(-1).showPlugin(-1)
 }
 
 // Init reads the tracks, repos and themes, and follows the tracks'
 // changes.
 func (m Model) Init() tea.Cmd {
 	_, proxy := m.loadProxy(false)
-	return tea.Batch(m.loadTracks(), m.watch(), m.nextChange(), m.loadRepos(), m.loadThemes(), m.loadTypes(), m.loadAgents(), m.loadHistory(), m.loadNotify(), m.loadGitHub(),
+	return tea.Batch(m.loadTracks(), m.watch(), m.nextChange(), m.loadRepos(), m.loadPlugins(), m.loadThemes(), m.loadTypes(), m.loadAgents(), m.loadHistory(), m.loadNotify(), m.loadGitHub(),
 		proxy, m.nextProxyTick())
 }
 
@@ -189,8 +200,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.repos.form.setWidth(m.inputWidth())
+		m.plugins.form.setWidth(m.pluginInputWidth())
+		if m.plugins.confirm != nil {
+			w, h := m.confirmSize(m.plugins.confirm.q)
+			updated, _ := m.plugins.confirm.model.Update(tea.WindowSizeMsg{Width: w, Height: h})
+			m.plugins.confirm.model = updated.(confirm.Model)
+		}
 		m.settings.creator.SetSize(m.sectionWidth(), m.sectionHeight())
-		m = m.scrollStation().scrollRepos().scrollForm()
+		m = m.scrollStation().scrollRepos().scrollForm().scrollPlugins()
 	case tracksMsg:
 		return m.setTracks(msg), nil
 	case watchMsg:
@@ -222,6 +239,24 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return next.scrollForm(), cmd
 	case repoDeletedMsg:
 		return m.deleted(msg)
+	case pluginsMsg:
+		return m.setPlugins(msg)
+	case pluginAddPendingMsg:
+		return m.pluginAddPending(msg)
+	case pluginAddedMsg:
+		return m.pluginAdded(msg)
+	case pluginUpdatePendingMsg:
+		return m.pluginUpdatePending(msg)
+	case pluginUpdatedMsg:
+		return m.pluginUpdated(msg)
+	case pluginToggledMsg:
+		return m.pluginToggled(msg)
+	case pluginRemovedMsg:
+		return m.pluginRemoved(msg)
+	case pluginSettingsSavedMsg:
+		return m.pluginSettingsSaved(msg)
+	case pluginMCPMsg:
+		return m.setPluginMCP(msg), nil
 	case themesMsg:
 		return m.setThemes(msg), nil
 	case chosenMsg:
@@ -256,6 +291,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.typesSaved(msg)
 	case themecreator.SaveMsg, themecreator.CreateMsg, themecreator.SavedMsg, themecreator.DoneMsg, themecreator.StayMsg, themecreator.LoadMsg:
 		return m.creatorMsg(msg)
+	}
+	if m.plugins.confirm != nil {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseMotionMsg:
+			return m.confirmMsg(msg)
+		case tea.PasteMsg, tea.MouseWheelMsg:
+			return m, nil
+		}
 	}
 	if m.station.rename != nil {
 		switch msg.(type) {
@@ -320,6 +363,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				step = -3
 			}
 			return m.scrollEnginesBy(step), nil
+		case m.tab == tabPlugins && (m.plugins.editing || m.plugins.pendingAdd != nil || m.plugins.pendingUpdate != nil || m.onPluginDetail(msg.Mouse().X)):
+			step := 3
+			if key == "up" {
+				step = -3
+			}
+			return m.scrollPluginDetailBy(step), nil
+		case m.tab == tabPlugins:
+			next, cmd, _ := m.pluginListKey(key)
+			return next, cmd
 		case m.tab == tabSettings:
 			return m.settingsWheel(msg)
 		}
@@ -331,6 +383,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.proxyPaste(msg)
 		case m.tab == tabRepositories:
 			return m.repoPaste(msg)
+		case m.tab == tabPlugins:
+			return m.pluginPaste(msg)
 		case m.creatorFocused():
 			return m.creatorMsg(msg)
 		case m.editingPrefix():
@@ -346,6 +400,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.proxyPaste(msg)
 		case m.tab == tabRepositories && m.repos.editing:
 			return m.repoPaste(msg)
+		case m.tab == tabPlugins && m.plugins.editing:
+			return m.pluginPaste(msg)
 		case m.editingPrefix():
 			return m.agentsPaste(msg)
 		}
@@ -355,7 +411,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View renders the window full screen.
 func (m Model) View() tea.View {
-	v := tea.NewView(m.withRename(m.withPrompt(m.withPicker(m.render()))))
+	v := tea.NewView(m.withConfirm(m.withRename(m.withPrompt(m.withPicker(m.render())))))
 	v.MouseMode = tea.MouseModeAllMotion
 	v.AltScreen = true
 	v.WindowTitle = "Tracks"

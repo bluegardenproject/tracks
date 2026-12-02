@@ -19,6 +19,7 @@ const (
 	tabProxy
 	tabRepositories
 	tabEngines
+	tabPlugins
 	tabSettings
 )
 
@@ -27,6 +28,7 @@ var tabs = []tab{
 	tabProxy:        {"Proxy", "Fixed ports that forward to a track's dev server."},
 	tabRepositories: {"Repositories", "The repositories tracks are created from."},
 	tabEngines:      {"Engines", "The agent CLIs that tracks run."},
+	tabPlugins:      {"Plugins", "Installed plugins, their components and settings."},
 	tabSettings:     {"Settings", "The theme, keys and where Tracks keeps its files."},
 }
 

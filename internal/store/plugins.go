@@ -20,12 +20,15 @@ type Plugin struct {
 	// installed.
 	Enabled bool
 	// Approved is what the user approved, as JSON.
-	Approved    string
+	Approved string
+	// Settings is the user's saved values for the plugin's manifest
+	// settings, as a JSON object.
+	Settings    string
 	InstalledAt time.Time
 	UpdatedAt   time.Time
 }
 
-const pluginColumns = "id, name, source, local, ref, pinned, dir, enabled, approved, installed_at, updated_at"
+const pluginColumns = "id, name, source, local, ref, pinned, dir, enabled, approved, settings, installed_at, updated_at"
 
 // Plugins lists the installed plugins by name.
 func (s *Store) Plugins(ctx context.Context) ([]Plugin, error) {
@@ -86,6 +89,14 @@ func (s *Store) SetPluginEnabled(ctx context.Context, name string, enabled bool)
 	return affected(res, err)
 }
 
+// SetPluginSettings stores the JSON settings object for the plugin
+// called name.
+func (s *Store) SetPluginSettings(ctx context.Context, name, settings string) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE plugins SET settings = ?, updated_at = ? WHERE name = ?",
+		settings, time.Now().UnixMilli(), name)
+	return affected(res, err)
+}
+
 // DeletePlugin removes the plugin called name.
 func (s *Store) DeletePlugin(ctx context.Context, name string) error {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM plugins WHERE name = ?", name)
@@ -108,7 +119,7 @@ func affected(res sql.Result, err error) error {
 func scanPlugin(row scanner) (Plugin, error) {
 	var p Plugin
 	var installed, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.Source, &p.Local, &p.Ref, &p.Pinned, &p.Dir, &p.Enabled, &p.Approved, &installed, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Source, &p.Local, &p.Ref, &p.Pinned, &p.Dir, &p.Enabled, &p.Approved, &p.Settings, &installed, &updated)
 	p.InstalledAt, p.UpdatedAt = time.UnixMilli(installed), time.UnixMilli(updated)
 	return p, err
 }

@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/platform"
+	"github.com/bluegardenproject/tracks/internal/plugins"
 	"github.com/bluegardenproject/tracks/internal/repos"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/store"
@@ -39,10 +40,12 @@ func newTracksWindowCmd(version string) *cobra.Command {
 			c := tmux.New(paths.TmuxSocket)
 			daemon := daemonCalls{tmux: c, paths: paths, version: version}
 			var repoSource source.Repos
+			var pluginSource source.Plugins
 			db, dbErr := store.Open(cmd.Context(), paths.Database)
 			if dbErr == nil {
 				defer db.Close()
 				repoSource = repos.Service{Store: db, Git: repos.Exec{}, Uses: trackUses(daemon)}
+				pluginSource = pluginsSource{svc: plugins.Service{Store: db, Dir: paths.Plugins}}
 			}
 			window := tracksview.New(tracksview.Config{
 				Version: version,
@@ -103,6 +106,8 @@ func newTracksWindowCmd(version string) *cobra.Command {
 				Proxy:         proxySource{daemon},
 				Repos:         repoSource,
 				ReposErr:      dbErr,
+				Plugins:       pluginSource,
+				PluginsErr:    dbErr,
 				Themes:        themes{c: c, paths: paths, version: version, command: command},
 				ThemesDir:     paths.ThemesDir,
 				Engines:       engines{path: paths.Settings, mcpDir: filepath.Join(paths.DataDir, "mcp")},

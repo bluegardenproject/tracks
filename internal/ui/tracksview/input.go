@@ -38,6 +38,11 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.engines.editing {
 			return m.enginesKey(msg)
 		}
+	case tabPlugins:
+		m.plugins.notice = notice{}
+		if m.plugins.editing || m.plugins.pendingAdd != nil || m.plugins.pendingUpdate != nil {
+			return m.pluginDetailKey(msg)
+		}
 	case tabSettings:
 		m.settings.notice = notice{}
 		if m.settings.editing {
@@ -67,6 +72,10 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if next, cmd, ok := m.enginesListKey(msg.String()); ok {
 			return next, cmd
 		}
+	case tabPlugins:
+		if next, cmd, ok := m.pluginListKey(msg.String()); ok {
+			return next, cmd
+		}
 	case tabSettings:
 		if next, cmd, ok := m.settingsListKey(msg.String()); ok {
 			return next, cmd
@@ -89,6 +98,8 @@ func (m Model) click(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 			m = m.stopAdding()
 		case tabRepositories:
 			return m.request(leave{kind: leaveTab, tab: i})
+		case tabPlugins:
+			return m.pluginRequest(pluginLeave{kind: leaveTab, tab: i})
 		case tabSettings:
 			return m.settingsRequest(settingsLeave{section: -1, tab: i})
 		}
@@ -104,6 +115,8 @@ func (m Model) click(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		return next.scrollForm(), cmd
 	case tabEngines:
 		return m.enginesClick(mouse.X, mouse.Y)
+	case tabPlugins:
+		return m.pluginClick(mouse.X, mouse.Y)
 	case tabSettings:
 		return m.settingsClick(mouse.X, mouse.Y)
 	}
@@ -111,8 +124,9 @@ func (m Model) click(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) hover(mouse tea.Mouse) Model {
-	m.station.hover, m.repos.hover = -1, -1
+	m.station.hover, m.repos.hover, m.plugins.hover = -1, -1, -1
 	m.station.hoverButton, m.repos.hoverField, m.repos.hoverNew = -1, -1, false
+	m.plugins.hoverAdd, m.plugins.hoverControl = false, pctlNone
 	m.station.hoverAdd, m.station.hoverClear, m.station.hoverFast = false, false, false
 	m.engines.hover = engineControl{}
 	switch m.tab {
@@ -138,6 +152,8 @@ func (m Model) hover(mouse tea.Mouse) Model {
 		}
 	case tabEngines:
 		return m.enginesHover(mouse.X, mouse.Y)
+	case tabPlugins:
+		return m.pluginHover(mouse.X, mouse.Y)
 	case tabSettings:
 		return m.settingsHover(mouse.X, mouse.Y)
 	}
@@ -158,6 +174,10 @@ func (m Model) switchTab(i int) (Model, tea.Cmd) {
 	case tabEngines:
 		m.engines.editing = false
 		return m.loadEngines()
+	case tabPlugins:
+		m.plugins.editing = false
+		next, mcpCmd := m.checkPluginMCPs()
+		return next, tea.Batch(next.loadPlugins(), mcpCmd)
 	case tabSettings:
 		return m, tea.Batch(m.loadThemes(), m.loadTypes(), m.loadAgents(), m.loadHistory(), m.loadNotify(), m.loadGitHub())
 	}

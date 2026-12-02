@@ -22,6 +22,7 @@ type Store interface {
 	AddPlugin(ctx context.Context, p store.Plugin) (store.Plugin, error)
 	UpdatePlugin(ctx context.Context, p store.Plugin) (store.Plugin, error)
 	SetPluginEnabled(ctx context.Context, name string, enabled bool) error
+	SetPluginSettings(ctx context.Context, name, settings string) error
 	DeletePlugin(ctx context.Context, name string) error
 }
 
