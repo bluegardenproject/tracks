@@ -405,6 +405,9 @@ func prList(prs []source.PR, value, muted func(string) string) string {
 			_, name, _ = strings.Cut(p.Repo, "/")
 		}
 		parts[i] = value(fmt.Sprintf("%s#%d", name, p.Number)) + muted(" "+p.State)
+		if p.Attached {
+			parts[i] += muted(" (watching)")
+		}
 	}
 	return strings.Join(parts, muted(", "))
 }

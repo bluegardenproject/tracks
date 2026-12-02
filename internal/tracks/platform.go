@@ -94,8 +94,9 @@ func (s *Service) SyncTrains(ctx context.Context) error {
 		s.mu.Lock()
 		prs := prSignals(tracks[in.Track], s.comments[in.Track])
 		s.mu.Unlock()
-		if len(trains) > 0 || len(prs) > 0 {
-			seen[in.Track] = trainsKey(trains) + fmt.Sprint(prs)
+		watching := watchedPRs(tracks[in.Track])
+		if len(trains) > 0 || len(prs) > 0 || len(watching) > 0 {
+			seen[in.Track] = trainsKey(trains) + fmt.Sprint(prs) + fmt.Sprint(watching)
 		}
 		for _, tr := range trains {
 			session := trackwin.TrainSession(in.Track, tr.Handle)
@@ -150,6 +151,7 @@ func runOf(runs []reviewerRunState, handle string) string {
 // pointer, which Collect messages sends: neither has a train's row.
 type Signals struct {
 	PRs      []PRSignal
+	Watching []WatchedPR
 	RelayNew int
 	Held     bool
 }
@@ -168,7 +170,7 @@ func (s *Service) Signals(ctx context.Context, id string) (Signals, error) {
 	prs := prSignals(t, s.comments[id])
 	s.mu.Unlock()
 	held := s.heldFrom(id, relay.GitHubHandle) || s.heldFrom(id, relay.UserHandle)
-	return Signals{PRs: prs, RelayNew: n, Held: held}, nil
+	return Signals{PRs: prs, Watching: watchedPRs(t), RelayNew: n, Held: held}, nil
 }
 
 // trainsKey is what of trains a Platform shows, to tell a change.

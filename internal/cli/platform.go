@@ -106,6 +106,9 @@ func platformSignals(sig rpc.SignalsResult, err error) (uiplatform.Signals, erro
 	for _, pr := range sig.PRs {
 		out.PRs = append(out.PRs, uiplatform.PR{Index: pr.Index, PR: pr.PR, Action: pr.Action, Sent: pr.Sent})
 	}
+	for _, w := range sig.Watching {
+		out.Watching = append(out.Watching, uiplatform.WatchedPR{PR: w.PR, URL: w.URL})
+	}
 	return out, nil
 }
 

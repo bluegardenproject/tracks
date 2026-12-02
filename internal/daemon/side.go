@@ -46,7 +46,9 @@ func (c Config) sideList(ctx context.Context, call *rpc.Call) (any, error) {
 		st := rpc.SideTrack{ID: t.ID, Name: t.Name, Title: t.Title, Handle: t.Side, Status: status.Label, PR: pr.Label,
 			StatusID: status.ID, PRID: pr.ID, Ended: !t.Open(), Waits: side.Asked(asked, t.Side)}
 		for _, pr := range t.PRs {
-			st.PRs = append(st.PRs, pr.URL)
+			if !pr.Attached() {
+				st.PRs = append(st.PRs, pr.URL)
+			}
 		}
 		out.Sides = append(out.Sides, st)
 	}

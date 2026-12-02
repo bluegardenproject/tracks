@@ -1103,9 +1103,30 @@ needed the user for:
      own, so neither is checked. A model that's gone
      is the CLI's to handle: Claude Code falls back to the
      organisation's default and says so; Cursor refuses and exits, and
-     the main track hears of that agent exit as of any side track's
-     (`tracks side restart`). A fallback for Cursor is open
-     ([ROADMAP.md](../ROADMAP.md)).
+   the main track hears of that agent exit as of any side track's
+   (`tracks side restart`). A fallback for Cursor is open
+   ([ROADMAP.md](../ROADMAP.md)).
+
+7. **Attached PRs**: a track can watch a pull request it didn't open,
+   and a main track can take one over through a side track:
+   - **Watch (`tracks pr attach <url>`, `tracks pr detach <url>`, MCP
+     `pr_attach` / `pr_detach`):** stores the PR with role `attached`
+     (distinct from `own`, opened by the track). Any open track (main,
+     side, Work, Plan, Ask; not trains) can attach any GitHub PR `gh`
+     can read, even outside its repos. `@github` posts the same events
+     (CI failed, conflicts, review threads, merged, closed) to the
+     track's relay, but automatic policies (`Settings → GitHub`),
+     instruction pasting, restacking, train ending, and end-on-merge
+     never run for attached PRs. When an attached PR merges or closes,
+     its final event fires and polling stops while the record stays in
+     history; attached PRs never make a track or side track unsettled.
+     The Platform and the Relay Station mark attached PRs as watching.
+   - **Take over (`tracks side new --pr <url> --task "…"`):** starts a
+     side track directly on the PR's head branch fetched from `origin`
+     (fork PRs are refused for now) in the matching track repo, owns
+     the PR (`role = own`) from the start, detaches it from the main
+     track if it was attached there, and tells the side track's agent
+     to push to that branch without creating a new branch or PR.
 
 ## Open
 

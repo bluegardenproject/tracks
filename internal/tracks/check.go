@@ -50,6 +50,10 @@ type Request struct {
 	// On stacks a side track on its main track ("track") or one of its
 	// side tracks, by handle: its shared repos branch from that one's.
 	On string `json:"on,omitempty"`
+	// PR takes over an existing pull request in a side track: its
+	// worktree starts on the PR's head branch and the PR becomes the
+	// side track's own PR.
+	PR string `json:"pr,omitempty"`
 }
 
 // check turns req into a track, checking it again as the form does:

@@ -50,10 +50,14 @@ func statusNotice(id, name string, from, to track.Status) (Notice, bool) {
 func prNotice(id, name string, pr track.PR, was track.PRState) (Notice, bool) {
 	n := Notice{Track: id, Name: name, Body: fmt.Sprintf("%s#%d", pr.Repo, pr.Number)}
 	switch {
-	case was == "" && !pr.State.Settled():
+	case was == "" && !pr.State.Settled() && !pr.Attached():
 		n.Event, n.Title = settings.NotifyPROpened, "Tracks: "+name+" opened a PR"
 	case was != "" && !was.Settled() && pr.State.Settled():
-		n.Event, n.Title = settings.NotifyPRSettled, "Tracks: "+name+"'s PR was "+string(pr.State)
+		if pr.Attached() {
+			n.Event, n.Title = settings.NotifyPRSettled, "Tracks: "+name+"'s watched PR was "+string(pr.State)
+		} else {
+			n.Event, n.Title = settings.NotifyPRSettled, "Tracks: "+name+"'s PR was "+string(pr.State)
+		}
 	default:
 		return Notice{}, false
 	}

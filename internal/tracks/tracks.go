@@ -67,6 +67,8 @@ type Store interface {
 	Promote(ctx context.Context, t track.Track) error
 	AddPR(ctx context.Context, id string, pr track.PR, at time.Time) (bool, error)
 	SavePR(ctx context.Context, id string, pr track.PR, at time.Time) (track.PRState, error)
+	DeletePR(ctx context.Context, id, url string) (bool, error)
+	PRTracks(ctx context.Context, url string) ([]store.TrackPR, error)
 	UnsettledPRs(ctx context.Context) ([]store.TrackPR, error)
 	SavePRHealth(ctx context.Context, id, url string, h track.Health) (track.Health, error)
 	SavePRThreads(ctx context.Context, id, url string, n int) (int, bool, error)

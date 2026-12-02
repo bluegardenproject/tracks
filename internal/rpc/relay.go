@@ -49,11 +49,13 @@ type RelayMessages struct {
 	Messages []relay.Message `json:"messages"`
 }
 
-// RelayStationResult is a track's whole relay, oldest first, and the
-// IDs of the messages still waiting for their pointer.
+// RelayStationResult is a track's whole relay, oldest first, the IDs
+// of messages still waiting for their pointer, and the URLs of PRs
+// attached to (watched by) the track.
 type RelayStationResult struct {
 	Messages []relay.Message `json:"messages"`
 	Waiting  []int64         `json:"waiting,omitempty"`
+	Attached []string        `json:"attached,omitempty"`
 }
 
 // RelayNewResult counts the messages the user hasn't seen.

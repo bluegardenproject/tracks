@@ -13,11 +13,26 @@ type PR struct {
 	Repo      string // <owner>/<name>
 	Number    int
 	State     PRState
+	Role      PRRole    // own (default / "") or attached
 	CheckedAt time.Time // zero until the poll asked GitHub
 	// Health is what GitHub answered of its conflicts and checks, on
 	// a PR the poll read from it; zero on one read from the store.
 	Health Health
 }
+
+// PRRole is whether a track owns a pull request or only watches it.
+type PRRole string
+
+const (
+	PROwn      PRRole = "own"
+	PRAttached PRRole = "attached"
+)
+
+// Attached reports whether p is watched rather than opened by the track.
+func (p PR) Attached() bool { return p.Role == PRAttached }
+
+// Own reports whether p belongs to the track (default when Role is empty).
+func (p PR) Own() bool { return !p.Attached() }
 
 // PRState is where a pull request is.
 type PRState string
@@ -68,11 +83,16 @@ var PRStatuses = []Status{PRsOpen, PRsMerged, PRsClosed}
 // know; its label is the one for a single PR.
 func PRStatusByID(id string) Status { return byID(PRStatuses, id) }
 
-// PRStatus is the PR status prs give: open while one is (a draft
-// counts), else merged when one was, else closed.
+// PRStatus is the PR status prs give: open while an own PR is (a draft
+// counts), else merged when one was, else closed. Attached PRs don't
+// affect a track's PR status.
 func PRStatus(prs []PR) Status {
-	var open, merged int
+	var open, merged, own int
 	for _, p := range prs {
+		if p.Attached() {
+			continue
+		}
+		own++
 		switch p.State {
 		case PROpen, PRDraft:
 			open++
@@ -92,10 +112,10 @@ func PRStatus(prs []PR) Status {
 		s.Label = "PRs merged"
 	case merged == 1:
 		s = PRsMerged
-	case len(prs) > 1:
+	case own > 1:
 		s = PRsClosed
 		s.Label = "PRs closed"
-	case len(prs) == 1:
+	case own == 1:
 		s = PRsClosed
 	}
 	return s

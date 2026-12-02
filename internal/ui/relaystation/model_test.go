@@ -269,3 +269,27 @@ func TestShowsTheQuestionAnAnswerAnswers(t *testing.T) {
 		t.Errorf("a long question isn't cut:\n%s", out)
 	}
 }
+
+func TestShowsAttachedPRsAsWatching(t *testing.T) {
+	ownURL := "https://github.com/acme/api/pull/10"
+	watchURL := "https://github.com/other/repo/pull/99"
+	msgs := []relay.Message{
+		{ID: 1, From: relay.GitHubHandle, To: relay.TrackHandle, Kind: relay.Event, Body: "CI failed on PR acme/api#10.", Refs: relay.Refs{PRs: []string{ownURL}}, At: now},
+		{ID: 2, From: relay.GitHubHandle, To: relay.TrackHandle, Kind: relay.Event, Body: "CI failed on PR other/repo#99.", Refs: relay.Refs{PRs: []string{watchURL}}, At: now},
+	}
+	out := plain(run(80, 30, Loaded{Messages: msgs, Attached: []string{watchURL}}))
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "]8;;") {
+			continue
+		}
+		if strings.Contains(line, "PR other/repo#99") && !strings.Contains(line, "(watching)") {
+			t.Errorf("expected attached PR ref line to show (watching): %q", line)
+		}
+		if strings.Contains(line, "PR acme/api#10") && strings.Contains(line, "(watching)") {
+			t.Errorf("own PR ref line should not show (watching): %q", line)
+		}
+	}
+	if !strings.Contains(out, "(watching)") {
+		t.Errorf("expected (watching) in output:\n%s", out)
+	}
+}

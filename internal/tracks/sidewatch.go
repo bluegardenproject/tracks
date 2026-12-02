@@ -94,7 +94,7 @@ func (s *Service) alert(ctx context.Context, t track.Track, status track.Status,
 		m.Outcome = relay.NeedsInput
 	}
 	for _, pr := range t.PRs {
-		if len(m.Refs.PRs) < relay.MaxRefs {
+		if !pr.Attached() && len(m.Refs.PRs) < relay.MaxRefs {
 			m.Refs.PRs = append(m.Refs.PRs, pr.URL)
 		}
 	}

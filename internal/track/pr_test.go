@@ -42,6 +42,8 @@ func TestPRStatus(t *testing.T) {
 		{[]PR{pr(PRMerged), pr(PRClosed), pr(PRMerged)}, "merged", "PRs merged"},
 		{[]PR{pr(PRClosed)}, "closed", "PR closed"},
 		{[]PR{pr(PRClosed), pr(PRClosed)}, "closed", "PRs closed"},
+		{[]PR{{State: PROpen, Role: PRAttached}}, "none", ""},
+		{[]PR{{State: PROpen, Role: PRAttached}, pr(PRMerged)}, "merged", "PR merged"},
 	}
 	for _, tt := range tests {
 		if got := PRStatus(tt.prs); got.ID != tt.id || got.Label != tt.label {

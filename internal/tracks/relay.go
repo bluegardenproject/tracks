@@ -136,6 +136,9 @@ func (s *Service) addMessage(ctx context.Context, id string, m relay.Message) (r
 func prRepo(t track.Track) string {
 	repo := ""
 	for _, pr := range t.PRs {
+		if pr.Attached() {
+			continue
+		}
 		switch {
 		case repo == "":
 			repo = pr.Repo

@@ -43,7 +43,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		names = append(names, tool.Name)
 	}
-	if got := strings.Join(names, " "); got != "relay_send train_start ask_user merge_plan relay_read relay_wait relay_who proxy_status check_run check_list pr_comment pr_reply panes_list" {
+	if got := strings.Join(names, " "); got != "relay_send train_start ask_user merge_plan relay_read relay_wait relay_who proxy_status check_run check_list pr_comment pr_reply pr_attach pr_detach panes_list" {
 		t.Errorf("tools %s", got)
 	}
 	var trainNames []string
@@ -93,8 +93,8 @@ func TestMCPEndToEnd(t *testing.T) {
 
 	// The main track's agent finds the daemon where Tracks keeps it.
 	mainAgent := startMCP(t, main.ID, tokens[main.ID], "")
-	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 13 {
-		t.Errorf("tools/list = %v, want 13 tools", tools)
+	if tools := mainAgent.call("tools/list", nil)["tools"].([]any); len(tools) != 15 {
+		t.Errorf("tools/list = %v, want 15 tools", tools)
 	}
 	who, isErr := mainAgent.tool("relay_who", nil)
 	if isErr || !strings.Contains(who, "@track") || !strings.Contains(who, "@side-1") {

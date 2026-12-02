@@ -304,3 +304,52 @@ func TestAddRepo(t *testing.T) {
 		t.Errorf("a refused repo left a worktree: %v", err)
 	}
 }
+
+func TestAddExistingRemoteBranch(t *testing.T) {
+	isolate(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	api := repo(t, root, "api")
+	// Push a feature branch to origin from a throwaway clone so primary never has it locally.
+	clone := filepath.Join(root, "clone")
+	run(t, root, "clone", filepath.Join(root, "api.git"), clone)
+	run(t, clone, "checkout", "-b", "feat/existing-pr")
+	if err := os.WriteFile(filepath.Join(clone, "pr.txt"), []byte("from pr\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, clone, "add", "pr.txt")
+	run(t, clone, "commit", "-m", "pr commit")
+	run(t, clone, "push", "origin", "feat/existing-pr")
+
+	w := &Worktrees{Root: filepath.Join(root, "worktrees")}
+	tr := track.Track{
+		ID:   "20261202-100000-aaaaaa",
+		Kind: track.Work,
+		Repos: []track.Repo{
+			{Name: api.Name, Path: api.Path, Base: api.Base, Branch: "feat/existing-pr"},
+		},
+	}
+	got, err := w.Add(ctx, tr, noProgress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Branch != "feat/existing-pr" {
+		t.Fatalf("got repos = %+v", got)
+	}
+	if b := run(t, got[0].Worktree, "branch", "--show-current"); b != "feat/existing-pr" {
+		t.Errorf("worktree branch = %q, want feat/existing-pr", b)
+	}
+	if s := subject(t, got[0].Worktree); s != "pr commit" {
+		t.Errorf("worktree HEAD = %q, want pr commit", s)
+	}
+	// Pushing from the worktree updates origin/feat/existing-pr directly.
+	if err := os.WriteFile(filepath.Join(got[0].Worktree, "pr2.txt"), []byte("more\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, got[0].Worktree, "add", "pr2.txt")
+	run(t, got[0].Worktree, "commit", "-m", "followup")
+	run(t, got[0].Worktree, "push")
+	if s := run(t, filepath.Join(root, "api.git"), "log", "-1", "--format=%s", "refs/heads/feat/existing-pr"); s != "followup" {
+		t.Errorf("origin branch HEAD = %q, want followup", s)
+	}
+}

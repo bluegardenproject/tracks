@@ -226,6 +226,28 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 			url, err := c.Tracks.PRReply(ctx, p.ThreadID, p.Body, p.Resolve)
 			return rpc.PRCommentResult{URL: url}, err
 		},
+		rpc.PRAttach: func(ctx context.Context, call *rpc.Call) (any, error) {
+			var p rpc.PRAttachParams
+			if err := call.Decode(&p); err != nil {
+				return nil, err
+			}
+			res, err := c.Tracks.AttachPR(ctx, p.ID, p.URL)
+			if err != nil {
+				return nil, err
+			}
+			return rpc.PRAttachResult{Message: res.Message()}, nil
+		},
+		rpc.PRDetach: func(ctx context.Context, call *rpc.Call) (any, error) {
+			var p rpc.PRAttachParams
+			if err := call.Decode(&p); err != nil {
+				return nil, err
+			}
+			pr, err := c.Tracks.DetachPR(ctx, p.ID, p.URL)
+			if err != nil {
+				return nil, err
+			}
+			return rpc.PRAttachResult{Message: fmt.Sprintf("Detached PR %s#%d.", pr.Repo, pr.Number)}, nil
+		},
 		rpc.Report: func(ctx context.Context, call *rpc.Call) (any, error) {
 			var p rpc.ReportParams
 			if err := call.Decode(&p); err != nil {
@@ -401,7 +423,7 @@ func (c Config) create(ctx context.Context, call *rpc.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := rpc.CreateResult{ID: created.Track.ID, Name: created.Track.Name, Window: created.Window.ID, Side: created.Track.Side}
+	r := rpc.CreateResult{ID: created.Track.ID, Name: created.Track.Name, Window: created.Window.ID, Side: created.Track.Side, PR: created.PR}
 	if r.Side != "" {
 		for _, repo := range created.Track.Repos {
 			r.Repos = append(r.Repos, repo.Name)

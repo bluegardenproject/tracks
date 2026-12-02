@@ -111,3 +111,20 @@ func TestNotices(t *testing.T) {
 		t.Errorf("left %q", got)
 	}
 }
+
+func TestAttachedPRsDoNotBlockSettling(t *testing.T) {
+	ended := track.State{ClosedAt: time.UnixMilli(1)}
+	attached := track.PR{URL: "https://github.com/acme/api/pull/99", Number: 99, State: track.PROpen, Role: track.PRAttached}
+	own := track.PR{URL: "https://github.com/acme/api/pull/10", Number: 10, State: track.PRMerged}
+	st := track.Track{Name: "watcher", Parent: "main", Side: "side-000001", State: ended, PRs: []track.PR{own, attached}}
+	if !Settled(st) {
+		t.Error("ended side track with only an attached open PR should be settled")
+	}
+	if HasPR([]track.Track{st}, attached.URL) {
+		t.Error("HasPR should ignore attached PRs")
+	}
+	openSide := track.Track{Name: "watcher", Parent: "main", Side: "side-000001", PRs: []track.PR{own, attached}}
+	if end, why := OnMerge(openSide, own.URL); !end || why != "" {
+		t.Errorf("OnMerge with open attached PR = %v, %q; want true, empty", end, why)
+	}
+}

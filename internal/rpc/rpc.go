@@ -84,9 +84,12 @@ const (
 	// buttons.
 	Action = "action"
 	// PRComment and PRReply post watermarked comments and review-thread
-	// replies to GitHub pull requests.
+	// replies to GitHub pull requests; PRAttach and PRDetach manage
+	// attached (watched) pull requests on a track.
 	PRComment = "pr-comment"
 	PRReply   = "pr-reply"
+	PRAttach  = "pr-attach"
+	PRDetach  = "pr-detach"
 	// Agent is the track of the agent whose token the call carries.
 	Agent = "agent"
 )
@@ -181,11 +184,12 @@ type CreateResult struct {
 	// Title is the name it's shown under, when that isn't Name.
 	Title string `json:"title,omitempty"`
 	// Side is a side track's handle on its main track's relay; Repos
-	// are its repos, and KeepDrafts those whose rule keeps its pull
-	// requests drafts.
+	// are its repos, KeepDrafts those whose rule keeps its pull
+	// requests drafts, and PR the existing PR it took over, if any.
 	Side       string   `json:"side,omitempty"`
 	Repos      []string `json:"repos,omitempty"`
 	KeepDrafts []string `json:"keep_drafts,omitempty"`
+	PR         string   `json:"pr,omitempty"`
 }
 
 // ListParams asks for Station's list: under its filter, when one is on.
@@ -462,4 +466,15 @@ type PRReplyParams struct {
 // PRCommentResult is the URL of the posted comment or reply.
 type PRCommentResult struct {
 	URL string `json:"url,omitempty"`
+}
+
+// PRAttachParams attaches or detaches the pull request at URL on track ID.
+type PRAttachParams struct {
+	ID  string `json:"id"`
+	URL string `json:"url"`
+}
+
+// PRAttachResult is the formatted outcome of attaching or detaching a PR.
+type PRAttachResult struct {
+	Message string `json:"message"`
 }

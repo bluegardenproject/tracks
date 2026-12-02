@@ -24,6 +24,7 @@ type fakeGitHub struct {
 	// Merge plans' answers.
 	allowed         map[string]mergeplan.AllowedMethods // by PR URL
 	hasMergeCommits map[string]bool                     // by PR URL
+	forks           map[string]bool                     // by PR URL
 	merges          []mergeCall
 	mergeErr        map[string]error // by PR URL
 	// ReviewPR's answer.
@@ -109,6 +110,7 @@ func (g *fakeGitHub) Poll(_ context.Context, q Query) (Answer, error) {
 			Threads:         g.threads[pr.URL],
 			Allowed:         g.allowed[pr.URL],
 			HasMergeCommits: g.hasMergeCommits[pr.URL],
+			IsFork:          g.forks[pr.URL],
 		}
 	}
 	if len(g.missing) > 0 {

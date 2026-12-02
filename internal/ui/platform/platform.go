@@ -61,14 +61,21 @@ type Decision struct {
 	Question string
 }
 
+// WatchedPR is an open attached PR shown under Signals.
+type WatchedPR struct {
+	PR  string
+	URL string
+}
+
 // Signals are the track's open decisions, the Relay Station's count of
 // messages the user hasn't seen, whether @github's events wait for a
-// held pointer, and the PRs with open comments.
+// held pointer, the PRs with open comments, and attached (watched) PRs.
 type Signals struct {
 	Decisions []Decision
 	RelayNew  int
 	Held      bool
 	PRs       []PR
+	Watching  []WatchedPR
 }
 
 // Config is what the Platform reads, what its clicks do, and how.

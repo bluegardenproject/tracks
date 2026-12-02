@@ -142,3 +142,43 @@ func TestPRHealthAndThreads(t *testing.T) {
 		t.Errorf("third count = %d, %v, %v; want 0, known", was, known, err)
 	}
 }
+
+func TestPRRoleAndDelete(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "tracks.db"))
+	now := time.UnixMilli(1_790_000_000_000)
+	for _, id := range []string{"a", "b"} {
+		if err := s.AddTrack(ctx, track.Track{ID: id, Kind: track.Work, Name: id, Engine: "claude", CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pr, _ := track.ParsePR("https://github.com/acme/web/pull/99")
+	attached := pr
+	attached.Role = track.PRAttached
+	if added, err := s.AddPR(ctx, "a", attached, now); err != nil || !added {
+		t.Fatalf("AddPR attached = %v, %v", added, err)
+	}
+	if added, err := s.AddPR(ctx, "b", pr, now); err != nil || !added {
+		t.Fatalf("AddPR own = %v, %v", added, err)
+	}
+	// SavePR preserves role on state change.
+	merged := pr
+	merged.State = track.PRMerged
+	if was, err := s.SavePR(ctx, "a", merged, now.Add(time.Minute)); err != nil || was != track.PROpen {
+		t.Fatalf("SavePR = %q, %v", was, err)
+	}
+	a, err := s.Track(ctx, "a")
+	if err != nil || len(a.PRs) != 1 || !a.PRs[0].Attached() || a.PRs[0].State != track.PRMerged {
+		t.Fatalf("a's PRs = %+v, %v; want attached & merged", a.PRs, err)
+	}
+	holders, err := s.PRTracks(ctx, pr.URL)
+	if err != nil || len(holders) != 2 || holders[0].TrackID != "a" || !holders[0].Attached() || holders[1].TrackID != "b" || holders[1].Attached() {
+		t.Fatalf("PRTracks = %+v, %v", holders, err)
+	}
+	if deleted, err := s.DeletePR(ctx, "a", pr.URL); err != nil || !deleted {
+		t.Fatalf("DeletePR = %v, %v", deleted, err)
+	}
+	if deleted, err := s.DeletePR(ctx, "a", pr.URL); err != nil || deleted {
+		t.Fatalf("DeletePR again = %v, %v", deleted, err)
+	}
+}

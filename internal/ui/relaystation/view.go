@@ -132,12 +132,16 @@ func outcomeStatus(o relay.Outcome) track.Status {
 }
 
 // refLines are a message's refs, packed into lines of width: its PRs as
-// owner/name#123, each a link to the PR, then its files.
+// owner/name#123, each a link to the PR (with " (watching)" for attached
+// PRs), then its files.
 func (m Model) refLines(refs relay.Refs, width int) []string {
-	type item struct{ label, link string }
+	type item struct{ label, suffix, link string }
 	var items []item
 	for _, pr := range refs.PRs {
 		it := item{label: "PR " + clean(relay.PRLabel(pr))}
+		if m.attached[pr] {
+			it.suffix = " (watching)"
+		}
 		if relay.CheckRefs(relay.Refs{PRs: []string{pr}}) == nil {
 			it.link = pr
 		}
@@ -161,12 +165,12 @@ func (m Model) refLines(refs relay.Refs, width int) []string {
 		if it.link != "" {
 			st = m.fg(theme.TextAccent).Underline(true).Hyperlink(it.link)
 		}
-		w := lipgloss.Width(it.label)
+		w := lipgloss.Width(it.label) + lipgloss.Width(it.suffix)
 		if w > width {
 			// Too long for a line of its own: wrapped, at its slashes
 			// where it can be.
 			flush()
-			for _, part := range strings.Split(lipgloss.Wrap(it.label, width, "/"), "\n") {
+			for _, part := range strings.Split(lipgloss.Wrap(it.label+it.suffix, width, "/"), "\n") {
 				lines = append(lines, st.Render(part))
 			}
 			continue
@@ -179,6 +183,9 @@ func (m Model) refLines(refs relay.Refs, width int) []string {
 			used += sepWidth
 		}
 		line += st.Render(it.label)
+		if it.suffix != "" {
+			line += m.fg(theme.TextMuted).Render(it.suffix)
+		}
 		used += w
 	}
 	flush()

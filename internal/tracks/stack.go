@@ -43,7 +43,8 @@ func (s *Service) stackOn(ctx context.Context, main track.Track, on string) (tra
 		return track.Track{}, Problem("--on: " + err.Error() + ": tracks side list lists the side tracks, and track is this one.")
 	}
 	lower := sides[slices.Index(handles, handle)]
-	if len(lower.PRs) > 0 && !slices.ContainsFunc(lower.PRs, func(pr track.PR) bool { return !pr.State.Settled() }) {
+	hasOwn := slices.ContainsFunc(lower.PRs, func(pr track.PR) bool { return !pr.Attached() })
+	if hasOwn && !slices.ContainsFunc(lower.PRs, func(pr track.PR) bool { return !pr.Attached() && !pr.State.Settled() }) {
 		return track.Track{}, Problem(shown(lower) + "'s pull requests are merged or closed: start the side track from the repo's base, without --on.")
 	}
 	return lower, nil
@@ -254,7 +255,7 @@ func (s *Service) dropBeforeRestack(ctx context.Context, upper track.Track, main
 	}
 	mine := map[string]bool{}
 	for _, pr := range upper.PRs {
-		if strings.EqualFold(pr.Repo, repo) {
+		if !pr.Attached() && strings.EqualFold(pr.Repo, repo) {
 			mine[pr.URL] = true
 		}
 	}
@@ -272,12 +273,12 @@ func (s *Service) dropBeforeRestack(ctx context.Context, upper track.Track, main
 	return nil
 }
 
-// settledIn reports whether t has PRs in GitHub repo and all of them
+// settledIn reports whether t has own PRs in GitHub repo and all of them
 // are merged or closed.
 func settledIn(t track.Track, repo string) bool {
 	some := false
 	for _, pr := range t.PRs {
-		if !strings.EqualFold(pr.Repo, repo) {
+		if pr.Attached() || !strings.EqualFold(pr.Repo, repo) {
 			continue
 		}
 		if !pr.State.Settled() {
