@@ -36,7 +36,7 @@ var (
 	scrollKeys        = []keyHelp{{"↑/↓", "scroll"}, {"Esc", "back"}}
 	engineListKeys    = []keyHelp{{"↑/↓", "scroll"}, {"Enter", "to the controls"}}
 	engineKeys        = []keyHelp{{"Tab", "next"}, {"Shift+Tab", "previous"}, {"Enter", "press"}, {"Esc", "back"}}
-	pluginListKeys    = []keyHelp{{"↑/↓", "select"}, {"Enter", "open"}, {"n", "add"}, {"u", "update"}, {"e", "enable/disable"}, {"d", "remove"}}
+	pluginListKeys    = []keyHelp{{"↑/↓", "select"}, {"Enter", "open"}, {"n", "add"}, {"u", "update"}, {"e", "enable/disable"}, {"d", "remove"}, {"r", "refresh"}}
 	pluginAddKeys     = []keyHelp{{"Enter", "add"}, {"Ctrl+V", "paste"}, {"Esc", "back"}}
 	pluginApproveKeys = []keyHelp{{"←/→", "choose"}, {"↑/↓", "scroll"}, {"Enter", "confirm"}, {"Esc", "decline"}}
 	pluginDetailKeys  = []keyHelp{{"Tab", "next"}, {"Space", "toggle"}, {"←/→", "cycle"}, {"Enter", "press"}, {"Esc", "back"}}

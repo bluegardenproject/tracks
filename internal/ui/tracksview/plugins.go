@@ -130,7 +130,7 @@ func (m Model) setPlugins(msg pluginsMsg) (Model, tea.Cmd) {
 	}
 	m = m.scrollPlugins()
 	if m.tab == tabPlugins {
-		return m.checkPluginMCPs()
+		return m.checkPluginMCPs(false)
 	}
 	return m, nil
 }
@@ -240,6 +240,12 @@ func (m Model) pluginListKey(key string) (_ Model, _ tea.Cmd, ok bool) {
 	case "d", "delete", "backspace":
 		if p.selected >= 0 && p.selected < len(p.entries) && !p.busy {
 			return m.openRemoveConfirm(p.entries[p.selected]), nil, true
+		}
+		return m, nil, true
+	case "r":
+		if !p.busy {
+			next, mcpCmd := m.checkPluginMCPs(true)
+			return next, tea.Batch(next.loadPlugins(), mcpCmd), true
 		}
 		return m, nil, true
 	}
