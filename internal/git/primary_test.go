@@ -299,6 +299,18 @@ func TestPrimaryRejectsFlagAndRefspecInjection(t *testing.T) {
 	if _, err := c.BranchExists(ctx, "--flag"); err == nil {
 		t.Error("BranchExists accepted flag branch")
 	}
+	for _, pair := range [][2]string{
+		{"", "origin/develop"},
+		{"develop", ""},
+		{"--flag", "origin/develop"},
+		{"develop", "--flag"},
+		{"a..b", "origin/develop"},
+		{"develop", "a..b"},
+	} {
+		if _, _, err := c.AheadBehind(ctx, pair[0], pair[1]); err == nil {
+			t.Errorf("AheadBehind(%q, %q) succeeded, want error", pair[0], pair[1])
+		}
+	}
 
 	wt := NewWorktreeClient(primary)
 	if _, err := wt.HasCommitsBeyond(ctx, "--flag"); err == nil {

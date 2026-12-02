@@ -38,10 +38,19 @@ func (s *Service) CountComments(ctx context.Context) error {
 			continue
 		}
 		counts := s.polledThreads(t)
+		attached := map[string]bool{}
+		for _, pr := range t.PRs {
+			if pr.Attached() {
+				attached[pr.URL] = true
+			}
+		}
 		s.mu.Lock()
 		was := s.comments[t.ID]
 		now := map[string]actions.Comments{}
 		for url, n := range counts {
+			if attached[url] {
+				continue
+			}
 			now[url] = was[url].Next(n)
 		}
 		if s.comments == nil {
@@ -230,6 +239,9 @@ func (s *Service) RunAction(ctx context.Context, id, button string) (string, err
 		return t.Name, Problem(t.Name + " has no such PR.")
 	}
 	pr := t.PRs[i]
+	if pr.Attached() {
+		return t.Name, Problem("PR #" + strconv.Itoa(pr.Number) + " is only attached (watching).")
+	}
 	prompt, ok := actions.Prompt(t.Engine, pr.URL, s.asksBeforeHumanReplies())
 	if !ok {
 		return t.Name, Problem(t.Name + "'s engine has no prompt for this.")
