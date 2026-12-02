@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.18.0](https://github.com/bluegardenproject/tracks/compare/v3.17.0...v3.18.0) (2026-12-02)
+
+
+### Features
+
+* **agents:** tell tracks about attached PRs and take-overs ([c6992c7](https://github.com/bluegardenproject/tracks/commit/c6992c7b3dc7073826d0a41d3f72d3603a9ac3cf))
+* **plugins:** run plugin trains with train registry and requires_mcp ([58eea2d](https://github.com/bluegardenproject/tracks/commit/58eea2d31ba703d9243b77dbb74ae321a3bcf94b))
+* **pr-comments:** challenge every review comment before acting on it ([9484340](https://github.com/bluegardenproject/tracks/commit/948434063ae80501b416109471f8b9db0aadccdf))
+* **pr:** attach PRs a track didn't open, and take them over ([fc1f0c9](https://github.com/bluegardenproject/tracks/commit/fc1f0c94a9cd4ac356a5f926a3610452f6b2657d))
+* **station:** Fast Work, a reduced New track form beside Fast Review ([68c9443](https://github.com/bluegardenproject/tracks/commit/68c944342da150e1b555c7609574ea70d8d24c1c))
+* **ui:** add the Plugins tab ([9ccd2cd](https://github.com/bluegardenproject/tracks/commit/9ccd2cd3291392da40d6a5655ee4853130bba7f4))
+
+
+### Bug Fixes
+
+* **plugins:** give plugin trains the user's settings ([a9eebb9](https://github.com/bluegardenproject/tracks/commit/a9eebb9f4b2a49f6a7d84f81c6ad8d8174c88858))
+* **review:** decline a Cursor reviewer's MCP approval question, and show it when it stays ([dd69d32](https://github.com/bluegardenproject/tracks/commit/dd69d32349728214dcf4757842be67dddacfa463))
+* **ui:** Plugins tab review follow-ups ([55446d7](https://github.com/bluegardenproject/tracks/commit/55446d7c48b9168e7f55b9045e75797d689550df))
+
+
+### Documentation
+
+* **roadmap:** update Subscriptions with watermark ([#317](https://github.com/bluegardenproject/tracks/issues/317)) and dependency updates ([2c08968](https://github.com/bluegardenproject/tracks/commit/2c08968f71f9b9b1afb69949d5d5cf47872123fd))
+
 ## [3.17.0](https://github.com/bluegardenproject/tracks/compare/v3.16.0...v3.17.0) (2026-12-02)
 
 
