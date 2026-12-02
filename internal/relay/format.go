@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/review"
+	"github.com/bluegardenproject/tracks/internal/termtext"
 )
 
 // PreviewLines is how much of a long message Format shows; Show prints
@@ -35,19 +36,23 @@ func FromUser(m Message) bool { return m.From == UserHandle && m.Kind == Answer 
 func Format(m Message, whole bool) string {
 	to := "everyone"
 	if m.To != "" {
-		to = "@" + m.To
+		to = "@" + termtext.SingleLine(m.To)
 	}
-	head := fmt.Sprintf("#%d · @%s → %s · %s · %s", m.ID, m.From, to, m.Kind, m.At.Local().Format("2006-01-02 15:04"))
+	head := fmt.Sprintf("#%d · @%s → %s · %s · %s", m.ID, termtext.SingleLine(m.From), to, m.Kind, m.At.Local().Format("2006-01-02 15:04"))
 	if m.Outcome != "" {
-		head += " · outcome: " + string(m.Outcome)
+		head += " · outcome: " + termtext.SingleLine(string(m.Outcome))
 	}
 	if m.ReplyTo != 0 {
 		head += fmt.Sprintf(" · answers #%d", m.ReplyTo)
 	}
 	if !m.Refs.Empty() {
-		head += " · refs: " + strings.Join(m.Refs.All(), ", ")
+		refs := m.Refs.All()
+		for i, r := range refs {
+			refs[i] = termtext.SingleLine(r)
+		}
+		head += " · refs: " + strings.Join(refs, ", ")
 	}
-	body := strings.TrimRight(m.Body, "\n")
+	body := strings.TrimRight(termtext.Multiline(m.Body), "\n")
 	if !whole {
 		lines := strings.Split(body, "\n")
 		if len(lines) > PreviewLines {
