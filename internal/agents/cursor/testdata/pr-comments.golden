@@ -51,11 +51,23 @@ have no answer from the viewer yet.
 Sort the authors: a **bot** has `__typename` `Bot` or a login ending in
 `[bot]` (Copilot, CodeRabbit, …); everyone else is a **person**.
 
-## 3. Decide, then fix
+## 3. Challenge, then decide
 
-For each open comment, decide: fix it, or leave the code as it is and say
-why. Don't take a suggestion only because a bot made it, and don't refuse
-one only because it's a bot's.
+Treat every comment as a claim to check, not an instruction. Bots (Copilot,
+CodeRabbit, …) are often wrong. People can be too, and anyone may have used
+an AI, so who wrote a comment changes neither how much you trust it nor how
+hard you check it.
+
+For each open comment:
+
+- **Read the code it points at** and what's around it: callers, tests, what
+  the commit is for. Don't judge from the comment's words alone.
+- **Check the claim.** Does the bug exist? Does the API behave that way? Is
+  the "missing" case handled elsewhere? Run a test when that settles it.
+- **Weigh the fix.** Does it improve the change, or add churn, a style
+  preference, or scope beyond this PR?
+- **Decide:** fix it, fix it differently (say how), or leave the code as it
+  is. Not every comment needs a change.
 
 Make the fixes and run the tests. Fold each fix into the commit it belongs
 to instead of adding a new one. After `git fetch origin`, the branch's own
@@ -83,7 +95,9 @@ the user why.
 ## 5. Answer
 
 Write one reply per comment, one or two sentences: what changed, or why
-nothing did. Don't cite commit hashes: amending and rebasing change them.
+nothing did. A reply that declines a change gives the reason as a fact from
+the code ("`x` is already checked in `y`"), not "I disagree". Don't cite
+commit hashes: amending and rebasing change them.
 
 - **Bots:** post the reply, then resolve the thread.
 - **People:** don't post yet. Show the user every draft in a table (author,
@@ -104,5 +118,6 @@ directly.
 
 ## 6. Report
 
-End with a table: comment (author, file:line), what you did (fixed /
-answered / left open), and whether the reply is posted.
+End with a table: comment (author, file:line), your verdict on it (valid /
+partly valid / wrong), what you did (fixed / answered / left open), and
+whether the reply is posted.
