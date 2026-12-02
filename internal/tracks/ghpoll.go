@@ -107,7 +107,7 @@ type gqlPR struct {
 	Head              string `json:"headRefOid"`
 	HeadRef           string `json:"headRefName"`
 	IsCrossRepository bool   `json:"isCrossRepository"`
-	Commits   struct {
+	Commits           struct {
 		Nodes []struct {
 			Commit struct {
 				StatusCheckRollup *struct {
