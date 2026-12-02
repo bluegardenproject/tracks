@@ -149,7 +149,13 @@ const MainTrackContract = "" +
 	"command is refused: tell the user when the PRs are ready, as before. " +
 	"If a plan stops on a problem (draft, failing CI, conflicts, refused " +
 	"merge), fix it and run `tracks merge resume <plan>`, or `tracks merge " +
-	"cancel <plan>`; `tracks merge list` shows active plans."
+	"cancel <plan>`; `tracks merge list` shows active plans.\n\n" +
+	"When the user gives you a pull request to monitor, run `tracks pr " +
+	"attach <url>` (or the `pr_attach` tool): its GitHub events then " +
+	"reach you on the relay; report them to the user and act only when " +
+	"they ask. `tracks pr detach <url>` stops it. To take one over, " +
+	"start a side track on it: `tracks side new --pr <url> --task \"…\"` " +
+	"continues the PR on its own branch."
 
 // DecisionsContract is in the prompt of a Work track that isn't a side
 // track, after MainTrackContract: when to ask the user through the

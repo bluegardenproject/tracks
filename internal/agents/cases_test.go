@@ -28,6 +28,7 @@ type spawnCase struct {
 	checks    bool
 	side      bool
 	stacked   bool
+	pr        bool
 }
 
 var spawnCases = []spawnCase{
@@ -39,6 +40,7 @@ var spawnCases = []spawnCase{
 	{name: "side track, drafts kept", kind: track.Work, repos: 1, draft: []bool{true}, auto: true, side: true},
 	{name: "side track, some drafts kept", kind: track.Work, repos: 2, draft: []bool{false, true}, auto: true, side: true},
 	{name: "side track, stacked", kind: track.Work, repos: 1, auto: true, side: true, stacked: true},
+	{name: "side track, pr takeover", kind: track.Work, repos: 1, auto: true, side: true, pr: true},
 	{name: "work with setup", kind: track.Work, repos: 1, auto: true, setup: true},
 	{name: "work with setup and dev servers", kind: track.Work, repos: 1, auto: true, setup: true, servers: true},
 	{name: "work with checks", kind: track.Work, repos: 2, auto: true, checks: true},
@@ -104,6 +106,9 @@ func (c spawnCase) spec(tr track.Track, program string) agents.Spec {
 		s.Side = &agents.SideTrack{Main: "api-cache", Handle: "side-000123"}
 		if c.stacked {
 			s.Side.Stacked = []agents.Stack{{Repo: tr.Repos[0].Name, On: "relay-store", Branch: "side/relay-store", Default: "main"}}
+		}
+		if c.pr {
+			s.Side.PR = &agents.SidePR{URL: "https://github.com/acme/api/pull/42", Branch: "feat/fix-ci", Repo: tr.Repos[0].Name}
 		}
 	}
 	return s
