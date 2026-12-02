@@ -368,17 +368,19 @@ func TestPluginSettingsEditValidateAndSave(t *testing.T) {
 	// Tab to limit (int), type invalid text, try to save.
 	m = settle(m, tabKey)
 	m = typeText(m, "abc")
-	// Tab to Save settings and press Enter -> inline validation error.
+	// Tab to Save settings and press Enter -> inline validation error, focus moves to limit.
 	m = settle(m, tabKey, enterKey)
 	if len(fp.saved) != 0 {
 		t.Fatalf("should not save invalid int: %+v", fp.saved)
+	}
+	if m.plugins.form.focus != pctlSetting+3 {
+		t.Fatalf("focus after invalid save = %d, want pctlSetting+3 (%d)", m.plugins.form.focus, pctlSetting+3)
 	}
 	if !strings.Contains(plainView(m), "should be a whole number") {
 		t.Errorf("expected int validation error:\n%s", plainView(m))
 	}
 
 	// Fix limit to 15 and save.
-	m = settle(m, shiftTabKey)
 	m.plugins.form.settings[3].input.SetValue("15")
 	m = settle(m, tabKey, enterKey)
 	saved := fp.saved["acme-planning"]
@@ -414,5 +416,259 @@ func TestPluginReviewRegressions(t *testing.T) {
 	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.plugins.leaving != nil || m.plugins.form.focus != pctlSaveSettings {
 		t.Fatalf("after Esc in prompt: leaving=%v focus=%d, want nil and pctlSaveSettings", m.plugins.leaving, m.plugins.form.focus)
+	}
+}
+
+func TestPluginMCPRefreshOnReopenAndKey(t *testing.T) {
+	fp := &fakePlugins{entries: []source.PluginEntry{samplePluginEntry()}}
+	fe := &fakeEngines{
+		saved: settings.Engines{Claude: &settings.Engine{}, Cursor: &settings.Engine{}},
+		found: map[string]agents.Found{
+			"claude": {Path: "/bin/claude", Version: "2.0"},
+			"cursor": {Path: "/bin/cursor-agent", Version: "1.0"},
+		},
+		mcp: []agents.MCPServer{{Name: "linear", Status: "connected", State: agents.MCPReady}},
+	}
+	m := openPluginsTab(t, fp, fe)
+	view := plainView(m)
+	if !strings.Contains(view, "Missing MCP server datadog") {
+		t.Fatalf("expected initial missing MCP warning:\n%s", view)
+	}
+	if !strings.Contains(view, "r refresh") {
+		t.Errorf("expected refresh key in help line:\n%s", view)
+	}
+
+	// User logs in to datadog externally, then switches away and back to Plugins.
+	fe.mcp = append(fe.mcp, agents.MCPServer{Name: "datadog", Status: "connected", State: agents.MCPReady})
+	m = settle(m, tabKey)
+	if m.tab != tabSettings {
+		t.Fatalf("tab = %d, want tabSettings", m.tab)
+	}
+	next, cmd := m.Update(shiftTabKey)
+	m = next.(Model)
+	if m.tab != tabPlugins {
+		t.Fatalf("tab = %d, want tabPlugins", m.tab)
+	}
+	// While the refresh is in flight, the cached warning stays visible.
+	if !m.plugins.mcp["claude"].checking {
+		t.Fatal("expected claude MCP refresh to be in flight on tab reopen")
+	}
+	if inFlight := plainView(m); !strings.Contains(inFlight, "Missing MCP server datadog") || strings.Contains(inFlight, "Checking required MCP servers") {
+		t.Errorf("expected cached warning while refresh runs:\n%s", inFlight)
+	}
+	if cmd != nil {
+		if out := cmd(); out != nil {
+			m = settle(m, out)
+		}
+	}
+	if after := plainView(m); strings.Contains(after, "Missing MCP server datadog") || !strings.Contains(after, "Required MCP servers available: datadog") {
+		t.Errorf("expected refreshed MCP available status:\n%s", after)
+	}
+
+	// Press 'r' to refresh again after datadog disappears; cached available status stays while running.
+	fe.mcp = []agents.MCPServer{{Name: "linear", Status: "connected", State: agents.MCPReady}}
+	next, cmd = m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+	m = next.(Model)
+	if !m.plugins.mcp["claude"].checking {
+		t.Fatal("expected claude MCP refresh to be in flight on 'r'")
+	}
+	if inFlight := plainView(m); !strings.Contains(inFlight, "Required MCP servers available: datadog") {
+		t.Errorf("expected cached available status while 'r' refresh runs:\n%s", inFlight)
+	}
+	if cmd != nil {
+		if out := cmd(); out != nil {
+			m = settle(m, out)
+		}
+	}
+	if after := plainView(m); !strings.Contains(after, "Missing MCP server datadog") {
+		t.Errorf("expected missing MCP warning after 'r' refresh:\n%s", after)
+	}
+}
+
+func TestPluginUpdateCheckDroppedWhenTabInactive(t *testing.T) {
+	entry := samplePluginEntry()
+	fp := &fakePlugins{entries: []source.PluginEntry{entry}}
+	declined := false
+	fp.updateFn = func(name string) (*source.PendingPluginUpdate, plugins.Change, error) {
+		ch := plugins.Change{
+			Name:     name,
+			From:     "1234567",
+			To:       "abcdef0",
+			Approval: entry.Approval,
+			Ask:      true,
+		}
+		return &source.PendingPluginUpdate{
+			Change: ch,
+			Decide: func(ok bool) (plugins.Change, error) {
+				if !ok {
+					declined = true
+					return ch, plugins.ErrDeclined
+				}
+				return ch, nil
+			},
+		}, ch, nil
+	}
+
+	m := openPluginsTab(t, fp, nil)
+	// Start update from list, keeping the in-flight cmd pending.
+	next, updateCmd := m.Update(tea.KeyPressMsg{Code: 'u', Text: "u"})
+	m = next.(Model)
+	if !m.plugins.busy || updateCmd == nil {
+		t.Fatalf("expected busy update check, busy=%v cmd=%v", m.plugins.busy, updateCmd != nil)
+	}
+
+	// Switch to another tab before the update check finishes.
+	m = settle(m, tabKey)
+	if m.tab == tabPlugins {
+		t.Fatal("expected to leave Plugins tab")
+	}
+
+	// Deliver the update check result while Plugins is inactive.
+	m = settle(m, updateCmd())
+	if m.plugins.pendingUpdate != nil {
+		t.Fatal("expected pendingUpdate to be dropped when Plugins tab is inactive")
+	}
+	if m.plugins.editing || m.plugins.busy {
+		t.Fatalf("expected editing=false busy=false, got editing=%v busy=%v", m.plugins.editing, m.plugins.busy)
+	}
+	if !declined {
+		t.Fatal("expected dropped pending update to be declined for cleanup")
+	}
+	if !strings.Contains(m.plugins.notice.text, "update check finished: open Update again") {
+		t.Errorf("unexpected notice: %q", m.plugins.notice.text)
+	}
+}
+
+func TestPluginPromptSaveValidationMovesFocus(t *testing.T) {
+	entry := samplePluginEntry()
+	fp := &fakePlugins{entries: []source.PluginEntry{entry}}
+	m := openPluginsTab(t, fp, nil)
+
+	// Enter details pane and move to limit (setting 3), enter invalid int.
+	m = settle(m, enterKey, tabKey, tabKey, tabKey, tabKey, tabKey, tabKey)
+	if m.plugins.form.focus != pctlSetting+3 {
+		t.Fatalf("focus = %d, want pctlSetting+3 (%d)", m.plugins.form.focus, pctlSetting+3)
+	}
+	m = typeText(m, "abc")
+
+	// Esc opens unsaved-settings prompt focused on Save.
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.plugins.leaving == nil || m.plugins.form.focus != pctlPromptSave {
+		t.Fatalf("leaving=%v focus=%d, want prompt focused on Save", m.plugins.leaving, m.plugins.form.focus)
+	}
+
+	// Confirm Save from the prompt -> validation fails, focus moves to limit with its error shown.
+	m = settle(m, enterKey)
+	if m.plugins.leaving != nil {
+		t.Fatal("expected unsaved-settings prompt to close on validation failure")
+	}
+	if m.plugins.form.focus != pctlSetting+3 {
+		t.Fatalf("focus = %d, want pctlSetting+3 (%d)", m.plugins.form.focus, pctlSetting+3)
+	}
+	if !m.plugins.form.settings[3].input.Focused() {
+		t.Fatal("expected invalid setting input to be focused")
+	}
+	if !strings.Contains(plainView(m), "should be a whole number") {
+		t.Errorf("expected validation error in view:\n%s", plainView(m))
+	}
+
+	// Server-side SettingError from prompt Save also moves focus to the offending field.
+	m.plugins.form.settings[3].input.SetValue("15")
+	fp.saveErr = plugin.SettingError{Name: "adr_dir", Message: "bad path"}
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.plugins.leaving == nil || m.plugins.form.focus != pctlPromptSave {
+		t.Fatalf("leaving=%v focus=%d, want prompt focused on Save", m.plugins.leaving, m.plugins.form.focus)
+	}
+	m = settle(m, enterKey)
+	if m.plugins.leaving != nil || m.plugins.form.focus != pctlSetting {
+		t.Fatalf("after server SettingError: leaving=%v focus=%d, want nil and pctlSetting (%d)", m.plugins.leaving, m.plugins.form.focus, pctlSetting)
+	}
+	if !strings.Contains(plainView(m), "bad path") {
+		t.Errorf("expected server setting error in view:\n%s", plainView(m))
+	}
+}
+
+func TestPluginDeclineIsSynchronous(t *testing.T) {
+	entry := samplePluginEntry()
+	addDeclines, updateDeclines := 0, 0
+	fp := &fakePlugins{entries: []source.PluginEntry{entry}}
+	fp.addFn = func(string) (*source.PendingPluginAdd, error) {
+		return &source.PendingPluginAdd{
+			Proposal: plugins.Proposal{
+				Manifest: plugin.Manifest{Name: "other"},
+				Approval: entry.Approval,
+				Source:   plugins.Source{URL: "https://github.com/org/other.git"},
+				Commit:   "1234567890abcdef",
+			},
+			Decide: func(approve bool) (store.Plugin, error) {
+				if !approve {
+					addDeclines++
+					return store.Plugin{}, plugins.ErrDeclined
+				}
+				return entry.Plugin, nil
+			},
+		}, nil
+	}
+	fp.updateFn = func(name string) (*source.PendingPluginUpdate, plugins.Change, error) {
+		ch := plugins.Change{Name: name, From: "1234567", To: "abcdef0", Approval: entry.Approval, Ask: true}
+		return &source.PendingPluginUpdate{
+			Change: ch,
+			Decide: func(ok bool) (plugins.Change, error) {
+				if !ok {
+					updateDeclines++
+					return ch, plugins.ErrDeclined
+				}
+				return ch, nil
+			},
+		}, ch, nil
+	}
+
+	m := openPluginsTab(t, fp, nil)
+
+	// Open Add approval, then decline without running the returned cleanup cmd yet.
+	m = settle(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+	m = typeText(m, "https://github.com/org/other.git")
+	m = settle(m, enterKey)
+	if m.plugins.pendingAdd == nil {
+		t.Fatal("expected pendingAdd")
+	}
+	next, cleanupCmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = next.(Model)
+	if m.plugins.pendingAdd != nil || m.plugins.editing || m.plugins.notice.text != "Not installed." {
+		t.Fatalf("after sync add decline: pendingAdd=%v editing=%v notice=%q", m.plugins.pendingAdd, m.plugins.editing, m.plugins.notice.text)
+	}
+	// User immediately starts a new Add before cleanup finishes; cleanup must not emit a racing msg.
+	m = settle(m, tea.KeyPressMsg{Code: 'n', Text: "n"})
+	if !m.plugins.editing || m.plugins.form.focus != pctlSource {
+		t.Fatalf("expected Add form focused, editing=%v focus=%d", m.plugins.editing, m.plugins.form.focus)
+	}
+	if cleanupCmd == nil {
+		t.Fatal("expected cleanup cmd for declined add")
+	}
+	if late := cleanupCmd(); late != nil {
+		t.Fatalf("expected nil msg from add decline cleanup, got %T", late)
+	}
+	if addDeclines != 1 {
+		t.Fatalf("addDeclines = %d, want 1", addDeclines)
+	}
+
+	// Same for Update approval decline.
+	m = settle(m, tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: 'j', Text: "j"}, tea.KeyPressMsg{Code: 'u', Text: "u"})
+	if m.plugins.pendingUpdate == nil {
+		t.Fatal("expected pendingUpdate")
+	}
+	next, cleanupCmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = next.(Model)
+	if m.plugins.pendingUpdate != nil || m.plugins.editing || m.plugins.notice.text != "Update declined." {
+		t.Fatalf("after sync update decline: pendingUpdate=%v editing=%v notice=%q", m.plugins.pendingUpdate, m.plugins.editing, m.plugins.notice.text)
+	}
+	if cleanupCmd == nil {
+		t.Fatal("expected cleanup cmd for declined update")
+	}
+	if late := cleanupCmd(); late != nil {
+		t.Fatalf("expected nil msg from update decline cleanup, got %T", late)
+	}
+	if updateDeclines != 1 {
+		t.Fatalf("updateDeclines = %d, want 1", updateDeclines)
 	}
 }

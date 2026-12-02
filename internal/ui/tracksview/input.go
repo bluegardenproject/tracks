@@ -176,7 +176,7 @@ func (m Model) switchTab(i int) (Model, tea.Cmd) {
 		return m.loadEngines()
 	case tabPlugins:
 		m.plugins.editing = false
-		next, mcpCmd := m.checkPluginMCPs()
+		next, mcpCmd := m.checkPluginMCPs(true)
 		return next, tea.Batch(next.loadPlugins(), mcpCmd)
 	case tabSettings:
 		return m, tea.Batch(m.loadThemes(), m.loadTypes(), m.loadAgents(), m.loadHistory(), m.loadNotify(), m.loadGitHub())

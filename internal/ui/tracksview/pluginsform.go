@@ -156,9 +156,9 @@ func (f *pluginForm) dirty() bool {
 	return false
 }
 
-func (f *pluginForm) validate() (map[string]any, bool) {
+func (f *pluginForm) validate() (map[string]any, int) {
 	out := make(map[string]any, len(f.settings))
-	ok := true
+	firstBad := -1
 	for i := range f.settings {
 		v, err := f.settings[i].current()
 		if err != nil {
@@ -167,13 +167,15 @@ func (f *pluginForm) validate() (map[string]any, bool) {
 			} else {
 				f.settings[i].err = err.Error()
 			}
-			ok = false
+			if firstBad < 0 {
+				firstBad = i
+			}
 			continue
 		}
 		f.settings[i].err = ""
 		out[f.settings[i].schema.Name] = v
 	}
-	return out, ok
+	return out, firstBad
 }
 
 func (f *pluginForm) blurAll() {

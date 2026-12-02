@@ -32,8 +32,10 @@ type missingMCP struct {
 }
 
 // checkPluginMCPs starts off-thread ListMCP checks for every engine
-// needed by installed plugins with requires_mcp.
-func (m Model) checkPluginMCPs() (Model, tea.Cmd) {
+// needed by installed plugins with requires_mcp. When force is true,
+// already-checked engines are re-checked while keeping their cached
+// result visible until the fresh result arrives.
+func (m Model) checkPluginMCPs(force bool) (Model, tea.Cmd) {
 	if m.engineSource == nil {
 		return m, nil
 	}
@@ -57,10 +59,11 @@ func (m Model) checkPluginMCPs() (Model, tea.Cmd) {
 			continue
 		}
 		st := m.plugins.mcp[en.ID]
-		if st.checking || st.checked {
+		if st.checking || (!force && st.checked) {
 			continue
 		}
-		m.plugins.mcp[en.ID] = pluginMCPState{checking: true}
+		st.checking = true
+		m.plugins.mcp[en.ID] = st
 		en := en
 		cmds = append(cmds, func() tea.Msg {
 			s, err := src.Load()
@@ -120,7 +123,7 @@ func (m Model) missingMCPs(e source.PluginEntry) (missing []missingMCP, checked 
 	byServer := map[string][]string{}
 	for _, id := range pluginEngines(e) {
 		st, ok := m.plugins.mcp[id]
-		if !ok || st.checking {
+		if !ok || !st.checked {
 			if ok && st.checking {
 				checking = true
 			}

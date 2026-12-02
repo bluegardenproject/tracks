@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/plugin"
-	"github.com/bluegardenproject/tracks/internal/plugins"
 	"github.com/bluegardenproject/tracks/internal/ui/confirm"
 	"github.com/bluegardenproject/tracks/internal/ui/source"
 )
@@ -91,6 +90,17 @@ func (m Model) pluginAddPending(msg pluginAddPendingMsg) (Model, tea.Cmd) {
 		m.plugins.form.addErr = msg.err.Error()
 		return m, nil
 	}
+	if m.tab != tabPlugins {
+		m.plugins.notice = notice{text: "Add check finished: open Add again."}
+		if msg.pending == nil {
+			return m, nil
+		}
+		p := msg.pending
+		return m, func() tea.Msg {
+			_, _ = p.Decide(false)
+			return nil
+		}
+	}
 	declineCmd := m.abandonPending()
 	m.plugins.pendingAdd = msg.pending
 	m.plugins.editing = true
@@ -120,6 +130,14 @@ func (m Model) pluginUpdatePending(msg pluginUpdatePendingMsg) (Model, tea.Cmd) 
 		return m, nil
 	}
 	if msg.pending != nil {
+		if m.tab != tabPlugins {
+			p := msg.pending
+			m.plugins.notice = notice{text: msg.name + ": update check finished: open Update again."}
+			return m, func() tea.Msg {
+				_, _ = p.Decide(false)
+				return nil
+			}
+		}
 		declineCmd := m.abandonPending()
 		m.plugins.notice = notice{}
 		m.plugins.pendingUpdate = msg.pending
@@ -141,28 +159,36 @@ func (m Model) pluginUpdatePending(msg pluginUpdatePendingMsg) (Model, tea.Cmd) 
 func (m Model) decidePending(approve bool) (Model, tea.Cmd) {
 	if pa := m.plugins.pendingAdd; pa != nil {
 		m.plugins.pendingAdd = nil
-		if approve {
-			m.plugins.busy = true
-			m.plugins.notice = notice{text: "Installing " + pa.Proposal.Manifest.Name + "…", busy: true}
-		} else {
+		if !approve {
+			m.plugins.editing = false
 			m.plugins.notice = notice{text: "Not installed."}
+			return m.showPlugin(m.plugins.selected), func() tea.Msg {
+				_, _ = pa.Decide(false)
+				return nil
+			}
 		}
+		m.plugins.busy = true
+		m.plugins.notice = notice{text: "Installing " + pa.Proposal.Manifest.Name + "…", busy: true}
 		return m, func() tea.Msg {
-			added, err := pa.Decide(approve)
+			added, err := pa.Decide(true)
 			return pluginAddedMsg{added, err}
 		}
 	}
 	if pu := m.plugins.pendingUpdate; pu != nil {
 		m.plugins.pendingUpdate = nil
 		name := pu.Change.Name
-		if approve {
-			m.plugins.busy = true
-			m.plugins.notice = notice{text: "Updating " + name + "…", busy: true}
-		} else {
+		if !approve {
+			m.plugins.editing = false
 			m.plugins.notice = notice{text: "Update declined."}
+			return m.showPlugin(m.plugins.selected), func() tea.Msg {
+				_, _ = pu.Decide(false)
+				return nil
+			}
 		}
+		m.plugins.busy = true
+		m.plugins.notice = notice{text: "Updating " + name + "…", busy: true}
 		return m, func() tea.Msg {
-			ch, err := pu.Decide(approve)
+			ch, err := pu.Decide(true)
 			return pluginUpdatedMsg{name, ch, err}
 		}
 	}
@@ -172,11 +198,6 @@ func (m Model) decidePending(approve bool) (Model, tea.Cmd) {
 func (m Model) pluginAdded(msg pluginAddedMsg) (Model, tea.Cmd) {
 	m.plugins.busy = false
 	if msg.err != nil {
-		if errors.Is(msg.err, plugins.ErrDeclined) {
-			m.plugins.notice = notice{text: "Not installed."}
-			m.plugins.editing = false
-			return m.showPlugin(m.plugins.selected), nil
-		}
 		m.plugins.notice = notice{text: "Couldn't install: " + msg.err.Error(), err: true}
 		return m, nil
 	}
@@ -189,11 +210,6 @@ func (m Model) pluginAdded(msg pluginAddedMsg) (Model, tea.Cmd) {
 func (m Model) pluginUpdated(msg pluginUpdatedMsg) (Model, tea.Cmd) {
 	m.plugins.busy = false
 	if msg.err != nil {
-		if errors.Is(msg.err, plugins.ErrDeclined) {
-			m.plugins.notice = notice{text: "Update declined."}
-			m.plugins.editing = false
-			return m.showPlugin(m.plugins.selected), nil
-		}
 		m.plugins.notice = notice{text: "Couldn't update " + msg.name + ": " + msg.err.Error(), err: true}
 		return m, nil
 	}
@@ -317,10 +333,11 @@ func (m Model) savePluginSettings(then *pluginLeave) (Model, tea.Cmd) {
 		p.leaving = nil
 		return m, nil
 	}
-	vals, ok := p.form.validate()
-	if !ok {
+	vals, bad := p.form.validate()
+	if bad >= 0 {
 		p.leaving = nil
-		return m, nil
+		cmd := p.form.setFocus(pctlSetting + pluginControl(bad))
+		return m.scrollPluginDetail(), cmd
 	}
 	src, name := m.pluginSource, p.entries[p.selected].Name
 	return m, func() tea.Msg {
@@ -337,11 +354,16 @@ func (m Model) pluginSettingsSaved(msg pluginSettingsSavedMsg) (Model, tea.Cmd) 
 			for i := range p.form.settings {
 				if p.form.settings[i].schema.Name == se.Name {
 					p.form.settings[i].err = se.Message
-					return m, nil
+					cmd := p.form.setFocus(pctlSetting + pluginControl(i))
+					return m.scrollPluginDetail(), cmd
 				}
 			}
 		}
 		p.notice = notice{text: "Couldn't save settings: " + msg.err.Error(), err: true}
+		if p.form.focus == pctlPromptSave || p.form.focus == pctlPromptDiscard || p.form.focus == pctlPromptCancel {
+			cmd := p.form.setFocus(pctlSaveSettings)
+			return m.scrollPluginDetail(), cmd
+		}
 		return m, nil
 	}
 	p.notice = notice{text: "Saved " + msg.name + " settings."}
