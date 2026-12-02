@@ -31,12 +31,18 @@ type fakeReviewers struct {
 	typed     []string
 	respawned []string
 	screen    string
+	keys      []string
 	badges    map[string]string
 	badgeErr  error
 	openErr   error
 }
 
 func (f *fakeReviewers) CaptureReviewer(string) (string, error) { return f.screen, nil }
+
+func (f *fakeReviewers) KeyReviewer(pane, key string) error {
+	f.keys = append(f.keys, pane+" "+key)
+	return nil
+}
 
 func (f *fakeReviewers) TypeReviewer(pane, text string) error {
 	f.typed = append(f.typed, pane+" "+text)
@@ -477,5 +483,54 @@ func TestReviewerAsksTrustIsTold(t *testing.T) {
 	tick()
 	if len(told) != 2 {
 		t.Errorf("told %d times; a new review asking again is told again", len(told))
+	}
+}
+
+// A Cursor reviewer's MCP approval question is declined once, and when
+// it stays, the reviewer is action required, whatever its report says.
+func TestCursorReviewerMCPApprovalIsDeclined(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	worktree := t.TempDir()
+	if err := f.store.AddTrack(ctx, track.Track{ID: "r", Kind: track.Work, Name: "rate-bug", Engine: "claude",
+		Repos: []track.Repo{{Name: "api", Worktree: worktree}}}); err != nil {
+		t.Fatal(err)
+	}
+	f.windows.windows = append(f.windows.windows, trackwin.Info{Window: "@r", Track: "r", Name: "r"})
+	panes := &fakeReviewers{}
+	f.svc.Reviewers = panes
+	f.svc.Settings = func() (settings.Settings, error) {
+		return settings.Settings{Engines: f.engines, Agents: settings.Agents{Reviewer: &settings.Agent{Engine: "cursor"}}}, nil
+	}
+	now := time.Now()
+	f.svc.Now = func() time.Time { return now }
+	if _, err := f.svc.StartReview(ctx, ReviewRequest{ID: "r", Dir: worktree, Packet: review.Packet{Diffs: []review.FileDiff{{Path: "a", Text: "+x\n"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	status := func() track.Status {
+		t.Helper()
+		trains, err := f.svc.Trains(ctx, "r")
+		if err != nil || len(trains) != 1 {
+			t.Fatalf("trains %+v, %v", trains, err)
+		}
+		return trains[0].Status
+	}
+	status()
+	if len(panes.keys) != 0 {
+		t.Fatalf("keys %q pressed with no question on the screen", panes.keys)
+	}
+	panes.screen = "⚠ MCP Server Approval Required\n• playwright-desktop (command: npx)\n[a] Approve all servers\n[c] Continue without approval\n[q] Quit"
+	if got := status(); got == track.ActionRequired {
+		t.Error("action required before the answer had time to apply")
+	}
+	if want := []string{panes.state.Pane + " c"}; !slices.Equal(panes.keys, want) {
+		t.Fatalf("keys %q, want only %q: never approve", panes.keys, want)
+	}
+	now = now.Add(declineGrace + time.Second)
+	if got := status(); got != track.ActionRequired {
+		t.Errorf("status %s with the question still shown; want action required", got.ID)
+	}
+	if len(panes.keys) != 1 {
+		t.Errorf("keys %q; the question is declined once a run", panes.keys)
 	}
 }

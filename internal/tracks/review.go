@@ -48,6 +48,8 @@ type ReviewerPanes interface {
 	RespawnReviewer(pane, dir, command string) error
 	// CaptureReviewer is what the reviewer's pane shows.
 	CaptureReviewer(pane string) (string, error)
+	// KeyReviewer presses key in the reviewer's pane.
+	KeyReviewer(pane, key string) error
 }
 
 // ReviewerState is a track's reviewer: its handle, its pane, "" for

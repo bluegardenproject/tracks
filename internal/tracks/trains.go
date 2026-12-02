@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/agents/claude"
+	"github.com/bluegardenproject/tracks/internal/agents/cursor"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/train"
@@ -110,6 +112,11 @@ func (s *Service) reviewerTrain(id string, run reviewerRunState) (train.Train, b
 			f.AsksTrust = claude.AsksTrust(screen)
 		}
 	}
+	// Only the reviewer's: a plugin's train may use the MCP servers a
+	// repo configures, and its user answers the question.
+	if run.agent == train.Reviewer && f.Pane && !f.Exited && run.sessErr == nil && run.sess.Engine == agents.Cursor.ID {
+		f.AsksApproval = s.declineMCP(run)
+	}
 	var (
 		status, outcome track.Status
 		ok              bool
@@ -148,6 +155,33 @@ func pluginTrainOutcome(id string) track.Status {
 		return track.ActionRequired
 	}
 	return train.StatusOf(id)
+}
+
+// declineGrace is how long Cursor's MCP approval question may stay on a
+// reviewer's screen after Tracks declined it, while Cursor applies the
+// answer, before it counts as waiting for someone.
+const declineGrace = 5 * time.Second
+
+// declineMCP answers "Continue without approval" once to Cursor's MCP
+// approval question on run's reviewer screen: the reviewer reads and
+// needs no server, and one the repo configures is a command from the
+// code under review. It reports whether the question is still there
+// after, or couldn't be answered, so the reviewer waits for someone.
+func (s *Service) declineMCP(run reviewerRunState) bool {
+	screen, err := s.Reviewers.CaptureReviewer(run.r.Pane)
+	if err != nil || !cursor.AsksMCPApproval(screen) {
+		return false
+	}
+	s.declinedMu.Lock()
+	defer s.declinedMu.Unlock()
+	if at, ok := s.declined[run.run]; ok {
+		return s.now().Sub(at) >= declineGrace
+	}
+	if s.declined == nil {
+		s.declined = map[string]time.Time{}
+	}
+	s.declined[run.run] = s.now()
+	return s.Reviewers.KeyReviewer(run.r.Pane, cursor.DeclineMCPKey) != nil
 }
 
 // EndTrain ends track id's train handle and closes its pane, as its End
