@@ -1,0 +1,112 @@
+package claude
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/bluegardenproject/tracks/internal/agents"
+)
+
+func TestMCPToolPrefix(t *testing.T) {
+	tests := map[string]string{
+		"figma":                   "mcp__figma",
+		"datadog":                 "mcp__datadog",
+		"my-server_1":             "mcp__my-server_1",
+		"claude.ai Datadog":       "mcp__claude_ai_Datadog",
+		"claude.ai Atlassian MCP": "mcp__claude_ai_Atlassian_MCP",
+		"claude.ai Google Drive":  "mcp__claude_ai_Google_Drive",
+	}
+	for in, want := range tests {
+		if got := MCPToolPrefix(in); got != want {
+			t.Errorf("MCPToolPrefix(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestMatchMCPServer(t *testing.T) {
+	cases := []struct {
+		req  string
+		name string
+		want bool
+	}{
+		{"datadog", "datadog", true},
+		{"datadog", "Datadog", true},
+		{"datadog", "claude.ai Datadog", true},
+		{"datadog", "claude.ai datadog", true},
+		{"datadog", "claude.ai Slack", false},
+		{"datadog", "figma", false},
+		{"datadog", "datadog-eu", false},
+	}
+	for _, tc := range cases {
+		got := MatchMCPServer(tc.req, agents.MCPServer{Name: tc.name})
+		if got != tc.want {
+			t.Errorf("MatchMCPServer(%q, %q) = %v, want %v", tc.req, tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestResolveMCP(t *testing.T) {
+	servers := []agents.MCPServer{
+		{Name: "figma", Status: "✔ Connected", State: agents.MCPReady},
+		{Name: "claude.ai Datadog", Status: "✔ Connected", State: agents.MCPReady},
+		{Name: "claude.ai Slack", Status: "✔ Connected", State: agents.MCPReady},
+		{Name: "claude.ai Allium", Status: "! Needs authentication", State: agents.MCPAttention},
+	}
+
+	allowed, disallowed, err := ResolveMCP([]string{"datadog"}, servers)
+	if err != nil {
+		t.Fatalf("ResolveMCP: %v", err)
+	}
+	if !slices.Equal(allowed, []string{"mcp__claude_ai_Datadog"}) {
+		t.Errorf("allowed = %v, want [mcp__claude_ai_Datadog]", allowed)
+	}
+	wantDisallowed := []string{"mcp__claude_ai_Allium", "mcp__claude_ai_Slack", "mcp__figma"}
+	if !slices.Equal(disallowed, wantDisallowed) {
+		t.Errorf("disallowed = %v, want %v", disallowed, wantDisallowed)
+	}
+
+	// Missing server is refused.
+	if _, _, err := ResolveMCP([]string{"sentry"}, servers); err == nil || !strings.Contains(err.Error(), "sentry") {
+		t.Errorf("missing server err = %v, want error naming sentry", err)
+	}
+
+	// Unauthenticated server is refused.
+	if _, _, err := ResolveMCP([]string{"allium"}, servers); err == nil || !strings.Contains(err.Error(), "Needs authentication") {
+		t.Errorf("unauthenticated server err = %v, want error saying Needs authentication", err)
+	}
+
+	// No required servers blocks all configured servers.
+	allowed, disallowed, err = ResolveMCP(nil, servers)
+	if err != nil {
+		t.Fatalf("ResolveMCP(nil): %v", err)
+	}
+	if len(allowed) != 0 || len(disallowed) != 4 {
+		t.Errorf("ResolveMCP(nil) = %v, %v; want 0 allowed, 4 disallowed", allowed, disallowed)
+	}
+}
+
+func TestTrainLine(t *testing.T) {
+	cmd := string(TrainLine("claude", "sonnet", "/tmp/settings.json", "/tmp/mcp.json", "/tmp/brief.md", "investigate errors", "read", []string{"mcp__claude_ai_Slack", "mcp__figma"}))
+	for _, want := range []string{
+		"'claude'",
+		"'investigate errors'",
+		"--permission-mode 'default'",
+		"--tools 'Read,Grep,Glob'",
+		"--disallowedTools 'Edit,Write,NotebookEdit,Bash,ExitPlanMode,mcp__claude_ai_Slack,mcp__figma'",
+		"--mcp-config '/tmp/mcp.json'",
+		"--append-system-prompt-file '/tmp/brief.md'",
+		"--model 'sonnet'",
+		"--settings '/tmp/settings.json'",
+	} {
+		if !strings.Contains(cmd, want) {
+			t.Errorf("TrainLine missing %q:\n%s", want, cmd)
+		}
+	}
+	if strings.Contains(cmd, "--strict-mcp-config") {
+		t.Errorf("TrainLine must not pass --strict-mcp-config:\n%s", cmd)
+	}
+	if strings.Contains(cmd, "--permission-mode 'plan'") {
+		t.Errorf("TrainLine must not use plan mode:\n%s", cmd)
+	}
+}

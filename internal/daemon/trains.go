@@ -4,7 +4,21 @@ import (
 	"context"
 
 	"github.com/bluegardenproject/tracks/internal/rpc"
+	"github.com/bluegardenproject/tracks/internal/tracks"
 )
+
+// trainStart starts a plugin train on a track.
+func (c Config) trainStart(ctx context.Context, call *rpc.Call) (any, error) {
+	var p rpc.TrainStartParams
+	if err := call.Decode(&p); err != nil {
+		return nil, err
+	}
+	started, err := c.Tracks.StartTrain(ctx, tracks.TrainStartRequest{ID: p.ID, Kind: p.Kind, Task: p.Task})
+	if err != nil {
+		return nil, err
+	}
+	return rpc.TrainStartResult{Handle: started.Handle, Kind: started.Kind, Engine: started.Engine}, nil
+}
 
 // trainList lists a track's trains with their status.
 func (c Config) trainList(ctx context.Context, call *rpc.Call) (any, error) {

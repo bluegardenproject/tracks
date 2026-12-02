@@ -32,6 +32,9 @@ func (a Agent) Name() string {
 	if a == "" {
 		return ""
 	}
+	if strings.Contains(string(a), "/") {
+		return string(a)
+	}
 	return strings.ToUpper(string(a[:1])) + string(a[1:])
 }
 
@@ -67,6 +70,8 @@ type Train struct {
 	Held bool
 	// Asking says a question to it waits for its answer.
 	Asking bool
+	// ReadsRelay says this train reads relay messages addressed to it.
+	ReadsRelay bool
 }
 
 // PRsSettled reports whether prs are all merged or closed, with at

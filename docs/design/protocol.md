@@ -383,6 +383,13 @@ across its versions.
    approval, the Plugins tab).
 4. On 3: a registry of train kinds and one of track types, in place of
    the hard-coded `train.Reviewer` and `track.Kinds`.
+   - Built (train kinds): `defaults` on train components (protocol 1.1);
+     `train.Registry` combining the built-in reviewer with enabled,
+     approved plugins' `<plugin>/<train>` components; `tracks train start`
+     and the `train_start` MCP tool (track agents only); Claude-only
+     execution with live-loaded manifests/briefs, approval checks on
+     start, per-instance train tokens (`agent_tokens.holder`), and
+     `requires_mcp` matching/blocking. Track types are next.
 5. On 2 and 4: the gateway for plugins' MCP servers, then context
    providers, then event handlers.
 6. The first plugins, in `tracks-plugins`: the Investigator, the
@@ -392,9 +399,13 @@ across its versions.
 
 ## Open
 
-- Whether a plugin train gets all the user's MCP servers, as an ordinary
-  session does, or only those its manifest names: the user's servers
-  are the plugin's and the user's business, not Tracks'.
+- Decided (2026-12-02): a plugin train gets Tracks' MCP server (for the
+  relay) and only the user's MCP servers its manifest names in
+  `requires_mcp`; every other configured server is blocked with
+  `--disallowedTools mcp__<server>` (running without
+  `--strict-mcp-config` so `claude.ai` connectors stay available, and
+  using `--tools Read,Grep,Glob` + `--disallowedTools` instead of
+  `--permission-mode plan`, which blocks `mcp__tracks__*` calls).
 - OAuth for remote MCP servers behind the gateway.
 - Follow-up discussion: sandboxing plugins' code and command-running
   trains, Sandcat among the options ("Not in scope, yet").

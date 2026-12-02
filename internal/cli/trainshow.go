@@ -30,7 +30,7 @@ func newTrainShowCmd() *cobra.Command {
 			"on; End train ends it. It returns once the overlay closes. For the user: an agent doesn't run it.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if os.Getenv(review.EnvMarker) != "" {
+			if os.Getenv(review.EnvMarker) != "" || os.Getenv("TRACKS_TRAIN") != "" {
 				return fmt.Errorf("%w: a train doesn't open trains", review.ErrAlreadyReviewing)
 			}
 			id, err := trainTrack("train show", id)

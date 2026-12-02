@@ -2,13 +2,29 @@ package rpc
 
 import "context"
 
-// TrainList lists a track's trains; TrainEnd ends one of them.
+// TrainStart starts a plugin train; TrainList lists a track's trains;
+// TrainEnd ends one of them.
 const (
-	TrainList = "train-list"
-	TrainEnd  = "train-end"
+	TrainStart = "train-start"
+	TrainList  = "train-list"
+	TrainEnd   = "train-end"
 	// Signals is what a track's Platform shows under Signals.
 	Signals = "signals"
 )
+
+// TrainStartParams starts a train of Kind with Task on track ID.
+type TrainStartParams struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Task string `json:"task"`
+}
+
+// TrainStartResult is the train TrainStart started.
+type TrainStartResult struct {
+	Handle string `json:"handle"`
+	Kind   string `json:"kind"`
+	Engine string `json:"engine"`
+}
 
 // TrainListParams names the track whose trains to list.
 type TrainListParams struct {
@@ -43,6 +59,12 @@ type TrainListResult struct {
 type TrainEndParams struct {
 	ID     string `json:"id"`
 	Handle string `json:"handle"`
+}
+
+// TrainStart starts a plugin train of kind with task on track id.
+func (c Client) TrainStart(ctx context.Context, id, kind, task string) (TrainStartResult, error) {
+	var r TrainStartResult
+	return r, c.Call(ctx, TrainStart, TrainStartParams{ID: id, Kind: kind, Task: task}, &r, nil)
 }
 
 // TrainList is track id's trains.

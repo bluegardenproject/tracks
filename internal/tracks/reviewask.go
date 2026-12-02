@@ -31,6 +31,10 @@ type reviewSession struct {
 	// Tracks is the tracks command the reviewer's pane runs; "" in a
 	// review started before it was kept.
 	Tracks string `json:"tracks,omitempty"`
+	// Plugin train metadata (empty for built-in reviewers).
+	Lifecycle  string   `json:"lifecycle,omitempty"`
+	ReadsRelay bool     `json:"reads_relay,omitempty"`
+	Sends      []string `json:"sends,omitempty"`
 }
 
 func (r reviewSession) save(dir string) error {

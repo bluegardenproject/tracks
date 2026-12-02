@@ -42,25 +42,27 @@ func (s *Service) Trains(ctx context.Context, id string) ([]train.Train, error) 
 	return s.reviewerTrains(id, runs), nil
 }
 
-// reviewerRunState is what a reviewer's pane and run say of it.
+// reviewerRunState is what a train's pane and run say of it.
 type reviewerRunState struct {
 	r       ReviewerState
 	facts   train.ReviewerFacts
 	sess    reviewSession
 	sessErr error
 	handle  string
+	agent   train.Agent
 	target  string
-	// run names the review run, for telling a train waiting on the
+	outcome string
+	// run names the train run, for telling a train waiting on the
 	// user once a run.
 	run string
 }
 
-// reviewerRuns are the runs of track id's reviewers whose panes are
+// reviewerRuns are the runs of track id's trains whose panes are
 // panes, by handle. A pane without a run in its folder, read before a
-// review started or ended, has none, so it's no train. The caller holds
+// train started or ended, has none, so it's no train. The caller holds
 // s.reviewMu.
 func (s *Service) reviewerRuns(id string, panes []ReviewerState) ([]reviewerRunState, error) {
-	states, err := s.trainStates(id, train.Reviewer)
+	states, err := s.trainStates(id, "")
 	if err != nil {
 		return nil, err
 	}
@@ -71,8 +73,12 @@ func (s *Service) reviewerRuns(id string, panes []ReviewerState) ([]reviewerRunS
 			continue
 		}
 		r := panes[i]
+		target := ""
+		if st.Agent == train.Reviewer {
+			target = reviewTarget(st.Dir)
+		}
 		run := reviewerRunState{r: r, facts: train.ReviewerFacts{Pane: true, Exited: r.Exited}, handle: st.Handle,
-			target: reviewTarget(st.Dir), run: st.Run}
+			agent: st.Agent, target: target, outcome: readTrim(filepath.Join(st.Dir, "report.outcome")), run: st.Run}
 		if b, err := os.ReadFile(filepath.Join(st.Dir, "report.md")); err == nil {
 			run.facts.Report = string(b)
 		}
@@ -83,7 +89,7 @@ func (s *Service) reviewerRuns(id string, panes []ReviewerState) ([]reviewerRunS
 	return out, nil
 }
 
-// reviewerTrains are track id's trains from its reviewers' runs.
+// reviewerTrains are track id's trains from its trains' runs.
 func (s *Service) reviewerTrains(id string, runs []reviewerRunState) []train.Train {
 	var out []train.Train
 	for _, run := range runs {
@@ -94,7 +100,7 @@ func (s *Service) reviewerTrains(id string, runs []reviewerRunState) []train.Tra
 	return out
 }
 
-// reviewerTrain is the train of track id's reviewer on run.
+// reviewerTrain is the train of track id on run.
 func (s *Service) reviewerTrain(id string, run reviewerRunState) (train.Train, bool) {
 	f := run.facts
 	// Claude asks for trust as it starts, before any report: a report
@@ -104,12 +110,44 @@ func (s *Service) reviewerTrain(id string, run reviewerRunState) (train.Train, b
 			f.AsksTrust = claude.AsksTrust(screen)
 		}
 	}
-	status, outcome, ok := train.ReviewerStatus(f)
+	var (
+		status, outcome track.Status
+		ok              bool
+	)
+	if run.agent == train.Reviewer {
+		status, outcome, ok = train.ReviewerStatus(f)
+	} else {
+		status, ok = pluginTrainStatus(f)
+		outcome = pluginTrainOutcome(run.outcome)
+	}
 	if !ok {
 		return train.Train{}, false
 	}
-	return train.Train{Track: id, Handle: run.handle, Agent: train.Reviewer, Engine: engineName(run.sess),
-		Target: run.target, Status: status, Outcome: outcome, Held: s.heldFrom(id, run.handle), Asking: f.Asking}, true
+	return train.Train{Track: id, Handle: run.handle, Agent: run.agent, Engine: engineName(run.sess),
+		Target: run.target, Status: status, Outcome: outcome, Held: s.heldFrom(id, run.handle), Asking: f.Asking,
+		ReadsRelay: run.sess.ReadsRelay}, true
+}
+
+func pluginTrainStatus(f train.ReviewerFacts) (track.Status, bool) {
+	if !f.Pane {
+		return track.Status{}, false
+	}
+	switch {
+	case f.Exited && f.Report == "":
+		return track.Exited, true
+	case f.Report != "":
+		return track.Done, true
+	case f.AsksTrust:
+		return track.ActionRequired, true
+	}
+	return track.Active, true
+}
+
+func pluginTrainOutcome(id string) track.Status {
+	if id == "needs-input" {
+		return track.ActionRequired
+	}
+	return train.StatusOf(id)
 }
 
 // EndTrain ends track id's train handle and closes its pane, as its End
@@ -133,7 +171,6 @@ func (s *Service) EndTrain(ctx context.Context, id, handle string) (string, erro
 	if err != nil {
 		return t.Name, Problem(fmt.Sprintf("%s: %v. tracks train list lists them.", t.Name, err))
 	}
-	// Reviewers are its only trains.
 	return s.CloseReviewer(ctx, id, h)
 }
 

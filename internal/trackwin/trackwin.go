@@ -26,6 +26,8 @@ const (
 	RoleCheck = "check"
 	// RoleReviewer is a track's reviewer, in a train's session.
 	RoleReviewer = "reviewer"
+	// RoleTrain is a plugin train, in a train's session.
+	RoleTrain = "train"
 )
 
 // StateOption is the pane option a pane's own script keeps its state

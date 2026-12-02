@@ -86,12 +86,15 @@ type claudeMatcher struct {
 // for it: Claude's sandbox blocks Unix sockets, so the agent's tracks
 // commands couldn't reach the daemon.
 func claudeSettings(command, socket string) map[string]any {
-	hooks := map[string][]claudeMatcher{}
-	for _, h := range claudeHooks {
-		hooks[h.event] = append(hooks[h.event], claudeMatcher{Matcher: h.matcher,
-			Hooks: []claudeHandler{{Type: "command", Command: command, Timeout: Timeout}}})
+	settings := map[string]any{}
+	if command != "" {
+		hooks := map[string][]claudeMatcher{}
+		for _, h := range claudeHooks {
+			hooks[h.event] = append(hooks[h.event], claudeMatcher{Matcher: h.matcher,
+				Hooks: []claudeHandler{{Type: "command", Command: command, Timeout: Timeout}}})
+		}
+		settings["hooks"] = hooks
 	}
-	settings := map[string]any{"hooks": hooks}
 	if socket != "" {
 		settings["sandbox"] = map[string]any{"network": map[string]any{"allowUnixSockets": []string{socket}}}
 	}

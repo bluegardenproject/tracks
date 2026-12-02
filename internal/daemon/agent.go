@@ -9,12 +9,28 @@ import (
 	"github.com/bluegardenproject/tracks/internal/tracks"
 )
 
-// agentCalls are the calls an agent's token opens: those tracks mcp's
-// tools make.
+// agentCalls are the calls a track's agent token opens: those tracks
+// mcp's tools make.
 var agentCalls = map[string]bool{
 	rpc.Agent: true, rpc.RelaySend: true, rpc.RelayRead: true, rpc.RelayWait: true, rpc.RelayWho: true,
 	rpc.Servers: true, rpc.Check: true, rpc.Checks: true, rpc.Decide: true, rpc.MergePlanPropose: true,
-	rpc.PRComment: true, rpc.PRReply: true,
+	rpc.PRComment: true, rpc.PRReply: true, rpc.TrainStart: true,
+}
+
+// trainCalls are the calls a plugin train's token opens: relay only.
+var trainCalls = map[string]bool{
+	rpc.Agent: true, rpc.RelaySend: true, rpc.RelayRead: true, rpc.RelayWait: true, rpc.RelayWho: true,
+}
+
+type holderKey struct{}
+
+func withHolder(ctx context.Context, holder string) context.Context {
+	return context.WithValue(ctx, holderKey{}, holder)
+}
+
+func callHolder(ctx context.Context) string {
+	h, _ := ctx.Value(holderKey{}).(string)
+	return h
 }
 
 // agentHandlers are handlers, each answering a call that carries an
@@ -27,12 +43,17 @@ func (c Config) agentHandlers(handlers map[string]rpc.Handler) map[string]rpc.Ha
 			if call.Token == "" {
 				return h(ctx, call)
 			}
-			if !agentCalls[method] {
-				return nil, tracks.Problem(fmt.Sprintf("An agent's token doesn't open %s.", method))
-			}
-			id, err := c.Tracks.AgentTrack(ctx, call.Token)
+			id, holder, err := c.Tracks.AgentIdentity(ctx, call.Token)
 			if err != nil {
 				return nil, err
+			}
+			if holder != "" {
+				if !trainCalls[method] {
+					return nil, tracks.Problem(fmt.Sprintf("A train's token doesn't open %s.", method))
+				}
+				ctx = withHolder(ctx, holder)
+			} else if !agentCalls[method] {
+				return nil, tracks.Problem(fmt.Sprintf("An agent's token doesn't open %s.", method))
 			}
 			if call.Params, err = withID(call.Params, id); err != nil {
 				return nil, err

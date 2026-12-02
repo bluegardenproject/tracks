@@ -65,6 +65,17 @@ func TestCheck(t *testing.T) {
 			m.Engines = []string{"cursor"}
 			m.Components[0].Defaults = &Defaults{Engine: "claude"}
 		}, "components[0].defaults.engine", "isn't one of the plugin's engines (cursor)"},
+		{"train defaults valid", func(m *Manifest) {
+			m.Engines = []string{"claude"}
+			m.Components[1].Defaults = &Defaults{Engine: "claude", Model: "sonnet"}
+		}, "", ""},
+		{"train default engine not in plugin engines", func(m *Manifest) {
+			m.Engines = []string{"claude"}
+			m.Components[1].Defaults = &Defaults{Engine: "cursor", Model: "sonnet"}
+		}, "components[1].defaults.engine", "isn't one of the plugin's engines (claude)"},
+		{"train default engine unknown", func(m *Manifest) {
+			m.Components[1].Defaults = &Defaults{Engine: "vim"}
+		}, "components[1].defaults.engine", "isn't one of the plugin's engines (claude or cursor)"},
 		{"train field on a track", func(m *Manifest) { m.Components[0].Permissions = "read" }, "components[0].permissions", "train components only"},
 		{"track field on a train", func(m *Manifest) { m.Components[1].Base = "plan" }, "components[1].base", "track components only"},
 		{"no lifecycle", func(m *Manifest) { m.Components[1].Lifecycle = "" }, "components[1].lifecycle", "is missing"},

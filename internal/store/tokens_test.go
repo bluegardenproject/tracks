@@ -51,3 +51,34 @@ func TestAgentTokens(t *testing.T) {
 		t.Errorf("a deleted track's token: %v, want ErrNotFound", err)
 	}
 }
+
+func TestTrainTokens(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "tracks.db"))
+	if err := s.AddTrack(ctx, track.Track{ID: "a", Kind: track.Work, Name: "a", Engine: "claude", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAgentToken(ctx, "a", "h-track"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTrainToken(ctx, "a", "investigate-123456", "h-train"); err != nil {
+		t.Fatal(err)
+	}
+	id, holder, err := s.AgentIdentity(ctx, "h-track")
+	if err != nil || id != "a" || holder != "" {
+		t.Errorf("AgentIdentity(h-track) = %q, %q, %v; want a, \"\"", id, holder, err)
+	}
+	id, holder, err = s.AgentIdentity(ctx, "h-train")
+	if err != nil || id != "a" || holder != "investigate-123456" {
+		t.Errorf("AgentIdentity(h-train) = %q, %q, %v; want a, investigate-123456", id, holder, err)
+	}
+	if err := s.DropTrainToken(ctx, "a", "investigate-123456"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AgentIdentity(ctx, "h-train"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("dropped train token: %v, want ErrNotFound", err)
+	}
+	if id, err := s.AgentToken(ctx, "h-track"); err != nil || id != "a" {
+		t.Errorf("track token affected by DropTrainToken: %q, %v", id, err)
+	}
+}

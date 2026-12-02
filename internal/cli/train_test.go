@@ -47,3 +47,18 @@ func TestPlatformEntries(t *testing.T) {
 		t.Errorf("entries %+v, %v", got, err)
 	}
 }
+
+func TestReadTrainTask(t *testing.T) {
+	if got, err := readTrainTask(strings.NewReader(""), "check logs", ""); err != nil || got != "check logs" {
+		t.Errorf("inline task = %q, %v", got, err)
+	}
+	if got, err := readTrainTask(strings.NewReader("from stdin\n"), "", "-"); err != nil || got != "from stdin\n" {
+		t.Errorf("stdin task = %q, %v", got, err)
+	}
+	if _, err := readTrainTask(strings.NewReader(""), "a", "-"); err == nil {
+		t.Error("both --task and --task-file should fail")
+	}
+	if _, err := readTrainTask(strings.NewReader("   "), "", "-"); err == nil {
+		t.Error("empty task should fail")
+	}
+}

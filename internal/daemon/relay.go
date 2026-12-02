@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/bluegardenproject/tracks/internal/relay"
@@ -8,14 +9,23 @@ import (
 )
 
 // The relay's calls come from a track's agent, which reads as the
-// track, and from the Relay Station, which reads for the user.
+// track, from a plugin train, which sends and reads as its handle, and
+// from the Relay Station, which reads for the user.
 
 func (c Config) relaySend(ctx context.Context, call *rpc.Call) (any, error) {
 	var p rpc.RelaySendParams
 	if err := call.Decode(&p); err != nil {
 		return nil, err
 	}
-	m, err := c.Tracks.RelaySend(ctx, p.ID, p.To, p.Kind, p.Body, p.Fields)
+	var (
+		m   relay.Message
+		err error
+	)
+	if holder := callHolder(ctx); holder != "" {
+		m, err = c.Tracks.TrainRelaySend(ctx, p.ID, holder, p.To, p.Kind, p.Body, p.Fields)
+	} else {
+		m, err = c.Tracks.RelaySend(ctx, p.ID, p.To, p.Kind, p.Body, p.Fields)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -27,6 +37,10 @@ func (c Config) relayRead(ctx context.Context, call *rpc.Call) (any, error) {
 	if err := call.Decode(&p); err != nil {
 		return nil, err
 	}
+	if holder := callHolder(ctx); holder != "" {
+		msgs, err := c.Tracks.TrainRelayRead(ctx, p.ID, holder)
+		return rpc.RelayMessages{Messages: msgs}, err
+	}
 	msgs, err := c.Tracks.RelayRead(ctx, p.ID, relay.TrackHandle)
 	return rpc.RelayMessages{Messages: msgs}, err
 }
@@ -36,7 +50,7 @@ func (c Config) relayShow(ctx context.Context, call *rpc.Call) (any, error) {
 	if err := call.Decode(&p); err != nil {
 		return nil, err
 	}
-	m, err := c.Tracks.RelayShow(ctx, p.ID, relay.TrackHandle, p.Msg)
+	m, err := c.Tracks.RelayShow(ctx, p.ID, cmp.Or(callHolder(ctx), relay.TrackHandle), p.Msg)
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +73,10 @@ func (c Config) relayWait(ctx context.Context, call *rpc.Call) (any, error) {
 		}
 		cancel()
 	}()
+	if holder := callHolder(ctx); holder != "" {
+		msgs, err := c.Tracks.TrainRelayWait(ctx, p.ID, holder)
+		return rpc.RelayMessages{Messages: msgs}, err
+	}
 	msgs, err := c.Tracks.RelayWait(ctx, p.ID, relay.TrackHandle)
 	return rpc.RelayMessages{Messages: msgs}, err
 }
