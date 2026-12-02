@@ -57,7 +57,8 @@ func (w *Worktrees) restore(ctx context.Context, r track.Repo, review Review, pr
 	// refuse the same path.
 	_ = primary.PruneWorktrees(ctx)
 	if review.Ref != "" {
-		return w.add(ctx, r, review, progress)
+		_, err := w.add(ctx, r, review, false, progress)
+		return err
 	}
 	defer w.lock(r.Path)()
 	found, err := primary.BranchExists(ctx, r.Branch)

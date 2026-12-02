@@ -19,14 +19,14 @@ const Prefix = "side"
 func Is(t track.Track) bool { return t.Side != "" && t.Parent != "" }
 
 // Settled reports whether side track t leaves its main track free to
-// end: it ended, and its pull requests are merged or closed, or it
-// opened none.
+// end: it ended, and its own pull requests are merged or closed, or it
+// opened none. Attached PRs never make a side track unsettled.
 func Settled(t track.Track) bool {
 	if t.Open() {
 		return false
 	}
 	for _, pr := range t.PRs {
-		if !pr.State.Settled() {
+		if !pr.Attached() && !pr.State.Settled() {
 			return false
 		}
 	}
@@ -82,23 +82,23 @@ func OnMerge(t track.Track, url string) (end bool, why string) {
 	}
 }
 
-// openPRs are the numbers of t's pull requests not merged or closed,
-// but the one at except, if any.
+// openPRs are the numbers of t's own pull requests not merged or
+// closed, but the one at except, if any.
 func openPRs(t track.Track, except string) []string {
 	var open []string
 	for _, pr := range t.PRs {
-		if !pr.State.Settled() && (except == "" || pr.URL != except) {
+		if !pr.Attached() && !pr.State.Settled() && (except == "" || pr.URL != except) {
 			open = append(open, fmt.Sprintf("#%d", pr.Number))
 		}
 	}
 	return open
 }
 
-// HasPR reports whether one of sides has the pull request at url.
+// HasPR reports whether one of sides owns the pull request at url.
 func HasPR(sides []track.Track, url string) bool {
 	for _, t := range sides {
 		for _, pr := range t.PRs {
-			if pr.URL == url {
+			if !pr.Attached() && pr.URL == url {
 				return true
 			}
 		}

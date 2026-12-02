@@ -275,11 +275,11 @@ func (s *Service) setDeferredTrains(id string, handles map[string]bool) {
 	s.endingTrains[id] = handles
 }
 
-// ownPRs are t's pull requests, without its side tracks' echoes.
+// ownPRs are t's own pull requests, without attached PRs or its side tracks' echoes.
 func ownPRs(ctx context.Context, echo *echoes, t track.Track) []track.PR {
 	var out []track.PR
 	for _, pr := range t.PRs {
-		if !echo.of(ctx, t.ID, pr.URL) {
+		if !pr.Attached() && !echo.of(ctx, t.ID, pr.URL) {
 			out = append(out, pr)
 		}
 	}

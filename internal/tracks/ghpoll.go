@@ -32,6 +32,7 @@ type PRFacts struct {
 	Threads         int
 	Allowed         mergeplan.AllowedMethods
 	HasMergeCommits bool
+	IsFork          bool
 }
 
 // Answer is GitHub's answer to a Query: each branch's PRs, and each PR
@@ -53,7 +54,7 @@ const pollChunk = 25
 // defines another.
 const (
 	prFragment = `fragment pr on PullRequest {
-  url state isDraft mergeable baseRefName headRefOid headRefName
+  url state isDraft mergeable baseRefName headRefOid headRefName isCrossRepository
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
     __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } }
 }
@@ -98,13 +99,14 @@ func quote(s string) string {
 
 // gqlPR is a PR in a poll's answer.
 type gqlPR struct {
-	URL       string `json:"url"`
-	State     string `json:"state"`
-	IsDraft   bool   `json:"isDraft"`
-	Mergeable string `json:"mergeable"`
-	Base      string `json:"baseRefName"`
-	Head      string `json:"headRefOid"`
-	HeadRef   string `json:"headRefName"`
+	URL               string `json:"url"`
+	State             string `json:"state"`
+	IsDraft           bool   `json:"isDraft"`
+	Mergeable         string `json:"mergeable"`
+	Base              string `json:"baseRefName"`
+	Head              string `json:"headRefOid"`
+	HeadRef           string `json:"headRefName"`
+	IsCrossRepository bool   `json:"isCrossRepository"`
 	Commits   struct {
 		Nodes []struct {
 			Commit struct {
@@ -145,7 +147,7 @@ func (p gqlPR) facts(viewer string) (PRFacts, bool) {
 	if !ok {
 		return PRFacts{}, false
 	}
-	f := PRFacts{PR: pr}
+	f := PRFacts{PR: pr, IsFork: p.IsCrossRepository}
 	for _, n := range p.History.Nodes {
 		if n.Commit.Parents.TotalCount > 1 {
 			f.HasMergeCommits = true

@@ -148,23 +148,49 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 			working[t.ID] = &t
 		}
 	}
-	// An ended side track's PRs still tell its main track.
+	// An ended side track's own PRs still tell its main track.
 	sides := map[string]*track.Track{}
 	for _, p := range unsettled {
 		f, ok := answer.PRs[p.URL]
 		if !ok || asked[[2]string{p.TrackID, p.URL}] {
 			continue
 		}
-		post := working[p.TrackID]
-		if post == nil {
-			t, seen := sides[p.TrackID]
-			if !seen {
-				if found, err := s.Store.Track(ctx, p.TrackID); err == nil && found.Kind == track.Work && side.Is(found) {
-					t = &found
+		var post *track.Track
+		if p.Attached() {
+			// Skip if detached while the poll was in flight so SavePR doesn't resurrect it.
+			cur, ok := current[p.TrackID]
+			if !ok {
+				if tr, err := s.Store.Track(ctx, p.TrackID); err == nil {
+					cur = tr
 				}
-				sides[p.TrackID] = t
 			}
-			post = t
+			stillAttached := false
+			for _, pr := range cur.PRs {
+				if pr.URL == p.URL && pr.Attached() {
+					stillAttached = true
+					break
+				}
+			}
+			if !stillAttached {
+				continue
+			}
+			// Any open track (Work, Plan, Ask, ...) hears @github events
+			// on its attached PRs; ended tracks do not.
+			if ok {
+				post = &cur
+			}
+		} else {
+			post = working[p.TrackID]
+			if post == nil {
+				t, seen := sides[p.TrackID]
+				if !seen {
+					if found, err := s.Store.Track(ctx, p.TrackID); err == nil && found.Kind == track.Work && side.Is(found) {
+						t = &found
+					}
+					sides[p.TrackID] = t
+				}
+				post = t
+			}
 		}
 		p.State, p.Health, p.CheckedAt = f.State, f.Health, s.now()
 		was, err := s.Store.SavePR(ctx, p.TrackID, p.PR, p.CheckedAt)
@@ -317,16 +343,18 @@ func (s *Service) gitHubRepo(ctx context.Context, path string) (string, error) {
 // what changed when post is the track: an open Work track, or a side
 // track that ended with its PR open, whose main track hears them.
 func (s *Service) prHealth(ctx context.Context, id string, pr track.PR, was track.PRState, post *track.Track, found *pollFound) error {
-	if err := s.dropDone(ctx, pr); err != nil {
-		return err
-	}
-	if pr.State == track.PRMerged && (was == track.PROpen || was == track.PRDraft) {
-		// After the whole poll is saved: a side track stacked on it whose
-		// own PR merged in the same poll has nothing to restack.
-		found.merged = append(found.merged, mergedPR{id, pr})
-	}
-	if pr.State.Settled() && !was.Settled() {
-		found.settled = append(found.settled, settledPR{id, pr.URL})
+	if !pr.Attached() {
+		if err := s.dropDone(ctx, pr); err != nil {
+			return err
+		}
+		if pr.State == track.PRMerged && (was == track.PROpen || was == track.PRDraft) {
+			// After the whole poll is saved: a side track stacked on it whose
+			// own PR merged in the same poll has nothing to restack.
+			found.merged = append(found.merged, mergedPR{id, pr})
+		}
+		if pr.State.Settled() && !was.Settled() {
+			found.settled = append(found.settled, settledPR{id, pr.URL})
+		}
 	}
 	before := pr.Health
 	if !pr.State.Settled() {
@@ -353,13 +381,13 @@ type polledEvent struct {
 }
 
 // tellEvents tells events, which a poll found, once it restacked. A
-// side track whose PR merged is ended first, when Settings → GitHub
+// side track whose own PR merged is ended first, when Settings → GitHub
 // says to, and its merge event says whether it was.
 func (s *Service) tellEvents(ctx context.Context, events []polledEvent) error {
 	var errs []error
 	for _, pe := range events {
 		e := pe.e
-		if e.Kind == eventMerged {
+		if e.Kind == eventMerged && !e.PR.Attached() {
 			e.Body += s.endOnMerge(ctx, pe.t, e.PR)
 		}
 		errs = append(errs, s.githubEvent(ctx, pe.t, e))

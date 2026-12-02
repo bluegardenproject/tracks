@@ -42,7 +42,7 @@ var (
 // main track decided (see docs/design/trains.md, "Side tracks and
 // GitHub's events").
 func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) error {
-	if !side.Is(t) {
+	if e.PR.Attached() || !side.Is(t) {
 		if !t.Open() {
 			return nil
 		}
@@ -194,7 +194,9 @@ func (s *Service) sideEnded(ctx context.Context, t track.Track) error {
 	}
 	prs := map[string]bool{}
 	for _, pr := range t.PRs {
-		prs[pr.URL] = true
+		if !pr.Attached() {
+			prs[pr.URL] = true
+		}
 	}
 	name := gitHubText(cmp.Or(t.Title, t.Name))
 	for _, in := range waiting {

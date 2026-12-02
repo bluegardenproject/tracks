@@ -19,6 +19,8 @@ type Created struct {
 	// DraftPRs are its repos that open pull requests as drafts by
 	// their rule, when it was made.
 	DraftPRs []string
+	// PR is the existing pull request URL a side track took over, if any.
+	PR string
 }
 
 // Create makes the track req asks for, as v1 does: check, ID, session,
@@ -87,6 +89,12 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 	if req.On != "" && !req.Side {
 		return Created{}, Problem("--on stacks side tracks only.")
 	}
+	if req.PR != "" && !req.Side {
+		return Created{}, Problem("--pr takes over a PR in a side track only.")
+	}
+	if req.PR != "" && req.On != "" {
+		return Created{}, Problem("--pr and --on can't be used together.")
+	}
 	var main track.Track
 	if req.Side {
 		done, err := s.makingSide(req.Parent)
@@ -102,6 +110,8 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 	if err != nil {
 		return Created{}, err
 	}
+	var takenPR *PRFacts
+	var takenRepo string
 	if req.Side {
 		if t.Side, err = s.sideHandle(ctx, t.Parent); err != nil {
 			return Created{}, err
@@ -113,6 +123,12 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 				return Created{}, err
 			}
 			if err := s.stack(ctx, &t, lower); err != nil {
+				return Created{}, err
+			}
+		}
+		if req.PR != "" {
+			takenPR, takenRepo, err = s.takeOverPR(ctx, &t, req.PR)
+			if err != nil {
 				return Created{}, err
 			}
 		}
@@ -147,7 +163,19 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 	// Undoing runs to the end even when ctx is cancelled.
 	undo := context.WithoutCancel(ctx)
 	removeWorktrees := func() {
-		_ = s.Worktrees.Remove(undo, t)
+		rollback := t
+		if takenPR != nil {
+			// Don't delete a PR branch on rollback: it may have existed locally before Add.
+			repos := make([]track.Repo, len(t.Repos))
+			copy(repos, t.Repos)
+			for i := range repos {
+				if repos[i].Name == takenRepo {
+					repos[i].Branch = ""
+				}
+			}
+			rollback.Repos = repos
+		}
+		_ = s.Worktrees.Remove(undo, rollback)
 		s.removeHooks(t.ID)
 	}
 
@@ -156,8 +184,12 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 		removeWorktrees()
 		return Created{}, err
 	}
+	sideSpec := s.sideSpec(ctx, t)
+	if takenPR != nil && sideSpec != nil {
+		sideSpec.PR = &agents.SidePR{URL: takenPR.URL, Branch: takenPR.Health.HeadBranch, Repo: takenRepo}
+	}
 	start, err := engine.Command(setup.spec(agents.Spec{
-		Track: t, Program: info.Program, Auto: conf.AutoMode(), DraftPRs: drafts, Side: s.sideSpec(ctx, t),
+		Track: t, Program: info.Program, Auto: conf.AutoMode(), DraftPRs: drafts, Side: sideSpec,
 		SocketDir: s.SocketDir, BinDir: s.BinDir, Setup: s.hasSetup(ctx, t.Repos),
 		DevServers: s.hasDevServers(ctx, t.Repos), Checks: s.checkSpec(ctx, t),
 	}))
@@ -185,9 +217,29 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 		removeWorktrees()
 		return Created{}, fmt.Errorf("save the agent's token: %w", err)
 	}
+	var takenURL string
+	if takenPR != nil {
+		takenURL = takenPR.URL
+		owned := takenPR.PR
+		owned.Role = track.PROwn
+		owned.CheckedAt = s.now()
+		if _, err := s.Store.AddPR(undo, t.ID, owned, owned.CheckedAt); err == nil {
+			_, _ = s.Store.SavePRHealth(undo, t.ID, owned.URL, owned.Health)
+			_, _, _ = s.Store.SavePRThreads(undo, t.ID, owned.URL, takenPR.Threads)
+		}
+		// If the main track had the PR attached, detach it (one owner).
+		if curMain, err := s.Store.Track(undo, main.ID); err == nil {
+			for _, p := range curMain.PRs {
+				if p.URL == owned.URL && p.Attached() {
+					_, _ = s.Store.DeletePR(undo, main.ID, owned.URL)
+					break
+				}
+			}
+		}
+	}
 	s.sideNotice(undo, t, track.Created)
 	s.startEager(undo, t)
-	return Created{Track: t, Window: win, DraftPRs: drafts}, nil
+	return Created{Track: t, Window: win, DraftPRs: drafts, PR: takenURL}, nil
 }
 
 // open opens t's window with the agent start runs, and its Platform;

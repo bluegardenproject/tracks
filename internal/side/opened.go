@@ -25,3 +25,13 @@ func Opened(name, handle string, repos, keepDrafts []string) string {
 	}
 	return out
 }
+
+// OpenedPR is what tracks side new --pr tells the main track's agent:
+// the side track continues the existing PR at prURL on its branch.
+func OpenedPR(name, handle, prURL string, repos []string) string {
+	out := "Opened side track " + name + " (@" + handle + "), taking over " + prURL
+	if len(repos) > 0 {
+		out += " on " + strings.Join(repos, ", ")
+	}
+	return out + ". It works on the PR's branch and reports to you on the relay."
+}

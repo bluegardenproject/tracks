@@ -135,6 +135,15 @@ func (m Model) signalsBody() ([]block, []string) {
 		}
 		blocks = append(blocks, bl)
 	}
+	for _, w := range m.signals.Watching {
+		label := m.item(cutTo(w.PR, inner))
+		watch := m.mutedText("watching")
+		if lipgloss.Width(label)+3+lipgloss.Width(watch) <= inner {
+			blocks = append(blocks, block{lines: []string{label + m.mutedText(" · ") + watch}})
+		} else {
+			blocks = append(blocks, block{lines: []string{label, " " + watch}})
+		}
+	}
 	var notice []string
 	if m.notice != "" && (m.noticeFor == targetCollectSignals || m.noticeFor == targetRelayStation || m.noticeFor == targetSolve) {
 		notice = m.muted(m.notice, inner)

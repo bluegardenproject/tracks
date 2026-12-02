@@ -87,6 +87,12 @@ type PRSignal struct {
 	Sent   bool   `json:"sent,omitempty"`
 }
 
+// WatchedPRSignal is an open attached PR shown under Signals.
+type WatchedPRSignal struct {
+	PR  string `json:"pr"`
+	URL string `json:"url"`
+}
+
 // DecisionSignal is an open decision, as Signals shows it.
 type DecisionSignal struct {
 	Number   int64  `json:"number"`
@@ -95,10 +101,11 @@ type DecisionSignal struct {
 
 // SignalsResult is a track's Signals: its open decisions first.
 type SignalsResult struct {
-	Decisions []DecisionSignal `json:"decisions,omitempty"`
-	PRs       []PRSignal       `json:"prs"`
-	RelayNew  int              `json:"relay_new"`
-	Held      bool             `json:"held,omitempty"`
+	Decisions []DecisionSignal  `json:"decisions,omitempty"`
+	PRs       []PRSignal        `json:"prs"`
+	Watching  []WatchedPRSignal `json:"watching,omitempty"`
+	RelayNew  int               `json:"relay_new"`
+	Held      bool              `json:"held,omitempty"`
 }
 
 // Signals are track id's Signals.

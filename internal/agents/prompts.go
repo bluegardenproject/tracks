@@ -297,12 +297,17 @@ const LinksContract = "" +
 	"could not read a link."
 
 // SideTrack is what a side track's prompt names: its main track, as
-// shown, its own handle on the main track's relay, and its repos built
-// on another track's branch.
+// shown, its own handle on the main track's relay, its repos built
+// on another track's branch, and an existing PR it takes over.
 type SideTrack struct {
 	Main, Handle string
 	Stacked      []Stack
+	PR           *SidePR
 }
+
+// SidePR is an existing pull request a side track takes over: its URL,
+// head branch, and repo name.
+type SidePR struct{ URL, Branch, Repo string }
 
 // Stack is a side track's repo built on another track's branch: Repo,
 // the track it's on (On, as shown), that track's Branch, and the base
@@ -322,14 +327,24 @@ func SideTrackContract(s SideTrack, keepDrafts []string, totalRepos int) string 
 	default:
 		ready = strings.TrimSuffix(ready, ".") + "; " + kept
 	}
-	return "**Side track.** This is a side track of " + s.Main + ", which gave " +
-		"you the task above and follows the work on its relay, where it is " +
-		"@track and you are @" + s.Handle + ". The task asks for a pull " +
+	prPart := "The task asks for a pull " +
 		"request: once the review passes, open it as a **draft** (`gh pr " +
 		"create --draft`), and never mark it ready yourself: " + ready + " " +
 		stacked(s.Stacked) +
 		"Then report to your main track with `tracks relay send --to track " +
-		"--kind report`, the PR's link and the review's outcome on stdin. " +
+		"--kind report`, the PR's link and the review's outcome on stdin. "
+	if s.PR != nil {
+		prPart = "This side track continues existing pull request " + s.PR.URL +
+			" on its branch `" + s.PR.Branch + "` in " + s.PR.Repo +
+			": stay on this branch, push your commits to it to update the PR, " +
+			"and do not create a new branch or open a new pull request. " +
+			"Once the review passes, report to your main track with `tracks relay send --to track " +
+			"--kind report`, the PR's link and the review's outcome on stdin. "
+	}
+	return "**Side track.** This is a side track of " + s.Main + ", which gave " +
+		"you the task above and follows the work on its relay, where it is " +
+		"@track and you are @" + s.Handle + ". " +
+		prPart +
 		"When you are blocked or need a decision the task doesn't settle, " +
 		"ask your main track, not the user: send it a `--kind question` and " +
 		"wait for its answer (`tracks relay wait`) instead of guessing or " +

@@ -357,3 +357,19 @@ func (c Client) PRReply(ctx context.Context, threadID, body string, resolve bool
 	err := c.Call(ctx, PRReply, PRReplyParams{ThreadID: threadID, Body: body, Resolve: resolve}, &r, nil)
 	return r.URL, err
 }
+
+// PRAttach attaches the pull request at prURL to track id for read-only
+// monitoring and returns a summary message.
+func (c Client) PRAttach(ctx context.Context, id, prURL string) (string, error) {
+	var r PRAttachResult
+	err := c.Call(ctx, PRAttach, PRAttachParams{ID: id, URL: prURL}, &r, nil)
+	return r.Message, err
+}
+
+// PRDetach detaches the attached pull request at prURL from track id
+// and returns a summary message.
+func (c Client) PRDetach(ctx context.Context, id, prURL string) (string, error) {
+	var r PRAttachResult
+	err := c.Call(ctx, PRDetach, PRAttachParams{ID: id, URL: prURL}, &r, nil)
+	return r.Message, err
+}

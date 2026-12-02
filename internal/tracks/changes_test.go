@@ -114,6 +114,8 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		{"AddPR", func() error { _, err := w.AddPR(ctx, "a", pr, now); return err }, false},
 		{"SavePR", func() error { _, err := w.SavePR(ctx, "a", merged, now); return err }, true},
 		{"SavePR", func() error { _, err := w.SavePR(ctx, "a", merged, now); return err }, false},
+		{"DeletePR", func() error { _, err := w.DeletePR(ctx, "a", merged.URL); return err }, true},
+		{"DeletePR", func() error { _, err := w.DeletePR(ctx, "a", merged.URL); return err }, false},
 		{"Rename", func() error { return w.Rename(ctx, "gone", "b") }, false},
 		{"SaveDraft", func() error { return w.SaveDraft(ctx, store.Draft{ID: "d", Request: "{}", FailedAt: now}) }, true},
 		{"DeleteDraft", func() error { _, err := w.DeleteDraft(ctx, "d"); return err }, true},
@@ -164,7 +166,7 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 	}
 
 	reads := map[string]bool{"Repos": true, "Track": true, "OpenTracks": true, "EndedTracks": true,
-		"EndedBefore": true, "InterruptedTracks": true, "SideTracks": true, "FilteredTracks": true, "ProxyPorts": true, "Filter": true, "UnsettledPRs": true, "Drafts": true, "Draft": true,
+		"EndedBefore": true, "InterruptedTracks": true, "SideTracks": true, "FilteredTracks": true, "ProxyPorts": true, "Filter": true, "UnsettledPRs": true, "PRTracks": true, "Drafts": true, "Draft": true,
 		"RelayUnread": true, "RelayMessage": true, "RelayLog": true, "RelayUnseen": true,
 		// A write no screen shows, so it needn't notify.
 		"ClaimPorts": true, "SavePRHealth": true, "SavePRThreads": true,

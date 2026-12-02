@@ -186,6 +186,14 @@ func (w watched) SavePR(ctx context.Context, id string, pr track.PR, at time.Tim
 	return was, err
 }
 
+func (w watched) DeletePR(ctx context.Context, id, url string) (bool, error) {
+	deleted, err := w.Store.DeletePR(ctx, id, url)
+	if deleted {
+		w.changes.Notify()
+	}
+	return deleted, err
+}
+
 func (w watched) AddRelayMessage(ctx context.Context, id string, m relay.Message) (relay.Message, error) {
 	m, err := w.Store.AddRelayMessage(ctx, id, m)
 	return m, w.notify(err)

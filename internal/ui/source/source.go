@@ -72,22 +72,26 @@ type Repo struct {
 type PR struct {
 	Repo   string
 	Number int
-	State  string // open, draft, merged, closed
-	URL    string
+	State    string // open, draft, merged, closed
+	URL      string
+	Attached bool
 }
 
-// MainPR is the PR that stands for t: the first one still open, else
-// the last one found.
+// MainPR is the own PR that stands for t: the first one still open,
+// else the last own one found. Attached PRs are ignored.
 func (t Track) MainPR() (PR, bool) {
+	var last PR
+	var hasOwn bool
 	for _, p := range t.PRs {
+		if p.Attached {
+			continue
+		}
 		if p.State == string(track.PROpen) || p.State == string(track.PRDraft) {
 			return p, true
 		}
+		last, hasOwn = p, true
 	}
-	if len(t.PRs) == 0 {
-		return PR{}, false
-	}
-	return t.PRs[len(t.PRs)-1], true
+	return last, hasOwn
 }
 
 // Source lists Station's tracks, and the filter they're under.
@@ -137,7 +141,7 @@ func (d Daemon) Tracks(ctx context.Context) ([]Track, track.Filter, error) {
 		}
 		prs := make([]PR, len(l.PRs))
 		for j, p := range l.PRs {
-			prs[j] = PR{Repo: p.Repo, Number: p.Number, State: string(p.State), URL: p.URL}
+			prs[j] = PR{Repo: p.Repo, Number: p.Number, State: string(p.State), URL: p.URL, Attached: p.Attached()}
 		}
 		engine := l.Engine
 		if e, ok := agents.ByID(l.Engine); ok {

@@ -62,6 +62,9 @@ func (c Config) signals(ctx context.Context, call *rpc.Call) (any, error) {
 	for _, pr := range sig.PRs {
 		out.PRs = append(out.PRs, rpc.PRSignal{Index: pr.Index, PR: pr.PR, Action: pr.Action, Sent: pr.Sent})
 	}
+	for _, w := range sig.Watching {
+		out.Watching = append(out.Watching, rpc.WatchedPRSignal{PR: w.PR, URL: w.URL})
+	}
 	open, err := c.Tracks.Decisions(ctx, p.ID)
 	for _, d := range open {
 		out.Decisions = append(out.Decisions, rpc.DecisionSignal{Number: d.ID, Question: d.Question})

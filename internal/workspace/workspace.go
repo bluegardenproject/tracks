@@ -47,9 +47,17 @@ func (w *Worktrees) Add(ctx context.Context, t track.Track, progress func(string
 		}
 		branch = review.Label
 	} else {
-		var err error
-		if branch, err = freeBranch(ctx, t.Repos, track.Branch(t.ID)); err != nil {
-			return nil, err
+		var needBranch []track.Repo
+		for _, r := range t.Repos {
+			if r.Branch == "" {
+				needBranch = append(needBranch, r)
+			}
+		}
+		if len(needBranch) > 0 {
+			var err error
+			if branch, err = freeBranch(ctx, needBranch, track.Branch(t.ID)); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -61,41 +69,83 @@ func (w *Worktrees) Add(ctx context.Context, t track.Track, progress func(string
 			_ = w.Remove(context.WithoutCancel(ctx), made)
 			return nil, err
 		}
+		existing := t.Kind == track.Work && r.Branch != ""
 		r.Worktree = wtPath
-		r.Branch = branch
-		if err := w.add(ctx, r, review, progress); err != nil {
+		if !existing {
+			r.Branch = branch
+		}
+		preExisting, err := w.add(ctx, r, review, existing, progress)
+		if err != nil {
 			_ = w.Remove(context.WithoutCancel(ctx), made)
 			return nil, err
 		}
-		made.Repos = append(made.Repos, r)
+		rolled := r
+		if preExisting {
+			// Don't delete a local branch that existed before Add.
+			rolled.Branch = ""
+		}
+		made.Repos = append(made.Repos, rolled)
 	}
-	return made.Repos, nil
+	// Return the repos with their actual branches (made may have cleared
+	// Branch for pre-existing local branches solely for rollback safety).
+	out := make([]track.Repo, len(made.Repos))
+	for i, r := range made.Repos {
+		if r.Branch == "" && t.Repos[i].Branch != "" {
+			r.Branch = t.Repos[i].Branch
+		}
+		out[i] = r
+	}
+	return out, nil
 }
 
-func (w *Worktrees) add(ctx context.Context, r track.Repo, review Review, progress func(string)) error {
+func (w *Worktrees) add(ctx context.Context, r track.Repo, review Review, existing bool, progress func(string)) (preExisting bool, err error) {
 	defer w.lock(r.Path)()
 	primary := git.NewPrimaryRepoClient(r.Path)
 	// Reviews diff against origin/<base>, so it is fetched for them too.
 	progress(fmt.Sprintf("Fetching origin/%s in %s…", r.Base, r.Name))
 	if err := primary.FetchWithRetry(ctx, "origin", r.Base); err != nil {
-		return fmt.Errorf("fetch %s in %s: %w", r.Base, r.Name, err)
+		return false, fmt.Errorf("fetch %s in %s: %w", r.Base, r.Name, err)
+	}
+	if existing {
+		progress(fmt.Sprintf("Fetching origin/%s in %s…", r.Branch, r.Name))
+		if err := primary.FetchWithRetry(ctx, "origin", r.Branch); err != nil {
+			return false, fmt.Errorf("fetch %s in %s: %w", r.Branch, r.Name, err)
+		}
+		exists, err := primary.BranchExists(ctx, r.Branch)
+		if err != nil {
+			return false, fmt.Errorf("check branch %s in %s: %w", r.Branch, r.Name, err)
+		}
+		if exists {
+			progress(fmt.Sprintf("Checking out %s in %s…", r.Branch, r.Name))
+			if err := primary.CheckoutWorktree(ctx, r.Worktree, r.Branch); err != nil {
+				return true, fmt.Errorf("check out %s in %s: %w", r.Branch, r.Name, err)
+			}
+			// Fast-forward to origin/<branch> when possible without losing local commits.
+			_, _, _ = (git.ExecRunner{Dir: r.Worktree}).Run(ctx, "merge", "--ff-only", "origin/"+r.Branch)
+			return true, nil
+		}
+		progress(fmt.Sprintf("Creating the worktree for %s on %s…", r.Name, r.Branch))
+		if err := primary.AddWorktreeWithRetry(ctx, r.Worktree, r.Branch, "origin/"+r.Branch); err != nil {
+			return false, fmt.Errorf("create the worktree for %s: %w", r.Name, err)
+		}
+		return false, nil
 	}
 	if review.Ref == "" {
 		progress(fmt.Sprintf("Creating the worktree for %s on %s…", r.Name, r.Branch))
 		if err := primary.AddWorktreeWithRetry(ctx, r.Worktree, r.Branch, "origin/"+r.Base); err != nil {
-			return fmt.Errorf("create the worktree for %s: %w", r.Name, err)
+			return false, fmt.Errorf("create the worktree for %s: %w", r.Name, err)
 		}
-		return nil
+		return false, nil
 	}
 	progress(fmt.Sprintf("Fetching %s in %s…", review.Ref, r.Name))
 	if err := primary.FetchWithRetry(ctx, "origin", review.Ref); err != nil {
-		return fmt.Errorf("fetch %s in %s: %w", review.Ref, r.Name, err)
+		return false, fmt.Errorf("fetch %s in %s: %w", review.Ref, r.Name, err)
 	}
 	progress(fmt.Sprintf("Checking out %s in %s…", review.Label, r.Name))
 	if err := primary.AddWorktreeDetached(ctx, r.Worktree, "FETCH_HEAD"); err != nil {
-		return fmt.Errorf("check out %s in %s: %w", review.Label, r.Name, err)
+		return false, fmt.Errorf("check out %s in %s: %w", review.Label, r.Name, err)
 	}
-	return nil
+	return false, nil
 }
 
 // AddRepo checks r out into Root/<id>/<repo> for a work track on
@@ -115,7 +165,7 @@ func (w *Worktrees) AddRepo(ctx context.Context, id string, r track.Repo, branch
 	}
 	r.Worktree = wtPath
 	r.Branch = branch
-	if err := w.add(ctx, r, Review{}, progress); err != nil {
+	if _, err := w.add(ctx, r, Review{}, false, progress); err != nil {
 		return track.Repo{}, err
 	}
 	return r, nil

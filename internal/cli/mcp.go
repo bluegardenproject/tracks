@@ -385,6 +385,49 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			},
 		},
 		{
+			Name: "pr_attach",
+			Description: "Attach a GitHub pull request this track didn't open for read-only monitoring. Its @github " +
+				"events (CI failures, conflicts, review threads, merged, closed) arrive on this track's relay " +
+				"without running automatic actions.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"url": map[string]any{"type": "string", "description": "the pull request URL (https://github.com/owner/repo/pull/N)"},
+				},
+				"required": []string{"url"},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var a struct {
+					URL string `json:"url"`
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return "", err
+				}
+				return client.PRAttach(ctx, id, a.URL)
+			},
+		},
+		{
+			Name: "pr_detach",
+			Description: "Detach an attached (watched) GitHub pull request from this track. A track's own PR " +
+				"cannot be detached.",
+			Schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"url": map[string]any{"type": "string", "description": "the pull request URL (https://github.com/owner/repo/pull/N)"},
+				},
+				"required": []string{"url"},
+			},
+			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+				var a struct {
+					URL string `json:"url"`
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return "", err
+				}
+				return client.PRDetach(ctx, id, a.URL)
+			},
+		},
+		{
 			Name: "panes_list",
 			Description: "The panes beside this track's agent: terminals, dev servers, setup, checks, each with the number " +
 				"tracks close takes, what runs in it and the ports it listens on.",

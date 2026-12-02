@@ -38,8 +38,8 @@ func newSideCmd() *cobra.Command {
 
 // sideNewFlags are tracks side new's flags.
 type sideNewFlags struct {
-	name, task, taskFile, engine, model, on string
-	repos                                   []string
+	name, task, taskFile, engine, model, on, pr string
+	repos                                       []string
 }
 
 func newSideNewCmd() *cobra.Command {
@@ -71,6 +71,10 @@ func newSideNewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if r.PR != "" {
+				_, err = fmt.Fprintln(c.OutOrStdout(), side.OpenedPR(r.Name, r.Side, r.PR, r.Repos))
+				return err
+			}
 			_, err = fmt.Fprintln(c.OutOrStdout(), side.Opened(r.Name, r.Side, r.Repos, r.KeepDrafts))
 			return err
 		},
@@ -82,6 +86,7 @@ func newSideNewCmd() *cobra.Command {
 		"(default: this track's)")
 	cmd.Flags().StringVar(&f.on, "on", "", "stack it on this track's branch (track) or a side track's (its handle): "+
 		"the repos they share branch from that one's pushed branch, and its pull request goes against it")
+	cmd.Flags().StringVar(&f.pr, "pr", "", "take over an existing pull request: start on its head branch and own the PR")
 	cmd.Flags().StringVar(&f.engine, "engine", "", "the agent CLI: one of `tracks side models`' (default: the one Settings picks for side tracks)")
 	cmd.Flags().StringVar(&f.model, "model", "", "the model, with --engine; only those `tracks side models` lists")
 	return cmd
@@ -103,10 +108,12 @@ func sideRequest(f sideNewFlags, task string) (tracks.Request, error) {
 		return tracks.Request{}, errors.New("a side track needs its task: pass --task or --task-file")
 	case f.model != "" && f.engine == "":
 		return tracks.Request{}, errors.New("--model needs --engine")
+	case f.pr != "" && f.on != "":
+		return tracks.Request{}, errors.New("--pr and --on can't be used together")
 	}
 	return tracks.Request{
 		Kind: track.Work, Name: f.name, Repos: f.repos, Prompt: strings.TrimSpace(task),
-		Engine: f.engine, Model: f.model, NoDraft: true, Side: true, On: f.on,
+		Engine: f.engine, Model: f.model, NoDraft: true, Side: true, On: f.on, PR: strings.TrimSpace(f.pr),
 	}, nil
 }
 

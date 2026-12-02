@@ -89,7 +89,10 @@ func (w *fakeWorktrees) Add(_ context.Context, t track.Track, progress func(stri
 	repos := slices.Clone(t.Repos)
 	if t.Kind.Worktrees() {
 		for i := range repos {
-			repos[i].Worktree, repos[i].Branch = w.path(t.ID, repos[i].Name), track.Branch(t.ID)
+			repos[i].Worktree = w.path(t.ID, repos[i].Name)
+			if repos[i].Branch == "" {
+				repos[i].Branch = track.Branch(t.ID)
+			}
 		}
 	}
 	return repos, nil

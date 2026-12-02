@@ -116,7 +116,7 @@ func (s *Service) threadsEvents(ctx context.Context, t track.Track, counts map[s
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if n == 0 && !pr.Attached() {
 			// Answered: nothing to work through.
 			if err := s.Store.DropInstructions(ctx, pr.URL, instructionKinds(settings.EventReviewThreads)...); err != nil {
 				return err
@@ -124,7 +124,7 @@ func (s *Service) threadsEvents(ctx context.Context, t track.Track, counts map[s
 		}
 		// A main track's copy of its side track's PR: the side track's
 		// tells of it.
-		if e, ok := threadsEvent(pr, was, n); known && ok && t.Kind == track.Work && !echo.of(ctx, t.ID, pr.URL) {
+		if e, ok := threadsEvent(pr, was, n); known && ok && (pr.Attached() || t.Kind == track.Work) && !echo.of(ctx, t.ID, pr.URL) {
 			if err := s.githubEvent(ctx, t, e); err != nil {
 				return err
 			}
@@ -155,17 +155,39 @@ type PRSignal struct {
 	Sent       bool
 }
 
-// prSignals are t's PRs with open comments, as comments counted them.
+// prSignals are t's own PRs with open comments, as comments counted them.
 func prSignals(t track.Track, comments map[string]actions.Comments) []PRSignal {
 	repos := map[string]bool{}
 	for _, pr := range t.PRs {
-		repos[pr.Repo] = true
+		if !pr.Attached() {
+			repos[pr.Repo] = true
+		}
 	}
 	var out []PRSignal
 	for i, pr := range t.PRs {
+		if pr.Attached() {
+			continue
+		}
 		if c := comments[pr.URL]; c.Open > 0 {
 			b := actions.Button{Index: i, Repo: pr.Repo, Number: pr.Number, Comments: c}
 			out = append(out, PRSignal{Index: i, PR: b.PR(len(repos) > 1), Action: b.Action(), Sent: c.Sent})
+		}
+	}
+	return out
+}
+
+// WatchedPR is an open attached PR shown under Signals in the Platform.
+type WatchedPR struct {
+	PR  string
+	URL string
+}
+
+// watchedPRs are t's unsettled attached PRs, for the Platform's Signals.
+func watchedPRs(t track.Track) []WatchedPR {
+	var out []WatchedPR
+	for _, pr := range t.PRs {
+		if pr.Attached() && !pr.State.Settled() {
+			out = append(out, WatchedPR{PR: fmt.Sprintf("%s#%d", pr.Repo, pr.Number), URL: pr.URL})
 		}
 	}
 	return out

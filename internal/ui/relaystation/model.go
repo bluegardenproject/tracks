@@ -28,6 +28,8 @@ type Loaded struct {
 	Messages []relay.Message
 	// Waiting are the messages still waiting for their pointer.
 	Waiting []int64
+	// Attached are the URLs of PRs attached to (watched by) the track.
+	Attached []string
 	// Decisions are the track's open decisions, oldest first.
 	Decisions []decision.Decision
 	// Plans are the track's merge plans, oldest first; active ones show.
@@ -44,6 +46,7 @@ type Model struct {
 	now      func() time.Time
 	msgs     []relay.Message
 	waiting  map[int64]bool
+	attached map[string]bool
 	open     map[int64]bool // messages unfolded
 	selected int            // in msgs; -1 for none
 	top      int            // the first body line shown
@@ -154,6 +157,10 @@ func (m Model) load(l Loaded) Model {
 	m.waiting = map[int64]bool{}
 	for _, id := range l.Waiting {
 		m.waiting[id] = true
+	}
+	m.attached = map[string]bool{}
+	for _, url := range l.Attached {
+		m.attached[url] = true
 	}
 	m.selected = slices.IndexFunc(m.msgs, func(msg relay.Message) bool { return msg.ID == selectedID })
 	if follow || m.selected < 0 {

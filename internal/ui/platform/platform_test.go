@@ -419,3 +419,15 @@ func TestBackToMainTrack(t *testing.T) {
 		t.Errorf("switched to %q, want main-1", opened)
 	}
 }
+
+func TestSignalsShowsWatchedPRs(t *testing.T) {
+	m := update(t, New(Config{Theme: theme.Default()}), size, loadedMsg{
+		signals: Signals{
+			Watching: []WatchedPR{{PR: "acme/api#42", URL: "https://github.com/acme/api/pull/42"}},
+		},
+	})
+	v := view(m)
+	if !strings.Contains(v, "acme/api#42") || !strings.Contains(v, "watching") {
+		t.Errorf("Platform Signals should show watched PR with watching:\n%s", v)
+	}
+}

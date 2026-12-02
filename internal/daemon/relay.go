@@ -107,7 +107,7 @@ func (c Config) relayStation(ctx context.Context, call *rpc.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return rpc.RelayStationResult{Messages: log.Messages, Waiting: log.Waiting}, nil
+	return rpc.RelayStationResult{Messages: log.Messages, Waiting: log.Waiting, Attached: log.Attached}, nil
 }
 
 func (c Config) relayNew(ctx context.Context, call *rpc.Call) (any, error) {

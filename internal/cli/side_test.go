@@ -21,10 +21,14 @@ func TestSideRequest(t *testing.T) {
 		len(req.Repos) != 1 || req.Parent != "" {
 		t.Errorf("request %+v", req)
 	}
-	for _, f := range []sideNewFlags{{}, {task: "a", model: "opus"}} {
+	for _, f := range []sideNewFlags{{}, {task: "a", model: "opus"}, {task: "a", on: "track", pr: "https://github.com/o/r/pull/1"}} {
 		if _, err := sideRequest(f, f.task); err == nil {
 			t.Errorf("%+v made a request", f)
 		}
+	}
+	reqPR, err := sideRequest(sideNewFlags{task: "x", pr: " https://github.com/o/r/pull/42 "}, "Continue PR")
+	if err != nil || reqPR.PR != "https://github.com/o/r/pull/42" {
+		t.Errorf("sideRequest with --pr = %+v, %v", reqPR, err)
 	}
 }
 
