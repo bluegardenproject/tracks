@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.17.0](https://github.com/bluegardenproject/tracks/compare/v3.16.0...v3.17.0) (2026-12-02)
+
+
+### Features
+
+* **agents:** tell the main track about merge plans ([455b075](https://github.com/bluegardenproject/tracks/commit/455b075538f081e4b058a02cc2f101c39f918a9f))
+* **mergeplan:** merge plans with approval gates, driven by Tracks ([13698c1](https://github.com/bluegardenproject/tracks/commit/13698c139aa74b0533a5f51d2f4fcedf8678efe7))
+
 ## [3.16.0](https://github.com/bluegardenproject/tracks/compare/v3.15.0...v3.16.0) (2026-12-01)
 
 
