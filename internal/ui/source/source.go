@@ -70,8 +70,8 @@ type Repo struct {
 
 // PR is a track's pull request; Repo is <owner>/<name>.
 type PR struct {
-	Repo   string
-	Number int
+	Repo     string
+	Number   int
 	State    string // open, draft, merged, closed
 	URL      string
 	Attached bool
