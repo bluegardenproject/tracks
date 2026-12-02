@@ -116,12 +116,26 @@ func (w *Worktrees) add(ctx context.Context, r track.Repo, review Review, existi
 			return false, fmt.Errorf("check branch %s in %s: %w", r.Branch, r.Name, err)
 		}
 		if exists {
+			ahead, behind, err := primary.AheadBehind(ctx, "refs/heads/"+r.Branch, "refs/remotes/origin/"+r.Branch)
+			if err != nil {
+				return false, fmt.Errorf("compare %s with origin/%s in %s: %w", r.Branch, r.Branch, r.Name, err)
+			}
+			if ahead > 0 {
+				if behind > 0 {
+					return false, fmt.Errorf("local branch %s in %s has diverged from origin/%s (%d ahead, %d behind); reconcile or delete the local branch first", r.Branch, r.Name, r.Branch, ahead, behind)
+				}
+				return false, fmt.Errorf("local branch %s in %s is ahead of origin/%s (%d ahead, 0 behind); push, reset, or delete the local branch first", r.Branch, r.Name, r.Branch, ahead)
+			}
 			progress(fmt.Sprintf("Checking out %s in %s…", r.Branch, r.Name))
 			if err := primary.CheckoutWorktree(ctx, r.Worktree, r.Branch); err != nil {
 				return true, fmt.Errorf("check out %s in %s: %w", r.Branch, r.Name, err)
 			}
-			// Fast-forward to origin/<branch> when possible without losing local commits.
-			_, _, _ = (git.ExecRunner{Dir: r.Worktree}).Run(ctx, "merge", "--ff-only", "origin/"+r.Branch)
+			if behind > 0 {
+				if _, stderr, err := (git.ExecRunner{Dir: r.Worktree}).Run(ctx, "merge", "--ff-only", "origin/"+r.Branch); err != nil {
+					_ = primary.RemoveWorktree(context.WithoutCancel(ctx), r.Worktree)
+					return true, fmt.Errorf("fast-forward %s to origin/%s in %s: %s: %w", r.Branch, r.Branch, r.Name, strings.TrimSpace(stderr), err)
+				}
+			}
 			return true, nil
 		}
 		progress(fmt.Sprintf("Creating the worktree for %s on %s…", r.Name, r.Branch))

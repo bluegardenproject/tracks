@@ -353,3 +353,125 @@ func TestAddExistingRemoteBranch(t *testing.T) {
 		t.Errorf("origin branch HEAD = %q, want followup", s)
 	}
 }
+
+func TestAddExistingLocalBranchDivergedAndBehind(t *testing.T) {
+	isolate(t)
+	ctx := context.Background()
+
+	t.Run("diverged refused", func(t *testing.T) {
+		root := t.TempDir()
+		api := repo(t, root, "api")
+		origin := filepath.Join(root, "api.git")
+
+		// Create feat/div on origin with one commit, fetch it locally, then diverge both sides.
+		clone := filepath.Join(root, "clone")
+		run(t, root, "clone", "-q", origin, clone)
+		run(t, clone, "checkout", "-q", "-b", "feat/div")
+		run(t, clone, "commit", "-q", "--allow-empty", "-m", "shared")
+		run(t, clone, "push", "-q", "origin", "feat/div")
+
+		// Local primary has feat/div with 1 local-only commit (not checked out on primary).
+		run(t, api.Path, "fetch", "-q", "origin", "feat/div")
+		run(t, api.Path, "checkout", "-q", "-b", "feat/div", "origin/feat/div")
+		run(t, api.Path, "commit", "-q", "--allow-empty", "-m", "local-only")
+		run(t, api.Path, "checkout", "-q", "main")
+
+		// Remote advances by 2 commits.
+		run(t, clone, "commit", "-q", "--allow-empty", "-m", "remote-1")
+		run(t, clone, "commit", "-q", "--allow-empty", "-m", "remote-2")
+		run(t, clone, "push", "-q", "origin", "feat/div")
+
+		w := &Worktrees{Root: filepath.Join(root, "worktrees")}
+		tr := track.Track{
+			ID:   "20261202-110000-bbbbbb",
+			Kind: track.Work,
+			Repos: []track.Repo{
+				{Name: api.Name, Path: api.Path, Base: api.Base, Branch: "feat/div"},
+			},
+		}
+		_, err := w.Add(ctx, tr, noProgress)
+		if err == nil {
+			t.Fatal("Add succeeded on diverged local branch")
+		}
+		for _, want := range []string{"feat/div", "diverged", "1 ahead, 2 behind"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want substring %q", err.Error(), want)
+			}
+		}
+		if _, statErr := os.Stat(filepath.Join(w.Root, tr.ID)); !os.IsNotExist(statErr) {
+			t.Errorf("refused Add left worktree folder behind: %v", statErr)
+		}
+		if out := run(t, api.Path, "branch", "--list", "feat/div"); strings.TrimSpace(out) == "" {
+			t.Error("pre-existing local branch feat/div was deleted")
+		}
+	})
+
+	t.Run("ahead refused", func(t *testing.T) {
+		root := t.TempDir()
+		api := repo(t, root, "api")
+		origin := filepath.Join(root, "api.git")
+
+		clone := filepath.Join(root, "clone")
+		run(t, root, "clone", "-q", origin, clone)
+		run(t, clone, "checkout", "-q", "-b", "feat/ahead")
+		run(t, clone, "commit", "-q", "--allow-empty", "-m", "shared")
+		run(t, clone, "push", "-q", "origin", "feat/ahead")
+
+		run(t, api.Path, "fetch", "-q", "origin", "feat/ahead")
+		run(t, api.Path, "checkout", "-q", "-b", "feat/ahead", "origin/feat/ahead")
+		run(t, api.Path, "commit", "-q", "--allow-empty", "-m", "local-only")
+		run(t, api.Path, "checkout", "-q", "main")
+
+		w := &Worktrees{Root: filepath.Join(root, "worktrees")}
+		tr := track.Track{
+			ID:   "20261202-110001-cccccc",
+			Kind: track.Work,
+			Repos: []track.Repo{
+				{Name: api.Name, Path: api.Path, Base: api.Base, Branch: "feat/ahead"},
+			},
+		}
+		_, err := w.Add(ctx, tr, noProgress)
+		if err == nil {
+			t.Fatal("Add succeeded on ahead local branch")
+		}
+		for _, want := range []string{"feat/ahead", "1 ahead, 0 behind"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want substring %q", err.Error(), want)
+			}
+		}
+	})
+
+	t.Run("behind fast-forwards", func(t *testing.T) {
+		root := t.TempDir()
+		api := repo(t, root, "api")
+		origin := filepath.Join(root, "api.git")
+
+		clone := filepath.Join(root, "clone")
+		run(t, root, "clone", "-q", origin, clone)
+		run(t, clone, "checkout", "-q", "-b", "feat/behind")
+		run(t, clone, "commit", "-q", "--allow-empty", "-m", "shared")
+		run(t, clone, "push", "-q", "origin", "feat/behind")
+
+		run(t, api.Path, "fetch", "-q", "origin", "feat/behind")
+		run(t, api.Path, "branch", "feat/behind", "origin/feat/behind")
+
+		run(t, clone, "commit", "-q", "--allow-empty", "-m", "remote-tip")
+		run(t, clone, "push", "-q", "origin", "feat/behind")
+
+		w := &Worktrees{Root: filepath.Join(root, "worktrees")}
+		tr := track.Track{
+			ID:   "20261202-110002-dddddd",
+			Kind: track.Work,
+			Repos: []track.Repo{
+				{Name: api.Name, Path: api.Path, Base: api.Base, Branch: "feat/behind"},
+			},
+		}
+		got, err := w.Add(ctx, tr, noProgress)
+		if err != nil {
+			t.Fatalf("Add on behind local branch: %v", err)
+		}
+		if s := subject(t, got[0].Worktree); s != "remote-tip" {
+			t.Errorf("worktree HEAD = %q, want remote-tip", s)
+		}
+	})
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -326,4 +327,30 @@ func (c *PrimaryRepoClient) Origin(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out), nil
+}
+
+// AheadBehind counts commits reachable only from left (ahead) and
+// only from right (behind), without touching HEAD or the working tree.
+func (c *PrimaryRepoClient) AheadBehind(ctx context.Context, left, right string) (ahead, behind int, err error) {
+	if left == "" || right == "" || strings.HasPrefix(left, "-") || strings.HasPrefix(right, "-") ||
+		strings.Contains(left, "..") || strings.Contains(right, "..") {
+		return 0, 0, fmt.Errorf("AheadBehind: invalid refs (%q, %q)", left, right)
+	}
+	out, _, err := c.Runner.Run(ctx, "rev-list", "--left-right", "--count", "--end-of-options", left+"..."+right, "--")
+	if err != nil {
+		return 0, 0, err
+	}
+	fields := strings.Fields(out)
+	if len(fields) != 2 {
+		return 0, 0, fmt.Errorf("AheadBehind: unexpected rev-list output %q", strings.TrimSpace(out))
+	}
+	ahead, err = strconv.Atoi(fields[0])
+	if err != nil {
+		return 0, 0, fmt.Errorf("AheadBehind: parse ahead %q: %w", fields[0], err)
+	}
+	behind, err = strconv.Atoi(fields[1])
+	if err != nil {
+		return 0, 0, fmt.Errorf("AheadBehind: parse behind %q: %w", fields[1], err)
+	}
+	return ahead, behind, nil
 }
