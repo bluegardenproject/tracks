@@ -1,0 +1,9 @@
+protocol: 2
+name: Bad Plugin
+engines: [vim]
+components:
+  - kind: train
+    name: reviewer
+    lifecycle: forever
+    permissions: root
+    brief: briefs/missing.md

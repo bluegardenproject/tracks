@@ -7,6 +7,23 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// ExitError carries a process exit code. When Err is nil, the command
+// has already reported its output and main should exit without printing
+// an extra "error:" line.
+type ExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitError) Error() string {
+	if e.Err == nil {
+		return ""
+	}
+	return e.Err.Error()
+}
+
+func (e *ExitError) Unwrap() error { return e.Err }
+
 // Execute runs the command tree with args; built is when the binary was
 // built.
 func Execute(ctx context.Context, args []string, version, built string) error {

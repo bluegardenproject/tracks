@@ -119,6 +119,31 @@ Plugins tab says which are missing, for which engine.
   change to either asks again.
 - Disabled plugins stay installed and are hidden from tracks.
 
+### Checking a plugin
+
+`tracks plugin check <folder>...` validates one or more plugin folders
+with the same manifest and file checks install runs (`plugin.Load`),
+without touching the store, daemon, tmux or the network, so it runs on a
+bare CI runner with only the `tracks` binary. Pass `--json` for a JSON
+array of `{folder, name, protocol, ok, problems, warnings}`.
+
+Exit codes: `0` when every folder passes, `1` when any has problems, `2`
+on usage errors.
+
+Editors can check `plugin.yaml` as you write it using the Draft 2020-12
+JSON Schema in `docs/plugin.schema.json` by putting this line at the top
+of `plugin.yaml`:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bluegardenproject/tracks/main/docs/plugin.schema.json
+```
+
+Rules JSON Schema cannot express (that referenced files exist and stay
+inside the plugin's folder with symlinks followed, that
+`defaults.engine` is among the plugin's `engines`, that a setting's
+`default` is in its `values`, and that names and `trains` references
+match) stay in `tracks plugin check`.
+
 ### Plugins on the relay
 
 The relay stays a star per track; plugins add no rules:

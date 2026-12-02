@@ -3,15 +3,18 @@ package cli
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/bluegardenproject/tracks/internal/platform"
+	"github.com/bluegardenproject/tracks/internal/plugin"
 	"github.com/bluegardenproject/tracks/internal/plugins"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/charmbracelet/x/term"
@@ -21,12 +24,12 @@ import (
 func newPluginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plugin",
-		Short: "add, list, update and remove plugins",
+		Short: "add, list, update, remove and check plugins",
 		Long: "A plugin brings trains and track types, from a git repository pinned to a commit, or a local folder " +
 			"while you write one. Its code runs as you once you approve it: add and update show what it asks for first.",
 	}
 	cmd.AddCommand(newPluginAddCmd(), newPluginListCmd(), newPluginUpdateCmd(), newPluginRemoveCmd(),
-		newPluginEnableCmd("enable", true), newPluginEnableCmd("disable", false))
+		newPluginEnableCmd("enable", true), newPluginEnableCmd("disable", false), newPluginCheckCmd())
 	return cmd
 }
 
@@ -195,6 +198,127 @@ func newPluginEnableCmd(verb string, enabled bool) *cobra.Command {
 			})
 		},
 	}
+}
+
+type pluginCheckResult struct {
+	Folder   string               `json:"folder"`
+	Name     string               `json:"name"`
+	Protocol string               `json:"protocol"`
+	OK       bool                 `json:"ok"`
+	Problems []pluginCheckProblem `json:"problems"`
+	Warnings []string             `json:"warnings"`
+}
+
+type pluginCheckProblem struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+func newPluginCheckCmd() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "check <folder>...",
+		Short: "validate plugin folders without installing them",
+		Long: "Checks each plugin folder's plugin.yaml and referenced files using the same rules as install, " +
+			"without touching the store, daemon, tmux or network. Exits 0 when every folder passes, 1 when any " +
+			"has problems, and 2 on usage errors.",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return &ExitError{Code: 2, Err: errors.New("give at least one plugin folder: tracks plugin check <folder>...")}
+			}
+			return nil
+		},
+		RunE: func(c *cobra.Command, args []string) error {
+			results, allOK := checkPluginFolders(args)
+			out := c.OutOrStdout()
+			if asJSON {
+				enc := json.NewEncoder(out)
+				enc.SetIndent("", "  ")
+				if err := enc.Encode(results); err != nil {
+					return err
+				}
+			} else if err := writePluginCheckText(out, results); err != nil {
+				return err
+			}
+			if !allOK {
+				return &ExitError{Code: 1}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "output results as a JSON array")
+	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return &ExitError{Code: 2, Err: err}
+	})
+	return cmd
+}
+
+func checkPluginFolders(folders []string) ([]pluginCheckResult, bool) {
+	results := make([]pluginCheckResult, 0, len(folders))
+	allOK := true
+	for _, folder := range folders {
+		loadDir := folder
+		if strings.HasPrefix(folder, "~") {
+			if resolved, err := absPath(folder); err == nil {
+				loadDir = resolved
+			}
+		}
+		m, warnings, err := plugin.Load(loadDir)
+		res := pluginCheckResult{
+			Folder:   folder,
+			Problems: []pluginCheckProblem{},
+			Warnings: []string{},
+		}
+		if len(warnings) > 0 {
+			res.Warnings = slices.Clone(warnings)
+		}
+		if err == nil {
+			res.OK = true
+			res.Name = m.Name
+			res.Protocol = m.Protocol.String()
+		} else {
+			allOK = false
+			var ps plugin.Problems
+			if errors.As(err, &ps) {
+				for _, p := range ps {
+					res.Problems = append(res.Problems, pluginCheckProblem{Field: p.Field, Message: p.Message})
+				}
+			} else {
+				res.Problems = append(res.Problems, pluginCheckProblem{Message: err.Error()})
+			}
+		}
+		results = append(results, res)
+	}
+	return results, allOK
+}
+
+func writePluginCheckText(out io.Writer, results []pluginCheckResult) error {
+	for _, r := range results {
+		if r.OK {
+			if _, err := fmt.Fprintf(out, "ok %s (%s, protocol %s)\n", r.Folder, r.Name, r.Protocol); err != nil {
+				return err
+			}
+		} else {
+			manifest := filepath.Join(r.Folder, plugin.File)
+			for _, p := range r.Problems {
+				var err error
+				if p.Field != "" {
+					_, err = fmt.Fprintf(out, "%s: %s: %s\n", manifest, p.Field, p.Message)
+				} else {
+					_, err = fmt.Fprintf(out, "%s: %s\n", manifest, p.Message)
+				}
+				if err != nil {
+					return err
+				}
+			}
+		}
+		for _, w := range r.Warnings {
+			if _, err := fmt.Fprintf(out, "warning: %s\n", w); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // errNoTerminal is returned when approval needs a terminal.
