@@ -93,12 +93,12 @@ the v2.0.0 release; git history keeps them.
 ## Features
 
 - **Subscriptions** (to discuss): a task subscribed to a repo, which Tracks
-  runs on an event, for example every new PR gets a review that reports its
-  findings as comments on the PR. It needs Tracks to tell its own comments
-  from the user's: a **watermark** in every PR comment Tracks posts, a
-  hidden marker such as `<!-- tracks -->` (the idea is in #180, which
-  isn't going to be merged). It comes first, since Tracks will comment
-  more.
+  runs on an event — for example every new PR gets a review that reports its
+  findings as comments on the PR, or dependency update PRs are checked and
+  merged (trickier, since merging needs extra care and approval gates). Built
+  first: the **watermark** (`<!-- tracks -->`, #317) on every PR comment
+  Tracks posts, so Tracks and the user can tell its comments from personal
+  ones.
 - **Fast Tracks** (the Settings section is a placeholder): templates that preset
   repos, kind, engine and setup commands, stored in the database. Station's
   Fast Track frame has the first one built in, Fast Review: a pull request
