@@ -1,0 +1,420 @@
+{
+  "$defs": {
+    "component": {
+      "description": "A track type or a train provided by this plugin.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/trackComponent"
+        },
+        {
+          "$ref": "#/$defs/trainComponent"
+        }
+      ]
+    },
+    "componentName": {
+      "description": "Component name: up to 40 lowercase letters, digits and dashes, not one of Tracks' reserved names.",
+      "maxLength": 40,
+      "minLength": 1,
+      "not": {
+        "enum": [
+          "work",
+          "ask",
+          "plan",
+          "review",
+          "doc",
+          "reviewer",
+          "track",
+          "tracks",
+          "github",
+          "user"
+        ]
+      },
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "defaults": {
+      "additionalProperties": false,
+      "description": "Default engine and model for a component.",
+      "properties": {
+        "engine": {
+          "description": "Default engine; must also be among the plugin's engines when engines is set.",
+          "enum": [
+            "claude",
+            "cursor"
+          ],
+          "type": "string"
+        },
+        "model": {
+          "description": "Default model name for the engine.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "relativePath": {
+      "description": "Relative path inside the plugin's folder (e.g. briefs/main.md). Full path containment and file existence are checked by `tracks plugin check`.",
+      "minLength": 1,
+      "not": {
+        "anyOf": [
+          {
+            "enum": [
+              ".",
+              ".."
+            ]
+          },
+          {
+            "pattern": "^\\.\\./"
+          }
+        ]
+      },
+      "pattern": "^[^/\\\\][^\\\\]*$",
+      "type": "string"
+    },
+    "relay": {
+      "additionalProperties": false,
+      "description": "What a train does on its track's relay.",
+      "properties": {
+        "reads": {
+          "description": "Whether this train reads messages addressed to it on the relay.",
+          "type": "boolean"
+        },
+        "sends": {
+          "description": "Relay message kinds this train may send.",
+          "items": {
+            "enum": [
+              "report",
+              "event",
+              "question",
+              "answer"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "subscribes": {
+          "description": "Event names this train subscribes to (e.g. github.ci_failed).",
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "setting": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "string"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "bool"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "not": {
+              "properties": {
+                "values": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "values"
+              ]
+            },
+            "properties": {
+              "default": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "int"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "not": {
+              "properties": {
+                "values": {
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "values"
+              ]
+            },
+            "properties": {
+              "default": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ],
+      "description": "One plugin setting drawn in the Plugins tab.",
+      "properties": {
+        "default": {
+          "description": "Default value; must fit the setting's type and, when values is set, be one of them.",
+          "type": [
+            "string",
+            "boolean",
+            "integer"
+          ]
+        },
+        "name": {
+          "description": "Setting name: lowercase letters, digits and underscores, starting with a letter.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "type": {
+          "description": "Setting value type.",
+          "enum": [
+            "string",
+            "bool",
+            "int"
+          ],
+          "type": "string"
+        },
+        "values": {
+          "description": "Allowed values for a string setting.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "type": "object"
+    },
+    "trackComponent": {
+      "additionalProperties": false,
+      "description": "A track type extending a built-in base.",
+      "properties": {
+        "actions": {
+          "description": "Footer action buttons for this track type.",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "base": {
+          "description": "Built-in track kind this track type extends.",
+          "enum": [
+            "work",
+            "ask",
+            "plan"
+          ],
+          "type": "string"
+        },
+        "brief": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "context": {
+          "description": "Context provider paths inside the plugin's folder.",
+          "items": {
+            "$ref": "#/$defs/relativePath"
+          },
+          "type": "array"
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        },
+        "kind": {
+          "const": "track"
+        },
+        "name": {
+          "$ref": "#/$defs/componentName"
+        },
+        "trains": {
+          "description": "Trains suggested to this track's agent (reviewer or a train of this plugin).",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "base",
+        "brief"
+      ],
+      "type": "object"
+    },
+    "trainComponent": {
+      "additionalProperties": false,
+      "description": "A train agent a track can start.",
+      "properties": {
+        "brief": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "context": {
+          "description": "Context provider paths inside the plugin's folder.",
+          "items": {
+            "$ref": "#/$defs/relativePath"
+          },
+          "type": "array"
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        },
+        "hosts": {
+          "description": "Host names this train may reach (e.g. api.example.com or *.example.com).",
+          "items": {
+            "pattern": "^(\\*\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "const": "train"
+        },
+        "lifecycle": {
+          "description": "How Tracks runs this train.",
+          "enum": [
+            "one-shot",
+            "long-running"
+          ],
+          "type": "string"
+        },
+        "mcp": {
+          "description": "MCP server paths shipped by this plugin.",
+          "items": {
+            "$ref": "#/$defs/relativePath"
+          },
+          "type": "array"
+        },
+        "name": {
+          "$ref": "#/$defs/componentName"
+        },
+        "permissions": {
+          "description": "Permissions this train asks for.",
+          "enum": [
+            "read",
+            "commands",
+            "write"
+          ],
+          "type": "string"
+        },
+        "relay": {
+          "$ref": "#/$defs/relay"
+        },
+        "requires_mcp": {
+          "description": "User-configured MCP servers this train requires.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "lifecycle",
+        "permissions",
+        "brief"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/bluegardenproject/tracks/main/docs/plugin.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Schema for a Tracks plugin's plugin.yaml manifest. Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express (referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
+  "properties": {
+    "components": {
+      "description": "Trains and track types this plugin provides.",
+      "items": {
+        "$ref": "#/$defs/component"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "engines": {
+      "description": "Engines this plugin supports; omitted means all supported engines.",
+      "items": {
+        "enum": [
+          "claude",
+          "cursor"
+        ],
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "name": {
+      "description": "Plugin name: up to 40 lowercase letters, digits and dashes, starting with a letter or digit.",
+      "maxLength": 40,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "protocol": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 2,
+          "minimum": 1,
+          "type": "number"
+        },
+        {
+          "pattern": "^1(\\.[0-9]+)?$",
+          "type": "string"
+        }
+      ],
+      "description": "Protocol version (major or major.minor). Major must be 1; a newer minor warns."
+    },
+    "settings": {
+      "description": "Plugin settings drawn in the Plugins tab.",
+      "items": {
+        "$ref": "#/$defs/setting"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "protocol",
+    "name",
+    "components"
+  ],
+  "title": "Tracks plugin manifest",
+  "type": "object"
+}
