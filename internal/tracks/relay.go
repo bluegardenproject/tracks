@@ -97,7 +97,7 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 	}
 	for _, tr := range trains {
 		switch {
-		case tr.Handle != handle || tr.Agent.ReadsRelay():
+		case tr.Handle != handle || tr.ReadsRelay || tr.Agent.ReadsRelay():
 		case tr.Agent == train.Reviewer && kind == relay.Question && (outcome != "" || !refs.Empty()):
 			return relay.Message{}, Problem("The reviewer reads the question alone: send it without --outcome and --ref.")
 		case tr.Agent == train.Reviewer && kind == relay.Question:

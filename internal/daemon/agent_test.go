@@ -82,3 +82,38 @@ func TestAnAgentsTokenOpensItsOwnTrackOnly(t *testing.T) {
 		t.Errorf("Agent without a token: %v, want a problem", err)
 	}
 }
+
+func TestTrainTokenRestrictions(t *testing.T) {
+	c, _ := config(t)
+	ctx := context.Background()
+	st := c.Tracks.Store
+	if err := st.AddTrack(ctx, track.Track{ID: "a", Kind: track.Work, Name: "a", Engine: "claude", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	trainToken := agents.NewToken()
+	if err := st.SetTrainToken(ctx, "a", "investigate-123456", agents.HashToken(trainToken)); err != nil {
+		t.Fatal(err)
+	}
+	done := start(t, c)
+	t.Cleanup(func() {
+		_ = rpc.Client{Socket: c.Paths.Socket}.Shutdown(ctx)
+		_ = wait(t, done)
+	})
+
+	trainClient := rpc.Client{Socket: c.Paths.Socket, Token: trainToken}
+	var p tracks.Problem
+	// A train's token cannot start another train or ask the user.
+	if _, err := trainClient.TrainStart(ctx, "a", "datadog/investigate", "loop"); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
+		t.Errorf("TrainStart with train token = %v; want refused", err)
+	}
+	if _, err := trainClient.Servers(ctx, "a"); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
+		t.Errorf("Servers with train token = %v; want refused", err)
+	}
+	// A train's token can call Agent and RelayWho.
+	if id, err := trainClient.Agent(ctx); err != nil || id != "a" {
+		t.Errorf("Agent with train token = %q, %v; want a", id, err)
+	}
+	if members, err := trainClient.RelayWho(ctx, "a"); err != nil || len(members) == 0 {
+		t.Errorf("RelayWho with train token = %+v, %v", members, err)
+	}
+}

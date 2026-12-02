@@ -1,0 +1,288 @@
+package tracks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/plugin"
+	"github.com/bluegardenproject/tracks/internal/relay"
+	"github.com/bluegardenproject/tracks/internal/store"
+	"github.com/bluegardenproject/tracks/internal/track"
+	"github.com/bluegardenproject/tracks/internal/trackwin"
+	"github.com/bluegardenproject/tracks/internal/train"
+)
+
+const datadogManifestYAML = `protocol: 1
+name: datadog
+engines: [claude]
+settings:
+  - { name: env, type: string, default: "" }
+  - { name: window, type: string, default: "1h" }
+components:
+  - kind: train
+    name: investigate
+    lifecycle: one-shot
+    permissions: read
+    brief: briefs/investigate.md
+    requires_mcp: [datadog]
+    defaults: { engine: claude, model: sonnet }
+    relay:
+      sends: [report, question]
+      reads: true
+`
+
+func installTestPlugin(t *testing.T, f *fixture, yamlText, briefText string, enabled bool) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "briefs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, plugin.File), []byte(yamlText), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "briefs", "investigate.md"), []byte(briefText), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := plugin.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := json.Marshal(plugin.ApprovalOf(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.AddPlugin(context.Background(), store.Plugin{
+		Name:     m.Name,
+		Source:   dir,
+		Local:    true,
+		Dir:      dir,
+		Enabled:  enabled,
+		Approved: string(approved),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestTrainKindsRegistry(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	dir := installTestPlugin(t, f, datadogManifestYAML, "Investigate logs.", true)
+
+	reg, err := f.svc.TrainKinds(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reg.Lookup("reviewer"); !ok {
+		t.Error("registry missing built-in reviewer")
+	}
+	k, ok := reg.Lookup("datadog/investigate")
+	if !ok || k.DefaultModel != "sonnet" || !k.ReadsRelay() {
+		t.Fatalf("registry lookup datadog/investigate = %+v, %v", k, ok)
+	}
+
+	// Disabling hides it from the registry.
+	if err := f.store.SetPluginEnabled(ctx, "datadog", false); err != nil {
+		t.Fatal(err)
+	}
+	reg, err = f.svc.TrainKinds(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reg.Lookup("datadog/investigate"); ok {
+		t.Error("disabled plugin should not be in registry")
+	}
+
+	// Re-enabling and widening permissions without update hides it from registry.
+	if err := f.store.SetPluginEnabled(ctx, "datadog", true); err != nil {
+		t.Fatal(err)
+	}
+	widened := strings.Replace(datadogManifestYAML, "requires_mcp: [datadog]", "requires_mcp: [datadog, slack]", 1)
+	if err := os.WriteFile(filepath.Join(dir, plugin.File), []byte(widened), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg, err = f.svc.TrainKinds(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reg.Lookup("datadog/investigate"); ok {
+		t.Error("unapproved manifest change should not be in registry")
+	}
+}
+
+func TestStartPluginTrainAndLifecycle(t *testing.T) {
+	ctx := context.Background()
+	f, panes, api, _ := twoTargets(t, "claude")
+	dir := installTestPlugin(t, f, datadogManifestYAML, "Initial brief.", true)
+	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+		return []agents.MCPServer{
+			{Name: "figma", Status: "✔ Connected", State: agents.MCPReady},
+			{Name: "claude.ai Datadog", Status: "✔ Connected", State: agents.MCPReady},
+			{Name: "claude.ai Slack", Status: "✔ Connected", State: agents.MCPReady},
+		}, nil
+	}
+
+	// Start two instances concurrently on the same track.
+	first, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Check 500s on checkout"})
+	if err != nil {
+		t.Fatalf("StartTrain 1: %v", err)
+	}
+	second, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Check latency on auth"})
+	if err != nil {
+		t.Fatalf("StartTrain 2: %v", err)
+	}
+	if first.Handle == second.Handle || !strings.HasPrefix(first.Handle, "investigate-") || !strings.HasPrefix(second.Handle, "investigate-") {
+		t.Errorf("handles = %q, %q; want two distinct investigate-* handles", first.Handle, second.Handle)
+	}
+	if first.Engine != "Claude Code (sonnet)" {
+		t.Errorf("engine = %q, want Claude Code (sonnet)", first.Engine)
+	}
+	if len(panes.specs) != 2 {
+		t.Fatalf("opened %d panes, want 2", len(panes.specs))
+	}
+	spec := panes.specs[0]
+	if spec.Role != trackwin.RoleTrain || spec.Dir != api {
+		t.Errorf("spec role=%q dir=%q; want %q, %q", spec.Role, spec.Dir, trackwin.RoleTrain, api)
+	}
+	// Verify command line and settings.
+	for _, want := range []string{
+		"TRACKS_TRAIN=",
+		agents.TokenEnv + "=",
+		"--permission-mode",
+		"default",
+		"--tools",
+		"Read,Grep,Glob",
+		"mcp__claude_ai_Slack",
+		"mcp__figma",
+		"--mcp-config",
+		"--append-system-prompt-file",
+		filepath.Join("briefs", "investigate.md"),
+		"Check 500s on checkout",
+		"window: 1h",
+	} {
+		if !strings.Contains(spec.Process.Command, want) {
+			t.Errorf("command missing %q:\n%s", want, spec.Process.Command)
+		}
+	}
+	if strings.Contains(spec.Process.Command, "--strict-mcp-config") {
+		t.Errorf("command must not use --strict-mcp-config")
+	}
+	// Settings file allows mcp__tracks and mcp__claude_ai_Datadog.
+	settingsBytes, err := os.ReadFile(filepath.Join(f.svc.trainDir("r", first.Handle), "hooks", "claude-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(settingsBytes), `"mcp__tracks"`) || !strings.Contains(string(settingsBytes), `"mcp__claude_ai_Datadog"`) {
+		t.Errorf("settings.json missing allow entries:\n%s", settingsBytes)
+	}
+
+	// Both appear in Trains() as active.
+	listed, err := f.svc.Trains(ctx, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 {
+		t.Fatalf("Trains() = %d, want 2", len(listed))
+	}
+	for _, tr := range listed {
+		if tr.Agent != train.Agent("datadog/investigate") || tr.Status != track.Active || !tr.ReadsRelay {
+			t.Errorf("unexpected train entry: %+v", tr)
+		}
+	}
+
+	// Train sends a report on the relay -> status becomes done with outcome badge.
+	if _, err := f.svc.TrainRelaySend(ctx, "r", first.Handle, "track", relay.Event, "not allowed", relay.Fields{}); err == nil {
+		t.Error("sending disallowed kind 'event' should fail")
+	}
+	msg, err := f.svc.TrainRelaySend(ctx, "r", first.Handle, "track", relay.Report, "Root cause: null pointer.", relay.Fields{Outcome: relay.Done})
+	if err != nil {
+		t.Fatalf("TrainRelaySend report: %v", err)
+	}
+	if msg.From != first.Handle || msg.To != relay.TrackHandle {
+		t.Errorf("report message = %+v", msg)
+	}
+	listed, err = f.svc.Trains(ctx, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range listed {
+		if tr.Handle == first.Handle && (tr.Status != track.Done || tr.Outcome != track.Done) {
+			t.Errorf("after report, train = %+v; want done/done", tr)
+		}
+		if tr.Handle == second.Handle && tr.Status != track.Active {
+			t.Errorf("second train = %+v; want still active", tr)
+		}
+	}
+
+	// Track can send a question to a train with reads: true, and the train can read it.
+	if _, err := f.svc.RelaySend(ctx, "r", second.Handle, relay.Question, "Any trace IDs?", relay.Fields{}); err != nil {
+		t.Fatalf("track RelaySend to plugin train: %v", err)
+	}
+	msgs, err := f.svc.TrainRelayRead(ctx, "r", second.Handle)
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("TrainRelayRead = %+v, %v", msgs, err)
+	}
+
+	// Live editing: modifying brief works without approval; modifying requires_mcp refuses.
+	if err := os.WriteFile(filepath.Join(dir, "briefs", "investigate.md"), []byte("Updated brief."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	third, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Check again"})
+	if err != nil {
+		t.Fatalf("StartTrain after brief edit: %v", err)
+	}
+	widened := strings.Replace(datadogManifestYAML, "requires_mcp: [datadog]", "requires_mcp: [datadog, slack]", 1)
+	if err := os.WriteFile(filepath.Join(dir, plugin.File), []byte(widened), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var p Problem
+	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Should fail"}); !errors.As(err, &p) || !strings.Contains(err.Error(), "tracks plugin update datadog") {
+		t.Errorf("StartTrain after manifest permission change = %v; want tracks plugin update datadog", err)
+	}
+
+	// Ending a train closes it and drops it from Trains().
+	if _, err := f.svc.EndTrain(ctx, "r", third.Handle); err != nil {
+		t.Fatalf("EndTrain: %v", err)
+	}
+	listed, err = f.svc.Trains(ctx, "r")
+	if err != nil || len(listed) != 2 {
+		t.Errorf("after EndTrain, Trains() = %d, %v; want 2", len(listed), err)
+	}
+}
+
+func TestStartPluginTrainRefusals(t *testing.T) {
+	ctx := context.Background()
+	f, _, _, _ := twoTargets(t, "claude")
+	installTestPlugin(t, f, datadogManifestYAML, "Brief.", true)
+
+	// Missing required MCP server.
+	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+		return []agents.MCPServer{{Name: "figma", Status: "✔ Connected", State: agents.MCPReady}}, nil
+	}
+	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "x"}); err == nil || !strings.Contains(err.Error(), "datadog") {
+		t.Errorf("missing MCP err = %v, want error naming datadog", err)
+	}
+
+	// Unauthenticated required MCP server.
+	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+		return []agents.MCPServer{{Name: "claude.ai Datadog", Status: "! Needs authentication", State: agents.MCPAttention}}, nil
+	}
+	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "x"}); err == nil || !strings.Contains(err.Error(), "Needs authentication") {
+		t.Errorf("unauth MCP err = %v, want Needs authentication", err)
+	}
+
+	// Non-Claude engine refused.
+	cursorYAML := strings.Replace(datadogManifestYAML, "engines: [claude]", "engines: [cursor]", 1)
+	cursorYAML = strings.Replace(cursorYAML, "name: datadog", "name: datadog-cursor", 1)
+	cursorYAML = strings.Replace(cursorYAML, "engine: claude", "engine: cursor", 1)
+	installTestPlugin(t, f, cursorYAML, "Brief.", true)
+	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog-cursor/investigate", Task: "x"}); err == nil || !strings.Contains(err.Error(), "Claude Code only") {
+		t.Errorf("cursor engine err = %v, want Claude Code only", err)
+	}
+}

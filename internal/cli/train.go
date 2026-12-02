@@ -2,10 +2,12 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/bluegardenproject/tracks/internal/platform"
@@ -19,13 +21,71 @@ import (
 func newTrainCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "train",
-		Short: "list, show and end this track's trains, such as its reviewer",
+		Short: "start, list, show and end this track's trains",
 		Long: "Trains are agents a track hands tasks to, each in a tmux session of its own that the user " +
-			"opens in an overlay: for now its reviewer, which tracks review starts. Run inside a track: the " +
-			"track is $TRACKS_ID, or the one whose window holds the pane.",
+			"opens in an overlay: the built-in reviewer (started with tracks review) and trains from enabled " +
+			"plugins (started with tracks train start <plugin>/<train>). Run inside a track: the track is " +
+			"$TRACKS_ID, or the one whose window holds the pane.",
 	}
-	cmd.AddCommand(newTrainListCmd(), newTrainShowCmd(), newTrainEndCmd())
+	cmd.AddCommand(newTrainStartCmd(), newTrainListCmd(), newTrainShowCmd(), newTrainEndCmd())
 	return cmd
+}
+
+func newTrainStartCmd() *cobra.Command {
+	var task, taskFile string
+	cmd := &cobra.Command{
+		Use:   "start <plugin>/<train>",
+		Short: "start a plugin train on this track",
+		Long:  "Starts an instance of the named plugin train (e.g. datadog/investigate) on this track with the given task.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			if os.Getenv(review.EnvMarker) != "" || os.Getenv("TRACKS_TRAIN") != "" {
+				return fmt.Errorf("%w: a train doesn't start trains", review.ErrAlreadyReviewing)
+			}
+			body, err := readTrainTask(c.InOrStdin(), task, taskFile)
+			if err != nil {
+				return err
+			}
+			client, id, err := trainClient("train start")
+			if err != nil {
+				return err
+			}
+			started, err := client.TrainStart(c.Context(), id, args[0], body)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(c.OutOrStdout(), "Started @%s (%s on %s).\n", started.Handle, started.Kind, started.Engine)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&task, "task", "", "the train's task")
+	cmd.Flags().StringVar(&taskFile, "task-file", "", "read the task from a file, - for stdin")
+	return cmd
+}
+
+func readTrainTask(stdin io.Reader, task, taskFile string) (string, error) {
+	if task != "" && taskFile != "" {
+		return "", errors.New("pass either --task or --task-file, not both")
+	}
+	if taskFile != "" {
+		var (
+			b   []byte
+			err error
+		)
+		if taskFile == "-" {
+			b, err = io.ReadAll(stdin)
+		} else {
+			b, err = os.ReadFile(taskFile)
+		}
+		if err != nil {
+			return "", err
+		}
+		task = string(b)
+	}
+	if strings.TrimSpace(task) == "" {
+		return "", errors.New("give the train a task with --task or --task-file")
+	}
+	return task, nil
 }
 
 func newTrainListCmd() *cobra.Command {
@@ -54,7 +114,7 @@ func newTrainEndCmd() *cobra.Command {
 		Long:  "Ends the train tracks train list names, and closes its session. Ending the reviewer ends its review.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if os.Getenv(review.EnvMarker) != "" {
+			if os.Getenv(review.EnvMarker) != "" || os.Getenv("TRACKS_TRAIN") != "" {
 				return fmt.Errorf("%w: a train doesn't end trains", review.ErrAlreadyReviewing)
 			}
 			client, id, err := trainClient("train end")

@@ -495,13 +495,14 @@ func (s *Service) CloseReviewer(ctx context.Context, id, handle string) (string,
 	if err != nil {
 		return t.Name, err
 	}
-	// The run goes whatever tmux says: the user asked for the review
+	// The run goes whatever tmux says: the user asked for the train
 	// to end.
 	closeErr := s.Reviewers.CloseReviewer(id, handle)
+	dropErr := s.Store.DropTrainToken(context.WithoutCancel(ctx), id, handle)
 	if !ok {
-		return t.Name, closeErr
+		return t.Name, errors.Join(closeErr, dropErr)
 	}
-	return t.Name, errors.Join(closeErr, s.leftNotice(ctx, id, st.Dir, "it was ended"), os.RemoveAll(st.Dir))
+	return t.Name, errors.Join(closeErr, dropErr, s.leftNotice(ctx, id, st.Dir, "it was ended"), os.RemoveAll(st.Dir))
 }
 
 // markReplyRead marks the reviewer's reply, message msg on track id's

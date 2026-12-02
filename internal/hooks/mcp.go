@@ -14,7 +14,14 @@ const MCPServer = "tracks"
 // and, for Claude, its --mcp-config file; Cursor's server is in the
 // plugin. The reviewer gets Install's hooks only, and no server.
 func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfig string, err error) {
-	if hooks, err = install(dir, engine, command, socket, []string{"mcp__" + MCPServer}); err != nil {
+	return InstallTrain(dir, engine, command, socket, program, nil)
+}
+
+// InstallTrain is InstallAgent with additional MCP tool prefixes in
+// Claude's allow list (for a plugin train's required MCP servers).
+func InstallTrain(dir, engine, command, socket, program string, allowMCP []string) (hooks, mcpConfig string, err error) {
+	allow := append([]string{"mcp__" + MCPServer}, allowMCP...)
+	if hooks, err = install(dir, engine, command, socket, allow); err != nil {
 		return "", "", err
 	}
 	switch engine {

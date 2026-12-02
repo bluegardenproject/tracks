@@ -20,7 +20,7 @@ const File = "plugin.yaml"
 // The protocol version this Tracks speaks.
 const (
 	ProtocolMajor = 1
-	ProtocolMinor = 0
+	ProtocolMinor = 1
 )
 
 // Engines a plugin may name; a manifest without engines is for all of
@@ -81,16 +81,16 @@ type Setting struct {
 // Component is a train or a track type the plugin brings. Some fields
 // are for one kind only.
 type Component struct {
-	Kind    string   `yaml:"kind"`
-	Name    string   `yaml:"name"`
-	Brief   string   `yaml:"brief"`
-	Context []string `yaml:"context,omitempty"` // context providers, code
+	Kind     string    `yaml:"kind"`
+	Name     string    `yaml:"name"`
+	Brief    string    `yaml:"brief"`
+	Context  []string  `yaml:"context,omitempty"` // context providers, code
+	Defaults *Defaults `yaml:"defaults,omitempty"`
 
 	// A track type's.
-	Base     string    `yaml:"base,omitempty"`
-	Trains   []string  `yaml:"trains,omitempty"`
-	Actions  []string  `yaml:"actions,omitempty"`
-	Defaults *Defaults `yaml:"defaults,omitempty"`
+	Base    string   `yaml:"base,omitempty"`
+	Trains  []string `yaml:"trains,omitempty"`
+	Actions []string `yaml:"actions,omitempty"`
 
 	// A train's.
 	Lifecycle   string   `yaml:"lifecycle,omitempty"`
@@ -101,7 +101,7 @@ type Component struct {
 	Relay       *Relay   `yaml:"relay,omitempty"`
 }
 
-// Defaults are a track type's engine and model.
+// Defaults are a component's default engine and model.
 type Defaults struct {
 	Engine string `yaml:"engine,omitempty"`
 	Model  string `yaml:"model,omitempty"`

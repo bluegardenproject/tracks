@@ -35,7 +35,7 @@ func newMCPCmd(version string) *cobra.Command {
 				return err
 			}
 			env := mcpEnv{Token: os.Getenv(agents.TokenEnv), Track: os.Getenv("TRACKS_ID"),
-				Reviewer: os.Getenv(review.EnvMarker) != ""}
+				Reviewer: os.Getenv(review.EnvMarker) != "", Train: os.Getenv("TRACKS_TRAIN")}
 			paths, err := platform.Resolve()
 			if err != nil {
 				return err
@@ -57,15 +57,17 @@ func mcpSocket(dir string) (string, error) {
 }
 
 // mcpEnv is what tracks mcp knows of its agent: its token, its track
-// as the pane says, and whether it's a reviewer.
+// as the pane says, whether it's a reviewer, and its train handle when
+// running inside a plugin train.
 type mcpEnv struct {
-	Token, Track string
-	Reviewer     bool
+	Token, Track, Train string
+	Reviewer            bool
 }
 
 // mcpTools are the tools for env's agent, which reach the daemon on
 // socket and the track's window on tmuxSocket: none without a token,
-// nor for a reviewer, which has no relay of its own to write to.
+// nor for a reviewer, which has no relay of its own to write to. A
+// plugin train gets only the relay tools.
 func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 	if env.Token == "" || env.Reviewer {
 		return nil
@@ -80,54 +82,115 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 		}
 		return relay.FormatAll(msgs), nil
 	}
+	relaySend := mcp.Tool{
+		Name: "relay_send",
+		Description: "Send a train or side track a message: to takes its handle, or a prefix only one of them " +
+			"has, such as reviewer. In a side track or train, to track sends to its track, and another side track's " +
+			"handle asks it a question or answers one, at most " + strconv.Itoa(relay.PairLimit) +
+			" messages between the two. kind is question, answer, report or event. outcome gives the message a " +
+			"short status: pass, blocked, done or needs-input. refs say what it's about: a PR's URL, #123 for a " +
+			"PR of the track's repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
+			"reply_to names the question an answer answers, by its number: one asked of this track, to whoever " +
+			"asked it. A question stays open until an answer names it.",
+		Schema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"to":   map[string]any{"type": "string", "description": "a handle, or a prefix only one has; track for a train's or side track's track"},
+				"kind": map[string]any{"type": "string", "enum": []string{"question", "answer", "report", "event"}},
+				"body": map[string]any{"type": "string", "description": "the message"},
+				"outcome": map[string]any{"type": "string", "enum": relay.Outcomes,
+					"description": "pass, blocked, done or needs-input"},
+				"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+					"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, or a file's path in the repo"},
+				"reply_to": map[string]any{"type": "integer", "minimum": 1,
+					"description": "the number of the question an answer answers"},
+			},
+			"required": []string{"to", "kind", "body"},
+		},
+		Call: func(ctx context.Context, args json.RawMessage) (string, error) {
+			var a struct {
+				To, Kind, Body string
+				Outcome        relay.Outcome
+				Refs           []string
+				ReplyTo        *int64 `json:"reply_to"`
+			}
+			if err := json.Unmarshal(args, &a); err != nil {
+				return "", err
+			}
+			var reply int64
+			if a.ReplyTo != nil {
+				if reply = *a.ReplyTo; reply <= 0 {
+					return "", fmt.Errorf("%d isn't a message's number", reply)
+				}
+			}
+			m, err := client.RelaySend(ctx, id, a.To, relay.Kind(a.Kind), a.Body,
+				relay.Fields{Outcome: a.Outcome, Refs: a.Refs, ReplyTo: reply})
+			if err != nil {
+				return "", err
+			}
+			return sent(m), nil
+		},
+	}
+	relayRead := mcp.Tool{
+		Name:        "relay_read",
+		Description: "The messages not yet read on the relay, now marked read.",
+		Schema:      noArgs,
+		Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
+			return messages(client.RelayRead(ctx, id))
+		},
+	}
+	relayWait := mcp.Tool{
+		Name:        "relay_wait",
+		Description: "Wait for messages on the relay, then return them as relay_read does.",
+		Schema:      noArgs,
+		Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
+			return messages(client.RelayWait(ctx, id))
+		},
+	}
+	relayWho := mcp.Tool{
+		Name:        "relay_who",
+		Description: "Who's on this track's relay: the track, its trains and its side tracks.",
+		Schema:      noArgs,
+		Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
+			members, err := client.RelayWho(ctx, id)
+			if err != nil {
+				return "", err
+			}
+			var out strings.Builder
+			err = printMembers(&out, members)
+			return out.String(), err
+		},
+	}
+	if env.Train != "" {
+		return []mcp.Tool{relaySend, relayRead, relayWait, relayWho}
+	}
 	return []mcp.Tool{
+		relaySend,
 		{
-			Name: "relay_send",
-			Description: "Send a train or side track a message: to takes its handle, or a prefix only one of them " +
-				"has, such as reviewer. In a side track, to track sends to its main track, and another side track's " +
-				"handle asks it a question or answers one, at most " + strconv.Itoa(relay.PairLimit) +
-				" messages between the two. kind is question, answer, report or event. outcome gives the message a " +
-				"short status: pass, blocked, done or needs-input. refs say what it's about: a PR's URL, #123 for a " +
-				"PR of the track's repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
-				"reply_to names the question an answer answers, by its number: one asked of this track, to whoever " +
-				"asked it. A question stays open until an answer names it.",
+			Name: "train_start",
+			Description: "Start a plugin train on this track, in a hidden tmux session of its own. kind names an " +
+				"enabled plugin's train as <plugin>/<train> (e.g. datadog/investigate). task is what the train should " +
+				"do; its report arrives on the relay. Only a track's agent may start trains.",
 			Schema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"to":   map[string]any{"type": "string", "description": "a handle, or a prefix only one has; track for a side track's main track"},
-					"kind": map[string]any{"type": "string", "enum": []string{"question", "answer", "report", "event"}},
-					"body": map[string]any{"type": "string", "description": "the message"},
-					"outcome": map[string]any{"type": "string", "enum": relay.Outcomes,
-						"description": "pass, blocked, done or needs-input"},
-					"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-						"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, or a file's path in the repo"},
-					"reply_to": map[string]any{"type": "integer", "minimum": 1,
-						"description": "the number of the question an answer answers"},
+					"kind": map[string]any{"type": "string", "description": "plugin train kind as <plugin>/<train>"},
+					"task": map[string]any{"type": "string", "description": "the task for the train"},
 				},
-				"required": []string{"to", "kind", "body"},
+				"required": []string{"kind", "task"},
 			},
 			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
 				var a struct {
-					To, Kind, Body string
-					Outcome        relay.Outcome
-					Refs           []string
-					ReplyTo        *int64 `json:"reply_to"`
+					Kind, Task string
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return "", err
 				}
-				var reply int64
-				if a.ReplyTo != nil {
-					if reply = *a.ReplyTo; reply <= 0 {
-						return "", fmt.Errorf("%d isn't a message's number", reply)
-					}
-				}
-				m, err := client.RelaySend(ctx, id, a.To, relay.Kind(a.Kind), a.Body,
-					relay.Fields{Outcome: a.Outcome, Refs: a.Refs, ReplyTo: reply})
+				started, err := client.TrainStart(ctx, id, a.Kind, a.Task)
 				if err != nil {
 					return "", err
 				}
-				return sent(m), nil
+				return fmt.Sprintf("Started @%s (%s on %s). Its report will arrive on the relay.", started.Handle, started.Kind, started.Engine), nil
 			},
 		},
 		{
@@ -193,36 +256,9 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 				return mergeplan.Proposed(plan), nil
 			},
 		},
-		{
-			Name:        "relay_read",
-			Description: "The messages this track hasn't read on its relay, now marked read.",
-			Schema:      noArgs,
-			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
-				return messages(client.RelayRead(ctx, id))
-			},
-		},
-		{
-			Name:        "relay_wait",
-			Description: "Wait for messages to this track, then return them as relay_read does.",
-			Schema:      noArgs,
-			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
-				return messages(client.RelayWait(ctx, id))
-			},
-		},
-		{
-			Name:        "relay_who",
-			Description: "Who's on this track's relay: the track, its trains and its side tracks.",
-			Schema:      noArgs,
-			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
-				members, err := client.RelayWho(ctx, id)
-				if err != nil {
-					return "", err
-				}
-				var out strings.Builder
-				err = printMembers(&out, members)
-				return out.String(), err
-			},
-		},
+		relayRead,
+		relayWait,
+		relayWho,
 		{
 			Name:        "proxy_status",
 			Description: "This track's dev servers, with their state and address, and what else listens in its panes.",

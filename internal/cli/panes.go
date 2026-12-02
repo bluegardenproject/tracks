@@ -176,8 +176,8 @@ func closePanes(ctx context.Context, out io.Writer, t *tmux.Client, w trackwin.I
 			if err = stopServer(ctx, w.Track, p.Key); err != nil {
 				err = windows.StopPane(p)
 			}
-		case p.Role == trackwin.RoleReviewer:
-			// Through the daemon, which ends its review and says so on
+		case p.Role == trackwin.RoleReviewer || p.Role == trackwin.RoleTrain:
+			// Through the daemon, which ends the train and says so on
 			// the relay; the pane closes whatever it says.
 			if err = endReviewer(ctx, w.Track, trackwin.HandleOf(w.Track, p.Session)); err != nil {
 				err = windows.EndPane(p)
@@ -248,7 +248,7 @@ func trackPanes(t *tmux.Client, w trackwin.Info) ([]tmux.Pane, error) {
 		return nil, err
 	}
 	for _, p := range trains {
-		if p.Role == trackwin.RoleReviewer {
+		if p.Role == trackwin.RoleReviewer || p.Role == trackwin.RoleTrain {
 			column = append(column, p)
 		}
 	}
@@ -266,6 +266,8 @@ func paneLabel(p tmux.Pane) string {
 		return "check " + p.Key
 	case p.Role == trackwin.RoleReviewer && trackwin.HandleOf(p.Track, p.Session) != "":
 		return "reviewer @" + trackwin.HandleOf(p.Track, p.Session)
+	case p.Role == trackwin.RoleTrain && trackwin.HandleOf(p.Track, p.Session) != "":
+		return "train @" + trackwin.HandleOf(p.Track, p.Session)
 	}
 	return p.Role
 }

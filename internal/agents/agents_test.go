@@ -59,10 +59,14 @@ func TestRunnersLeaveOutPreviews(t *testing.T) {
 
 func TestParseMCPList(t *testing.T) {
 	claude := "Checking MCP server health…\n\nfigma: https://mcp.figma.com/mcp (HTTP) - ✔ Connected\n" +
+		"claude.ai Datadog: https://mcp.datadoghq.eu/v1/mcp - ✔ Connected\n" +
+		"claude.ai Allium (new MCP Server): https://mcp.allium.so - ! Needs authentication\n" +
 		"context7: npx -y @upstash/context7-mcp - ✘ Failed to connect\nlocal: ./run.sh - ⏸ Pending approval (run `claude` to approve)\n"
 	got := parseMCPList(claude)
 	want := []MCPServer{
 		{"figma", "https://mcp.figma.com/mcp (HTTP)", "✔ Connected", MCPReady},
+		{"claude.ai Datadog", "https://mcp.datadoghq.eu/v1/mcp", "✔ Connected", MCPReady},
+		{"claude.ai Allium (new MCP Server)", "https://mcp.allium.so", "! Needs authentication", MCPAttention},
 		{"context7", "npx -y @upstash/context7-mcp", "✘ Failed to connect", MCPFailed},
 		{"local", "./run.sh", "⏸ Pending approval (run `claude` to approve)", MCPAttention},
 	}

@@ -184,7 +184,7 @@ func (c *checker) components(m Manifest) {
 		case Track:
 			c.track(field, comp, trains, m.Engines)
 		case Train:
-			c.train(field, comp)
+			c.train(field, comp, m.Engines)
 		case "":
 			c.add(field+".kind", "is missing; use train or track")
 		default:
@@ -212,21 +212,26 @@ func (c *checker) track(field string, comp Component, trains map[string]bool, en
 			c.add(fmt.Sprintf("%s.actions[%d]", field, i), "is empty")
 		}
 	}
-	if d := comp.Defaults; d != nil && d.Engine != "" {
-		allowed := engines
-		if len(allowed) == 0 {
-			allowed = Engines
-		}
-		if !slices.Contains(allowed, d.Engine) {
-			c.add(field+".defaults.engine", "%q isn't one of the plugin's engines (%s)", d.Engine, orList(allowed))
-		}
-	}
+	c.defaults(field, comp.Defaults, engines)
 	for _, f := range trainFields(comp) {
 		c.add(field+"."+f, "is for train components only")
 	}
 }
 
-func (c *checker) train(field string, comp Component) {
+func (c *checker) defaults(field string, d *Defaults, engines []string) {
+	if d == nil || d.Engine == "" {
+		return
+	}
+	allowed := engines
+	if len(allowed) == 0 {
+		allowed = Engines
+	}
+	if !slices.Contains(allowed, d.Engine) {
+		c.add(field+".defaults.engine", "%q isn't one of the plugin's engines (%s)", d.Engine, orList(allowed))
+	}
+}
+
+func (c *checker) train(field string, comp Component, engines []string) {
 	c.oneOf(field+".lifecycle", comp.Lifecycle, Lifecycles)
 	c.oneOf(field+".permissions", comp.Permissions, Permissions)
 	for i, h := range comp.Hosts {
@@ -240,6 +245,7 @@ func (c *checker) train(field string, comp Component) {
 			c.add(fmt.Sprintf("%s.requires_mcp[%d]", field, i), "%q isn't an MCP server's name", s)
 		}
 	}
+	c.defaults(field, comp.Defaults, engines)
 	if r := comp.Relay; r != nil {
 		for i, k := range r.Sends {
 			f := fmt.Sprintf("%s.relay.sends[%d]", field, i)
@@ -326,7 +332,6 @@ func trackFields(c Component) []string {
 		{"base", c.Base != ""},
 		{"trains", len(c.Trains) > 0},
 		{"actions", len(c.Actions) > 0},
-		{"defaults", c.Defaults != nil},
 	} {
 		if f.set {
 			set = append(set, f.name)

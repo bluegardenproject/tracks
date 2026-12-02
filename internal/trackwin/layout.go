@@ -14,7 +14,7 @@ func layout(panes []tmux.Pane) (agent *tmux.Pane, column []tmux.Pane) {
 		switch p.Role {
 		case RoleAgent:
 			agent = &panes[i]
-		case RoleTerminal, RoleDevServer, RoleSetup, RoleCheck, RoleReviewer:
+		case RoleTerminal, RoleDevServer, RoleSetup, RoleCheck, RoleReviewer, RoleTrain:
 			column = append(column, p)
 		}
 	}

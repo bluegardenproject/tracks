@@ -1,0 +1,115 @@
+package claude
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/bluegardenproject/tracks/internal/agents"
+)
+
+// MCPToolPrefix returns Claude Code's tool-name prefix for an MCP
+// server as `claude mcp list` names it: "mcp__" followed by the name
+// with every character outside [A-Za-z0-9_-] replaced by '_'.
+// For example, "figma" -> "mcp__figma" and
+// "claude.ai Datadog" -> "mcp__claude_ai_Datadog".
+func MCPToolPrefix(serverName string) string {
+	var b strings.Builder
+	b.Grow(len("mcp__") + len(serverName))
+	b.WriteString("mcp__")
+	for i := 0; i < len(serverName); i++ {
+		c := serverName[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
+
+// MatchMCPServer reports whether srv satisfies a plugin's requires_mcp
+// entry req: either a server named req or a claude.ai connector named
+// "claude.ai <req>", case-insensitive.
+func MatchMCPServer(req string, srv agents.MCPServer) bool {
+	return strings.EqualFold(srv.Name, req) || strings.EqualFold(srv.Name, "claude.ai "+req)
+}
+
+// ResolveMCP matches a plugin train's required MCP servers against the
+// servers configured in Claude Code. It returns the Claude tool-name
+// prefixes to allow (for required servers) and to disallow (every other
+// configured server). A required server that is missing or not ready
+// (such as needing authentication) returns an error naming it.
+func ResolveMCP(required []string, servers []agents.MCPServer) (allowed, disallowed []string, err error) {
+	kept := make([]bool, len(servers))
+	for _, req := range required {
+		matchIdx := -1
+		for i, srv := range servers {
+			if !MatchMCPServer(req, srv) {
+				continue
+			}
+			if matchIdx < 0 || (servers[matchIdx].State != agents.MCPReady && srv.State == agents.MCPReady) {
+				matchIdx = i
+			}
+		}
+		if matchIdx < 0 {
+			return nil, nil, fmt.Errorf("MCP server %q is required by this train, but isn't configured in Claude Code", req)
+		}
+		srv := servers[matchIdx]
+		if srv.State != agents.MCPReady {
+			status := srv.Status
+			if status == "" {
+				status = "not ready"
+			}
+			return nil, nil, fmt.Errorf("MCP server %q (%s) isn't ready: %s", req, srv.Name, status)
+		}
+		kept[matchIdx] = true
+		prefix := MCPToolPrefix(srv.Name)
+		if !slices.Contains(allowed, prefix) {
+			allowed = append(allowed, prefix)
+		}
+	}
+	for i, srv := range servers {
+		if kept[i] {
+			continue
+		}
+		prefix := MCPToolPrefix(srv.Name)
+		if prefix == "mcp__tracks" || slices.Contains(allowed, prefix) {
+			continue
+		}
+		if !slices.Contains(disallowed, prefix) {
+			disallowed = append(disallowed, prefix)
+		}
+	}
+	slices.Sort(allowed)
+	slices.Sort(disallowed)
+	return allowed, disallowed, nil
+}
+
+// TrainLine builds the Claude Code command line for a plugin train.
+//
+// Unlike ReviewerLine, a plugin train runs WITHOUT --strict-mcp-config
+// (which hides claude.ai connectors) and WITHOUT --permission-mode plan
+// (which blocks mcp__tracks__* tool calls even when allowed in settings).
+// For permissions == "read", writes and shell access are denied via
+// --tools Read,Grep,Glob and --disallowedTools Edit,Write,NotebookEdit,Bash,ExitPlanMode,
+// together with every non-required MCP server in disallowedMCP.
+func TrainLine(program, model, settingsFile, mcpConfig, brief, prompt, permissions string, disallowedMCP []string) agents.CommandLine {
+	line := agents.NewLine(program)
+	line.Arg(prompt)
+	line.Set("--permission-mode", "default")
+	var disallowed []string
+	if permissions == "read" {
+		line.Set("--tools", "Read,Grep,Glob")
+		disallowed = append(disallowed, "Edit", "Write", "NotebookEdit", "Bash", "ExitPlanMode")
+	}
+	disallowed = append(disallowed, disallowedMCP...)
+	if len(disallowed) > 0 {
+		line.Set("--disallowedTools", strings.Join(disallowed, ","))
+	}
+	line.SetIf("--mcp-config", mcpConfig)
+	line.Set("--append-system-prompt-file", brief)
+	line.SetIf("--model", model)
+	line.SetIf("--settings", settingsFile)
+	return line.Build()
+}

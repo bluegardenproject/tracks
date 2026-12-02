@@ -90,11 +90,13 @@ func prepareMCPDir(dir string) (string, func(), error) {
 
 // parseMCPList reads the `name: status` lines Cursor prints and the
 // `name: target - status` lines Claude Code prints, skipping the rest.
+// Claude's claude.ai connectors carry spaces after the "claude.ai "
+// prefix.
 func parseMCPList(out string) []MCPServer {
 	var servers []MCPServer
 	for _, line := range strings.Split(out, "\n") {
 		name, rest, ok := strings.Cut(strings.TrimSpace(clean(line)), ": ")
-		if !ok || name == "" || strings.ContainsAny(name, " \t") {
+		if !ok || name == "" || (strings.ContainsAny(name, " \t") && !strings.HasPrefix(name, "claude.ai ")) {
 			continue
 		}
 		detail, status := "", strings.TrimSpace(rest)

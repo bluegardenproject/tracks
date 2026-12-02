@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/procs"
@@ -86,8 +87,13 @@ type Store interface {
 	RelayLog(ctx context.Context, id string) ([]relay.Message, error)
 	RelayUnseen(ctx context.Context, id, reader string) (int, error)
 	SetAgentToken(ctx context.Context, id, hash string) error
+	SetTrainToken(ctx context.Context, id, holder, hash string) error
+	DropTrainToken(ctx context.Context, id, holder string) error
 	DropAgentTokens(ctx context.Context, id string) error
 	AgentToken(ctx context.Context, hash string) (string, error)
+	AgentIdentity(ctx context.Context, hash string) (string, string, error)
+	Plugins(ctx context.Context) ([]store.Plugin, error)
+	Plugin(ctx context.Context, name string) (store.Plugin, error)
 	AddDecision(ctx context.Context, d decision.Decision) (decision.Decision, error)
 	Decision(ctx context.Context, id int64) (decision.Decision, error)
 	TrackDecisions(ctx context.Context, id string, openOnly bool) ([]decision.Decision, error)
@@ -189,6 +195,8 @@ type Service struct {
 	HooksDir string
 	// Reviewers runs the tracks' reviewers; nil runs none.
 	Reviewers ReviewerPanes
+	// ListMCP lists an engine's MCP servers; nil calls agents.ListMCP.
+	ListMCP func(ctx context.Context, program string) ([]agents.MCPServer, error)
 	// Setups runs the repos' setups; nil runs none.
 	Setups SetupPanes
 	// Servers runs the repos' dev servers; nil runs none.
@@ -491,12 +499,12 @@ func (w TmuxWindows) CloseReviewer(track, handle string) error {
 	return trackwin.CloseTrain(w.Tmux, track, handle)
 }
 
-// reviewerStates are the tracks' reviewers among the trains' panes, by
+// reviewerStates are the tracks' trains among the trains' panes, by
 // track.
 func reviewerStates(panes []tmux.Pane) map[string][]ReviewerState {
 	out := map[string][]ReviewerState{}
 	for _, p := range panes {
-		if p.Role == trackwin.RoleReviewer && p.Track != "" {
+		if (p.Role == trackwin.RoleReviewer || p.Role == trackwin.RoleTrain) && p.Track != "" {
 			out[p.Track] = append(out[p.Track], ReviewerState{Handle: trackwin.HandleOf(p.Track, p.Session),
 				Pane: p.ID, Session: p.Session, Exited: p.Dead})
 		}

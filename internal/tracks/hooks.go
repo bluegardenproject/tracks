@@ -51,14 +51,21 @@ func (s *Service) saveToken(ctx context.Context, id string, a agentSetup) error 
 // AgentTrack is the track whose agent holds token: what tracks mcp
 // shows the daemon.
 func (s *Service) AgentTrack(ctx context.Context, token string) (string, error) {
-	if token == "" {
-		return "", Problem("No agent token: tracks mcp runs in an agent Tracks started.")
-	}
-	id, err := s.Store.AgentToken(ctx, agents.HashToken(token))
-	if errors.Is(err, store.ErrNotFound) {
-		return "", Problem("Tracks doesn't know this agent's token: its track ended or its agent restarted.")
-	}
+	id, _, err := s.AgentIdentity(ctx, token)
 	return id, err
+}
+
+// AgentIdentity is the track and holder ("" for the track's own agent,
+// or a train's handle) that holds token.
+func (s *Service) AgentIdentity(ctx context.Context, token string) (string, string, error) {
+	if token == "" {
+		return "", "", Problem("No agent token: tracks mcp runs in an agent Tracks started.")
+	}
+	id, holder, err := s.Store.AgentIdentity(ctx, agents.HashToken(token))
+	if errors.Is(err, store.ErrNotFound) {
+		return "", "", Problem("Tracks doesn't know this agent's token: its track ended or its agent restarted.")
+	}
+	return id, holder, err
 }
 
 // removeHooks removes track id's hooks.
