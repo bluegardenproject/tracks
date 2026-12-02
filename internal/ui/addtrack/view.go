@@ -30,6 +30,14 @@ const (
 // chrome is the frame's two lines and the hint row.
 const chrome = 3
 
+// heading is the popup's title.
+func (m Model) heading() string {
+	if m.fast {
+		return "Fast Work"
+	}
+	return "New track"
+}
+
 func (m Model) rows() int { return max(0, m.height-chrome) }
 
 func (m Model) fg(t theme.Token) lipgloss.Style {
@@ -83,10 +91,12 @@ func (b *body) end(c control) {
 
 func (m Model) body(width int) ([]string, []hit) {
 	b := &body{m: m, width: width}
-	b.field(ctlType, "")
-	b.types()
-	b.wrapped(theme.TextMuted, kinds[m.kind].about)
-	b.end(ctlType)
+	if !m.fast {
+		b.field(ctlType, "")
+		b.types()
+		b.wrapped(theme.TextMuted, kinds[m.kind].about)
+		b.end(ctlType)
+	}
 	for _, c := range kinds[m.kind].fields {
 		b.field(c, about(m.kind, c))
 		switch c {
@@ -111,7 +121,7 @@ func (m Model) body(width int) ([]string, []hit) {
 			b.prompt()
 		}
 		b.end(c)
-		if c == ctlName {
+		if c == ctlName && !m.fast {
 			b.field(ctlEngine, about(m.kind, ctlEngine))
 			b.runsOnRow()
 			b.end(ctlEngine)
@@ -337,7 +347,7 @@ func (m Model) render() string {
 	}
 	lines, _ := m.body(m.width - 4)
 	lines = lines[min(m.offset, len(lines)):]
-	framed := widget.Frame(m.palette, "New track", lines, m.width, m.height-1, theme.OverlayBorderFocus)
+	framed := widget.Frame(m.palette, m.heading(), lines, m.width, m.height-1, theme.OverlayBorderFocus)
 	framed = append(framed, m.hints())
 	screen := strings.Join(framed, "\n")
 	switch {

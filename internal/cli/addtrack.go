@@ -23,11 +23,14 @@ const (
 	formShare     = 80 // percent
 	formMinWidth  = 72
 	formMinHeight = 30
+	// Fast Work's form has no type and no agent to pick, so it is shorter.
+	fastShare     = 65 // percent
+	fastMinHeight = 22
 )
 
 // openNewTrack opens the New track form over client, filled with draft
 // unless it's "", and returns once it closes.
-func openNewTrack(c *tmux.Client, paths platform.Paths, client, draft string) error {
+func openNewTrack(c *tmux.Client, paths platform.Paths, client, draft string, fast bool) error {
 	command, err := selfCommand()
 	if err != nil {
 		return err
@@ -37,23 +40,27 @@ func openNewTrack(c *tmux.Client, paths platform.Paths, client, draft string) er
 		return err
 	}
 	t, _ := loadTheme(paths)
+	share, minHeight, flag := formShare, formMinHeight, ""
+	if fast {
+		share, minHeight, flag = fastShare, fastMinHeight, " --fast"
+	}
 	return c.Popup(tmux.Popup{
 		Client:     client,
 		Width:      strconv.Itoa(min(width, max(formMinWidth, width*formShare/100))),
-		Height:     strconv.Itoa(min(height, max(formMinHeight, height*formShare/100))),
-		Command:    command + " popup add-track " + shellx.Quote(client) + draftFlag(draft),
+		Height:     strconv.Itoa(min(height, max(minHeight, height*share/100))),
+		Command:    command + " popup add-track " + shellx.Quote(client) + draftFlag(draft) + flag,
 		Background: t.Value(theme.OverlayBg),
 	})
 }
 
 // formHere opens the New track form over the client showing this pane,
-// filled with draft unless it's "".
-func formHere(c *tmux.Client, paths platform.Paths, draft string) error {
+// filled with draft unless it's "", Fast Work's when fast.
+func formHere(c *tmux.Client, paths platform.Paths, draft string, fast bool) error {
 	client, err := c.ClientOf(os.Getenv("TMUX_PANE"))
 	if err != nil {
 		return err
 	}
-	return openNewTrack(c, paths, client, draft)
+	return openNewTrack(c, paths, client, draft, fast)
 }
 
 func draftFlag(draft string) string {
@@ -65,7 +72,7 @@ func draftFlag(draft string) string {
 
 // addTrack runs the New track form over client, filled with draft
 // unless it's "", and shows client the track it creates.
-func addTrack(ctx context.Context, version, client, draft string) error {
+func addTrack(ctx context.Context, version, client, draft string, fast bool) error {
 	paths, err := platform.Resolve()
 	if err != nil {
 		return err
@@ -73,7 +80,7 @@ func addTrack(ctx context.Context, version, client, draft string) error {
 	t, _ := loadTheme(paths)
 	c := tmux.New(paths.TmuxSocket)
 	names, prefixed, reposErr := repoNames(ctx, paths)
-	conf := addtrack.Config{Theme: t, Repos: names, Prefixed: prefixed, ReposErr: reposErr, Create: creator(c, paths, version, client)}
+	conf := addtrack.Config{Theme: t, Repos: names, Prefixed: prefixed, ReposErr: reposErr, Create: creator(c, paths, version, client), Fast: fast}
 	if s, err := settings.Load(paths.Settings); err == nil {
 		conf.RunsOn, conf.Engines = runsOn(s), addedEngines(s)
 	}

@@ -98,8 +98,9 @@ func newTracksWindowCmd(version string) *cobra.Command {
 					})
 					return name, err
 				},
-				NewTrack:   func() error { return formHere(c, paths, "") },
-				StartDraft: func(id string) error { return formHere(c, paths, id) },
+				NewTrack:   func() error { return formHere(c, paths, "", false) },
+				FastWork:   func() error { return formHere(c, paths, "", true) },
+				StartDraft: func(id string) error { return formHere(c, paths, id, false) },
 				DiscardDraft: func(id string) error {
 					return daemon.do(cmd.Context(), func(client rpc.Client) error { return client.DiscardDraft(cmd.Context(), id) })
 				},

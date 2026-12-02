@@ -29,7 +29,7 @@ const (
 	// the list alone.
 	detailsMin = 34
 	// fastTrackRows is the Fast Track frame's height, above the details.
-	fastTrackRows = 3
+	fastTrackRows = 7
 )
 
 type (
@@ -67,6 +67,8 @@ type station struct {
 	fast textinput.Model
 	// hoverFast is the mouse on Fast Review's Review button.
 	hoverFast bool
+	// hoverFastWork is the mouse on Fast Work's button.
+	hoverFastWork bool
 }
 
 // question is what Station asks before ending, archiving or derailing a
@@ -229,6 +231,9 @@ func (m Model) stationClick(x, y int) (Model, tea.Cmd) {
 	}
 	if m.onFastButton(x, y) {
 		return m.startFastReview()
+	}
+	if m.onFastWorkButton(x, y) {
+		return m, m.openFastWork()
 	}
 	m.station.fast.Blur()
 	if m.onAddTrack(x, y) {

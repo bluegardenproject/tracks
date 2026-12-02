@@ -60,6 +60,8 @@ type Config struct {
 	SetFilter func(track.Filter) error
 	// FastReview opens a Review track on a pull request link.
 	FastReview FastReviewFunc
+	// FastWork opens the Fast Work form over the window.
+	FastWork func() error
 	// NewTrack opens the New track form and returns once it closes;
 	// StartDraft opens it filled with a draft, DiscardDraft deletes one.
 	NewTrack     func() error
@@ -117,6 +119,7 @@ type Model struct {
 	setFilter       func(track.Filter) error
 	newTrack        func() error
 	fastReview      FastReviewFunc
+	fastWork        func() error
 	startDraft      func(id string) error
 	discardDraft    func(id string) error
 	proxySource     source.Proxy
@@ -162,7 +165,7 @@ type Model struct {
 // New returns the Tracks window for c.
 func New(c Config) Model {
 	m := Model{version: c.Version, theme: c.Theme, palette: style.New(c.Theme), source: c.Tracks,
-		station: station{hover: -1, hoverButton: -1, fast: newFastInput()}, fastReview: c.FastReview, open: c.Open, end: c.End, newTrack: c.NewTrack, startDraft: c.StartDraft, discardDraft: c.DiscardDraft,
+		station: station{hover: -1, hoverButton: -1, fast: newFastInput()}, fastReview: c.FastReview, fastWork: c.FastWork, open: c.Open, end: c.End, newTrack: c.NewTrack, startDraft: c.StartDraft, discardDraft: c.DiscardDraft,
 		resume: c.Resume, promote: c.Promote, restart: c.Restart, archiveFn: c.Archive, derailFn: c.Derail, lostFn: c.Lost, unarchive: c.Unarchive, dismissFailures: c.DismissFailures, setTitle: c.SetTitle, setFilter: c.SetFilter,
 		proxySource: c.Proxy, proxy: newProxyTab(),
 		repoSource: c.Repos, reposErr: c.ReposErr, repos: repoTab{selected: -1, hover: -1, hoverField: -1},

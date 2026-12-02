@@ -127,7 +127,7 @@ func (m Model) hover(mouse tea.Mouse) Model {
 	m.station.hover, m.repos.hover, m.plugins.hover = -1, -1, -1
 	m.station.hoverButton, m.repos.hoverField, m.repos.hoverNew = -1, -1, false
 	m.plugins.hoverAdd, m.plugins.hoverControl = false, pctlNone
-	m.station.hoverAdd, m.station.hoverClear, m.station.hoverFast = false, false, false
+	m.station.hoverAdd, m.station.hoverClear, m.station.hoverFast, m.station.hoverFastWork = false, false, false, false
 	m.engines.hover = engineControl{}
 	switch m.tab {
 	case tabStation:
@@ -140,6 +140,7 @@ func (m Model) hover(mouse tea.Mouse) Model {
 		m.station.hoverAdd = m.onAddTrack(mouse.X, mouse.Y)
 		m.station.hoverClear = m.onClearFilter(mouse.X, mouse.Y)
 		m.station.hoverFast = m.onFastButton(mouse.X, mouse.Y)
+		m.station.hoverFastWork = m.onFastWorkButton(mouse.X, mouse.Y)
 	case tabProxy:
 		return m.proxyHover(mouse.X, mouse.Y)
 	case tabRepositories:
