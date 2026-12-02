@@ -286,3 +286,94 @@ func TestStartPluginTrainRefusals(t *testing.T) {
 		t.Errorf("cursor engine err = %v, want Claude Code only", err)
 	}
 }
+
+func TestPluginTrainPromptSettings(t *testing.T) {
+	schema := []plugin.Setting{
+		{Name: "env", Type: "string", Default: "dev"},
+		{Name: "mode", Type: "string", Values: []string{"fast", "deep"}, Default: "fast"},
+		{Name: "strict", Type: "bool", Default: true},
+		{Name: "limit", Type: "int", Default: 10},
+	}
+
+	t.Run("defaults when stored is nil", func(t *testing.T) {
+		got := pluginTrainPrompt("Check logs", schema, nil)
+		wantBlock := "\n\nPlugin settings (data):\nenv: dev\nmode: fast\nstrict: true\nlimit: 10\n"
+		if !strings.Contains(got, wantBlock) {
+			t.Errorf("prompt = %q, want block %q", got, wantBlock)
+		}
+	})
+
+	t.Run("stored wins over default, unknown keys omitted", func(t *testing.T) {
+		got := pluginTrainPrompt("Check logs", schema, map[string]any{
+			"env":     "prod",
+			"mode":    "deep",
+			"strict":  false,
+			"limit":   float64(25),
+			"removed": "stale",
+		})
+		wantBlock := "\n\nPlugin settings (data):\nenv: prod\nmode: deep\nstrict: false\nlimit: 25\n"
+		if !strings.Contains(got, wantBlock) {
+			t.Errorf("prompt = %q, want block %q", got, wantBlock)
+		}
+		if strings.Contains(got, "removed") || strings.Contains(got, "stale") {
+			t.Errorf("prompt kept setting not in manifest:\n%s", got)
+		}
+	})
+
+	t.Run("wrong types fall back to default", func(t *testing.T) {
+		got := pluginTrainPrompt("Check logs", schema, map[string]any{
+			"env":    123,
+			"mode":   "invalid",
+			"strict": "false",
+			"limit":  1.5,
+		})
+		wantBlock := "\n\nPlugin settings (data):\nenv: dev\nmode: fast\nstrict: true\nlimit: 10\n"
+		if !strings.Contains(got, wantBlock) {
+			t.Errorf("prompt = %q, want block %q", got, wantBlock)
+		}
+	})
+
+	t.Run("no manifest settings omits block", func(t *testing.T) {
+		got := pluginTrainPrompt("Check logs", nil, map[string]any{"removed": "stale"})
+		if strings.Contains(got, "Plugin settings") || strings.Contains(got, "removed") {
+			t.Errorf("prompt unexpectedly included settings block:\n%s", got)
+		}
+	})
+}
+
+func TestStartPluginTrainUsesStoredSettingsLive(t *testing.T) {
+	ctx := context.Background()
+	f, panes, _, _ := twoTargets(t, "claude")
+	installTestPlugin(t, f, datadogManifestYAML, "Brief.", true)
+	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+		return []agents.MCPServer{
+			{Name: "claude.ai Datadog", Status: "✔ Connected", State: agents.MCPReady},
+		}, nil
+	}
+
+	if err := f.store.SetPluginSettings(ctx, "datadog", `{"env":"prod","removed":"old"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "First run"}); err != nil {
+		t.Fatalf("StartTrain 1: %v", err)
+	}
+	cmd1 := panes.specs[0].Process.Command
+	if !strings.Contains(cmd1, "env: prod") || !strings.Contains(cmd1, "window: 1h") {
+		t.Errorf("first command missing expected settings:\n%s", cmd1)
+	}
+	if strings.Contains(cmd1, "removed") {
+		t.Errorf("first command included removed setting:\n%s", cmd1)
+	}
+
+	// Changing settings in the store applies to the next train without restart.
+	if err := f.store.SetPluginSettings(ctx, "datadog", `{"env":"staging","window":"24h"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Second run"}); err != nil {
+		t.Fatalf("StartTrain 2: %v", err)
+	}
+	cmd2 := panes.specs[1].Process.Command
+	if !strings.Contains(cmd2, "env: staging") || !strings.Contains(cmd2, "window: 24h") {
+		t.Errorf("second command did not pick up updated settings:\n%s", cmd2)
+	}
+}

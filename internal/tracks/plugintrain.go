@@ -15,6 +15,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/agents/claude"
 	"github.com/bluegardenproject/tracks/internal/hooks"
 	"github.com/bluegardenproject/tracks/internal/plugin"
+	"github.com/bluegardenproject/tracks/internal/plugins"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/shellx"
 	"github.com/bluegardenproject/tracks/internal/store"
@@ -66,44 +67,48 @@ func (s *Service) TrainKinds(ctx context.Context) (train.Registry, error) {
 	return train.NewRegistry(extra...), nil
 }
 
-// lookupPluginTrain reads the plugin's manifest live from disk, checks
-// it is enabled and still matches its approval, and returns the named
-// train kind.
-func (s *Service) lookupPluginTrain(ctx context.Context, kindName string) (train.Kind, error) {
+// lookupPluginTrain reads the plugin's manifest and stored settings live,
+// checks it is enabled and still matches its approval, and returns the
+// named train kind and its stored settings.
+func (s *Service) lookupPluginTrain(ctx context.Context, kindName string) (train.Kind, map[string]any, error) {
 	if kindName == string(train.Reviewer) {
-		return train.Kind{}, Problem("Start a reviewer with tracks review.")
+		return train.Kind{}, nil, Problem("Start a reviewer with tracks review.")
 	}
 	pluginName, compName, ok := train.ParseKindName(kindName)
 	if !ok {
-		return train.Kind{}, Problem(fmt.Sprintf("%q isn't a train kind; use <plugin>/<train>.", kindName))
+		return train.Kind{}, nil, Problem(fmt.Sprintf("%q isn't a train kind; use <plugin>/<train>.", kindName))
 	}
 	p, err := s.Store.Plugin(ctx, pluginName)
 	if errors.Is(err, store.ErrNotFound) {
-		return train.Kind{}, Problem(fmt.Sprintf("No plugin called %s is installed.", pluginName))
+		return train.Kind{}, nil, Problem(fmt.Sprintf("No plugin called %s is installed.", pluginName))
 	}
 	if err != nil {
-		return train.Kind{}, err
+		return train.Kind{}, nil, err
 	}
 	if !p.Enabled {
-		return train.Kind{}, Problem(fmt.Sprintf("Plugin %s is disabled; enable it before starting its trains.", pluginName))
+		return train.Kind{}, nil, Problem(fmt.Sprintf("Plugin %s is disabled; enable it before starting its trains.", pluginName))
 	}
 	m, _, err := plugin.Load(p.Dir)
 	if err != nil {
-		return train.Kind{}, Problem(fmt.Sprintf("Plugin %s's manifest can't be loaded: %v", pluginName, err))
+		return train.Kind{}, nil, Problem(fmt.Sprintf("Plugin %s's manifest can't be loaded: %v", pluginName, err))
 	}
 	var approved plugin.Approval
 	if err := json.Unmarshal([]byte(p.Approved), &approved); err != nil {
-		return train.Kind{}, fmt.Errorf("%s's approval: %w", pluginName, err)
+		return train.Kind{}, nil, fmt.Errorf("%s's approval: %w", pluginName, err)
 	}
 	if !approved.Equal(plugin.ApprovalOf(m)) {
-		return train.Kind{}, Problem(fmt.Sprintf("%s's manifest changed since it was approved; run tracks plugin update %s.", pluginName, pluginName))
+		return train.Kind{}, nil, Problem(fmt.Sprintf("%s's manifest changed since it was approved; run tracks plugin update %s.", pluginName, pluginName))
+	}
+	stored, err := plugins.DecodeSettings(p.Settings)
+	if err != nil {
+		return train.Kind{}, nil, fmt.Errorf("%s's settings: %w", pluginName, err)
 	}
 	for _, k := range train.KindsFromPlugin(p.Dir, m) {
 		if k.Component == compName {
-			return k, nil
+			return k, stored, nil
 		}
 	}
-	return train.Kind{}, Problem(fmt.Sprintf("Plugin %s has no train called %s.", pluginName, compName))
+	return train.Kind{}, nil, Problem(fmt.Sprintf("Plugin %s has no train called %s.", pluginName, compName))
 }
 
 // StartTrain starts an instance of req.Kind on track req.ID.
@@ -123,7 +128,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if strings.TrimSpace(req.Task) == "" {
 		return TrainStarted{}, Problem("A train needs a task.")
 	}
-	kind, err := s.lookupPluginTrain(ctx, req.Kind)
+	kind, stored, err := s.lookupPluginTrain(ctx, req.Kind)
 	if err != nil {
 		return TrainStarted{}, err
 	}
@@ -202,7 +207,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err != nil {
 		return TrainStarted{}, err
 	}
-	prompt := pluginTrainPrompt(req.Task, kind.Settings)
+	prompt := pluginTrainPrompt(req.Task, kind.Settings, stored)
 	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, prompt, kind.Permissions, disallowedMCP))
 	name := e.Name
 	if model != "" {
@@ -270,18 +275,16 @@ func trainWorkdir(t track.Track) string {
 }
 
 // pluginTrainPrompt builds the prompt sent to a plugin train: the task,
-// the plugin's settings defaults as data, and how to report back.
-func pluginTrainPrompt(task string, settings []plugin.Setting) string {
+// the plugin's effective settings (stored values over defaults) as data,
+// and how to report back.
+func pluginTrainPrompt(task string, settings []plugin.Setting, stored map[string]any) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(task))
 	if len(settings) > 0 {
+		resolved := plugin.ResolveSettings(settings, stored)
 		b.WriteString("\n\nPlugin settings (data):\n")
 		for _, st := range settings {
-			val := st.Default
-			if val == nil {
-				val = ""
-			}
-			fmt.Fprintf(&b, "%s: %v\n", st.Name, val)
+			fmt.Fprintf(&b, "%s: %s\n", st.Name, plugin.FormatSetting(resolved[st.Name]))
 		}
 	}
 	b.WriteString("\n\nWhen finished, send your report to track using the relay_send tool (to: \"track\", kind: \"report\").")
