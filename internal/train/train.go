@@ -116,6 +116,10 @@ type ReviewerFacts struct {
 	Report string
 	// AsksTrust says its screen asks whether to trust the worktree.
 	AsksTrust bool
+	// AsksApproval says its screen asks whether to approve MCP servers,
+	// which Tracks declined and the screen still shows: it waits for
+	// someone, whatever its report says.
+	AsksApproval bool
 	// Asking says a question to it waits for its answer.
 	Asking bool
 }
@@ -133,6 +137,8 @@ func ReviewerStatus(f ReviewerFacts) (status, outcome track.Status, ok bool) {
 	switch {
 	case f.Exited && (f.Asking || f.Report == ""):
 		return track.Exited, outcome, true
+	case f.AsksApproval:
+		return track.ActionRequired, outcome, true
 	case f.Asking:
 		return track.Active, outcome, true
 	case notRun(f.Report):

@@ -242,6 +242,10 @@ type Service struct {
 	// reviewMu keeps a review's start, which resets the review's folder,
 	// and a reviewer's reply, which writes to it, apart.
 	reviewMu sync.Mutex
+	// declined is when Tracks declined a Cursor reviewer's MCP approval
+	// question, by reviewer run; declinedMu guards it.
+	declined   map[string]time.Time
+	declinedMu sync.Mutex
 	// platformMu keeps a window to one Platform while a new window's
 	// and the tick's open it.
 	platformMu sync.Mutex
@@ -490,6 +494,8 @@ func (w TmuxWindows) TrainBadge(session, badges string) error {
 }
 
 func (w TmuxWindows) TypeReviewer(pane, text string) error { return trackwin.Type(w.Tmux, pane, text) }
+
+func (w TmuxWindows) KeyReviewer(pane, key string) error { return w.Tmux.SendKey(pane, key) }
 
 func (w TmuxWindows) CaptureReviewer(pane string) (string, error) { return w.Tmux.CapturePane(pane) }
 
