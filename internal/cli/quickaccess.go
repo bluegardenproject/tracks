@@ -53,7 +53,7 @@ func quickAccess(c *tmux.Client, paths platform.Paths, client string) error {
 	}
 	switch picked {
 	case quickaccess.NewTrack:
-		return openNewTrack(c, paths, client, "")
+		return openNewTrack(c, paths, client, "", false)
 	case quickaccess.TracksFilter:
 		return openTracksFilter(c, paths, client)
 	case quickaccess.CloseTracks:
@@ -198,14 +198,16 @@ func newPopupCmd(version string) *cobra.Command {
 		},
 	})
 	var draft string
+	var fast bool
 	add := &cobra.Command{
 		Use:  "add-track <client>",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return addTrack(cmd.Context(), version, args[0], draft)
+			return addTrack(cmd.Context(), version, args[0], draft, fast)
 		},
 	}
 	add.Flags().StringVar(&draft, "draft", "", "fill the form with this draft")
+	add.Flags().BoolVar(&fast, "fast", false, "Fast Work: a Work track on the type's agent, without the type and agent fields")
 	cmd.AddCommand(add)
 	return cmd
 }

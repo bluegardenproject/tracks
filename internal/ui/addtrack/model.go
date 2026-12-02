@@ -30,6 +30,9 @@ type Config struct {
 	RunsOn  map[track.Kind]RunsOn
 	Engines []Engine
 	Create  CreateFunc
+	// Fast is Fast Work's form: a Work track on the type's agent and
+	// model, so no type and no agent to pick.
+	Fast bool
 }
 
 // Model is the form.
@@ -50,6 +53,8 @@ type Model struct {
 	candor   int
 	prompt   textarea.Model
 
+	// fast leaves out the Type and the agent and model fields.
+	fast   bool
 	focus  control
 	item   int // the cursor in a list, or on Repos: 0 the selector, then the picked repos
 	hover  hit
@@ -107,7 +112,21 @@ func New(c Config) Model {
 		create:   c.Create,
 	}
 	m.setPrompt(kinds[Work].prompt)
+	if c.Fast {
+		m.fast, m.focus = true, ctlRepos
+	}
 	return m.followType(Work)
+}
+
+// order is the controls the form shows, in focus order.
+func (m Model) order() []control {
+	all := controls(m.kind)
+	if !m.fast {
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(c control) bool {
+		return c == ctlType || c == ctlEngine || c == ctlModel
+	})
 }
 
 func newPrompt() textarea.Model {
@@ -336,7 +355,7 @@ func isPaste(msg tea.Msg) bool {
 // from the last to the first. Entering a list puts its cursor on the
 // side it was entered from.
 func (m Model) move(step int, wrap bool) (Model, tea.Cmd) {
-	order := controls(m.kind)
+	order := m.order()
 	i := slices.Index(order, m.focus) + step
 	switch {
 	case wrap:
@@ -420,7 +439,7 @@ func (m Model) press(c control) (Model, tea.Cmd) {
 	}
 	m.errs = m.problems()
 	if len(m.errs) > 0 {
-		for _, c := range controls(m.kind) {
+		for _, c := range m.order() {
 			if m.errs[c] != "" {
 				return m.setFocus(c), nil
 			}

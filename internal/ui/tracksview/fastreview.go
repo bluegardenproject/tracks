@@ -1,6 +1,7 @@
 package tracksview
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -46,12 +47,35 @@ func fastBoxes(width int) (input, button int) {
 	return max(4, width-button-widget.ButtonGap), button
 }
 
-// fastTrack is the Fast Track frame's body, width cells wide: the input
-// and the Review button beside it.
+// The Fast Track frame's body, a row at a time: Fast Review's heading,
+// its input and button, a gap, Fast Work's heading, its button.
+const (
+	fastReviewRow = 1 // the input and the Review button, below the heading
+	fastWorkRow   = 4 // Fast Work's button
+)
+
+// fastWorkLabel is Fast Work's button: it opens the form for a Work track.
+const fastWorkLabel = "Create track"
+
+// fastWorkButton is Fast Work's button.
+func (m Model) fastWorkButton() widget.Button {
+	return widget.Button{Label: fastWorkLabel, Hot: -1, Hover: m.station.hoverFastWork}
+}
+
+// fastTrack is the Fast Track frame's body, width cells wide: Fast
+// Review, its input and the Review button beside it, then Fast Work and
+// its button.
 func (m Model) fastTrack(width int) []string {
 	inputW, _ := fastBoxes(width)
-	return []string{widget.Input(m.palette, m.station.fast, inputW-2, theme.BorderAccent) +
-		strings.Repeat(" ", widget.ButtonGap) + m.fastButton().View(m.palette)}
+	heading := m.fg(theme.TextDefault).Bold(true)
+	return []string{
+		heading.Render("Fast Review"),
+		widget.Input(m.palette, m.station.fast, inputW-2, theme.BorderAccent) +
+			strings.Repeat(" ", widget.ButtonGap) + m.fastButton().View(m.palette),
+		"",
+		heading.Render("Fast Work"),
+		m.fastWorkButton().View(m.palette),
+	}
 }
 
 // fastShown reports whether the Fast Track frame is drawn.
@@ -75,12 +99,33 @@ func (m Model) fastAt(x, y int) (input, button bool) {
 	}
 	p := m.panes()
 	left, top := p.detailsX+2, m.contentTop()+1
-	if y != top {
+	if y != top+fastReviewRow {
 		return false, false
 	}
 	inputW, buttonW := fastBoxes(p.detailsWidth - 4)
 	right := left + inputW + widget.ButtonGap
 	return x >= left && x < left+inputW, x >= right && x < right+buttonW
+}
+
+// onFastWorkButton reports whether cell x, y is on Fast Work's button.
+func (m Model) onFastWorkButton(x, y int) bool {
+	if !m.fastShown() || m.fastWork == nil {
+		return false
+	}
+	p := m.panes()
+	left, top := p.detailsX+2, m.contentTop()+1+fastWorkRow
+	return y == top && x >= left && x < left+m.fastWorkButton().Width()
+}
+
+// openFastWork opens the Fast Work form over the window.
+func (m Model) openFastWork() tea.Cmd {
+	open := m.fastWork
+	return func() tea.Msg {
+		if err := open(); err != nil {
+			return doneMsg{err: fmt.Errorf("Couldn't open the Fast Work form: %w", err)}
+		}
+		return doneMsg{reload: true}
+	}
 }
 
 func (m Model) onFastInput(x, y int) bool  { input, _ := m.fastAt(x, y); return input }

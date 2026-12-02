@@ -60,6 +60,9 @@ func (m Model) request() tracks.Request {
 func (m Model) startCreate() (Model, tea.Cmd) {
 	if problem := m.engineProblem(); problem != "" || m.create == nil {
 		m.notice = cmp.Or(problem, string(tracks.ErrNoEngine))
+		if m.fast {
+			return m, nil
+		}
 		return m.setFocus(ctlEngine), nil
 	}
 	events := make(chan createEvent, 16)

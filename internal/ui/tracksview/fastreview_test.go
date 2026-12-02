@@ -1,6 +1,7 @@
 package tracksview
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -45,7 +46,7 @@ func TestFastReview(t *testing.T) {
 		t.Error("Esc didn't leave the input")
 	}
 	p := m.panes()
-	if m = settle(m, tea.MouseClickMsg{X: p.detailsX + 4, Y: m.contentTop() + 1, Button: tea.MouseLeft}); !m.station.fast.Focused() {
+	if m = settle(m, tea.MouseClickMsg{X: p.detailsX + 4, Y: m.contentTop() + 2, Button: tea.MouseLeft}); !m.station.fast.Focused() {
 		t.Error("a click on the input didn't focus it")
 	}
 	if m = settle(m, tea.MouseClickMsg{X: 10, Y: m.stationTop(), Button: tea.MouseLeft}); m.station.fast.Focused() {
@@ -53,7 +54,7 @@ func TestFastReview(t *testing.T) {
 	}
 
 	inputW, _ := fastBoxes(p.detailsWidth - 4)
-	button := tea.MouseClickMsg{X: p.detailsX + 2 + inputW + widget.ButtonGap + 1, Y: m.contentTop() + 1, Button: tea.MouseLeft}
+	button := tea.MouseClickMsg{X: p.detailsX + 2 + inputW + widget.ButtonGap + 1, Y: m.contentTop() + 2, Button: tea.MouseLeft}
 	if m = settle(m, button); len(links) != 1 {
 		t.Errorf("Review without a link opened %q", links)
 	}
@@ -68,5 +69,31 @@ func TestFastReviewWithoutDaemon(t *testing.T) {
 		tracksMsg{tracks: demoTracks(3)})
 	if m = settle(m, tea.PasteMsg{Content: "https://github.com/acme/web/pull/42"}); m.station.fast.Focused() {
 		t.Error("a paste focused Fast Review without a daemon to open it")
+	}
+}
+
+func TestFastWork(t *testing.T) {
+	opened := 0
+	m := New(Config{Version: "test", Theme: theme.Default(), FastWork: func() error { opened++; return nil }})
+	m = update(m, tea.WindowSizeMsg{Width: 120, Height: 40}, tracksMsg{tracks: demoTracks(3)})
+	out := escapes.ReplaceAllString(m.View().Content, "")
+	for _, want := range []string{"Fast Review", "Fast Work", fastWorkLabel} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the Fast Track frame lacks %q", want)
+		}
+	}
+	p := m.panes()
+	click := func(x, y int) { m = settle(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}) }
+	click(p.detailsX+2+widget.Button{Label: fastWorkLabel}.Width()+3, m.contentTop()+1+fastWorkRow)
+	if opened != 0 {
+		t.Error("a click beside the button opened the form")
+	}
+	click(p.detailsX+4, m.contentTop()+1)
+	if opened != 0 {
+		t.Error("a click on the heading opened the form")
+	}
+	click(p.detailsX+4, m.contentTop()+1+fastWorkRow)
+	if opened != 1 {
+		t.Errorf("a click on the button opened the form %d times, want 1", opened)
 	}
 }
