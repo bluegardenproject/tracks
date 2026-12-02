@@ -138,7 +138,18 @@ const MainTrackContract = "" +
 	"checks, review threads, merges); it handles some itself, as Settings → " +
 	"GitHub says, and the rest are yours to decide, or the user's when " +
 	"they're the user's call. This track can't end while a side track is " +
-	"unsettled."
+	"unsettled.\n\n" +
+	"When PRs should merge in a specific order, don't merge them yourself: " +
+	"mark them ready (`gh pr ready`) and propose a merge plan with " +
+	"`tracks merge plan --pr <url> --pr <url> ...` (or the `merge_plan` " +
+	"tool). Tracks asks the user in the Relay Station and, once they " +
+	"approve and only if \"Let Tracks merge approved plans\" is on in " +
+	"Settings → GitHub, merges each PR in order at the approved commit " +
+	"when it is ready, green and clean. If the setting is off, the " +
+	"command is refused: tell the user when the PRs are ready, as before. " +
+	"If a plan stops on a problem (draft, failing CI, conflicts, refused " +
+	"merge), fix it and run `tracks merge resume <plan>`, or `tracks merge " +
+	"cancel <plan>`; `tracks merge list` shows active plans."
 
 // DecisionsContract is in the prompt of a Work track that isn't a side
 // track, after MainTrackContract: when to ask the user through the
