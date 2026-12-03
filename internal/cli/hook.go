@@ -20,17 +20,24 @@ import (
 // hookWait is how long a hook waits for the daemon.
 const hookWait = time.Second
 
-// newHookCmd is what the agents' hooks run. It never gets in the
-// agent's way: it always succeeds, answers as if there were no hook,
-// and logs what went wrong.
+// newHookCmd is what the agents' hooks run. The status hooks never get
+// in the agent's way: they always succeed, answer as if there were no
+// hook, and log what went wrong. A plugin train's two are the exception:
+// --mcp-gate denies the MCP calls its allowlist refuses, and --mcp-wait
+// holds the first turn.
 func newHookCmd() *cobra.Command {
 	var engine, id, reviewer, replyFile, gateFile string
 	var answer bool
+	var mcpWait int
 	cmd := &cobra.Command{
 		Use:    "hook",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if mcpWait > 0 {
+				holdFor(c.Context(), time.Duration(mcpWait)*time.Second)
+				return nil
+			}
 			if gateFile != "" {
 				runMCPGate(os.Stdin, c.OutOrStdout(), gateFile)
 				return nil
@@ -60,6 +67,7 @@ func newHookCmd() *cobra.Command {
 	cmd.Flags().StringVar(&reviewer, "reviewer", "", "the review run, for the hooks of a track's reviewer")
 	cmd.Flags().StringVar(&replyFile, "reply-file", "", "with --reviewer: a file holding the reviewer's reply")
 	cmd.Flags().StringVar(&gateFile, "mcp-gate", "", "a plugin train's MCP allowlist file: deny every MCP tool call it doesn't allow")
+	cmd.Flags().IntVar(&mcpWait, "mcp-wait", 0, "a plugin train's SessionStart hook: wait this many seconds for its MCP connectors, then continue")
 	cmd.Flags().BoolVar(&answer, "answer", false, "with --reply-file: the reply answers a question, not a review")
 	return cmd
 }
@@ -83,6 +91,16 @@ func runHook(ctx context.Context, in io.Reader, out io.Writer, engine, id string
 	defer cancel()
 	if err := report(ctx, params); err != nil {
 		logf("%s %s for %s: %v", engine, p.Event, id, err)
+	}
+}
+
+// holdFor holds a train's first turn for d, or until ctx ends.
+func holdFor(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
 	}
 }
 

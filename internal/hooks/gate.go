@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/shellx"
@@ -22,6 +23,34 @@ type MCPGate struct {
 }
 
 const gateFile = "mcp-gate.json"
+
+// ConnectorPrefix starts the tool-name prefix of every claude.ai
+// connector ("claude.ai Datadog" -> "mcp__claude_ai_Datadog").
+const ConnectorPrefix = "mcp__claude_ai_"
+
+// ConnectorWait is how long a train's first turn waits for claude.ai
+// connectors: they start connecting about a second after launch and take
+// about three to finish, while the first turn runs after under one, so
+// its tools would be missing.
+const ConnectorWait = 5
+
+// MCPWait is the seconds to hold a train's first turn so the servers
+// behind the allowed prefixes are connected: ConnectorWait when one is a
+// claude.ai connector, 0 for local servers, which connect in time.
+func MCPWait(allow []string) int {
+	for _, prefix := range allow {
+		if strings.HasPrefix(prefix, ConnectorPrefix) {
+			return ConnectorWait
+		}
+	}
+	return 0
+}
+
+// WaitCommand is the SessionStart hook command that holds the first turn
+// for seconds: program is the tracks command.
+func WaitCommand(program string, seconds int) string {
+	return shellx.Quote(program) + " hook --mcp-wait " + strconv.Itoa(seconds)
+}
 
 // MCPAllowed reports whether tool may be called: a tool that isn't an
 // MCP tool, one of Tracks' own, or one of an allowed server's.
@@ -48,8 +77,12 @@ func GateCommand(program, dir string) string {
 
 // Decide is the PreToolUse reply for p under g: "" to let the call
 // through, or Claude's JSON denying it with a reason naming the
-// plugin's requires_mcp.
+// plugin's requires_mcp. The gate only sees MCP tools, so an input
+// without a tool name is denied.
 func (g MCPGate) Decide(p Payload) string {
+	if p.Tool == "" {
+		return g.DenyUnreadable()
+	}
 	if MCPAllowed(p.Tool, g.Allow) {
 		return ""
 	}

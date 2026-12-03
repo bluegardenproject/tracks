@@ -433,7 +433,11 @@ across its versions.
   of `--permission-mode plan`, which blocks `mcp__tracks__*` calls).
   `ToolSearch` stays because Claude Code defers large servers' tools
   (the Datadog connector's ~500) and the train reaches them only
-  through it. The blocklist misses servers Tracks can't see (a Claude
+  through it. It doesn't wait for servers still connecting: claude.ai
+  connectors connect about 2.7 s after launch, the first turn runs at
+  about 0.8 s, and no flag or setting waits. So when a required server
+  is a claude.ai connector, a `SessionStart` hook holds the first turn
+  5 s (`tracks hook --mcp-wait 5`). The blocklist misses servers Tracks can't see (a Claude
   Code plugin's, registered at runtime), so a `PreToolUse` hook on
   `mcp__.*` in the train's settings also denies every MCP tool but
   `mcp__tracks__*` and the required servers', naming `requires_mcp` in
