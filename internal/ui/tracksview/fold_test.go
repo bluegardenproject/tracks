@@ -1,6 +1,7 @@
 package tracksview
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -242,12 +243,35 @@ func TestFoldingKeepsTheFilterFirst(t *testing.T) {
 	}
 }
 
-func TestAFailedToggleSaysSoAndReloads(t *testing.T) {
-	var calls []unfoldCall
-	m := foldStation(t, &calls, errors.New("daemon down"), manySides()...)
+type stubSource []source.Track
+
+func (s stubSource) Tracks(context.Context) ([]source.Track, track.Filter, error) {
+	return s, track.Filter{}, nil
+}
+
+func TestAFailedToggleSaysSoAndReloadsTheSavedFold(t *testing.T) {
+	tracks := manySides()
+	m := New(Config{Version: "test", Theme: theme.Default(), Tracks: stubSource(tracks),
+		SetUnfolded: func(string, bool) error { return errors.New("daemon down") }})
+	m = update(m, tea.WindowSizeMsg{Width: 160, Height: 40}, tracksMsg{tracks: tracks})
 	m = update(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	m = run(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.station.notice.text == "" || !m.station.notice.err || !strings.Contains(m.station.notice.text, "daemon down") {
+
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(Model)
+	if !strings.Contains(plainView(m), "▾ hide side tracks") {
+		t.Fatal("the toggle applies at once")
+	}
+	done, ok := cmd().(doneMsg)
+	if !ok || done.err == nil || !strings.Contains(done.err.Error(), "daemon down") || !done.reload {
+		t.Fatalf("a failed toggle should say why and reload: %+v", done)
+	}
+	m = update(m, done)
+	if m.station.notice.text == "" || !m.station.notice.err {
 		t.Errorf("notice = %+v, want the failure", m.station.notice)
+	}
+	reloaded := m.loadTracks()().(tracksMsg)
+	m = update(m, reloaded)
+	if !strings.Contains(plainView(m), "▸ 3 side tracks") || !m.onFold() {
+		t.Errorf("after the reload the fold is as saved, folded, with the selection kept:\n%s", plainView(m))
 	}
 }
