@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -104,6 +106,32 @@ func TestReplyFileText(t *testing.T) {
 		got := replyFileText(failed, false)
 		if !strings.HasSuffix(got, "REVIEW OUTCOME: not run") || !strings.Contains(got, strings.TrimSpace(failed)) {
 			t.Errorf("a failed turn %q gave %q; want what it printed, and an outcome", failed, got)
+		}
+	}
+}
+
+func TestRunMCPGate(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "mcp-gate.json")
+	if err := os.WriteFile(gate, []byte(`{"allow":["mcp__claude_ai_Datadog"],"requires":["datadog"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		gate, input string
+		denied      bool
+	}{
+		{gate, `{"hook_event_name":"PreToolUse","tool_name":"mcp__easel__chart"}`, true},
+		{gate, `{"hook_event_name":"PreToolUse","tool_name":"mcp__figma__get_screenshot"}`, true},
+		{gate, `{"hook_event_name":"PreToolUse","tool_name":"mcp__tracks__relay_who"}`, false},
+		{gate, `{"hook_event_name":"PreToolUse","tool_name":"mcp__claude_ai_Datadog__list_datadog_skills"}`, false},
+		{gate, `not json`, true},
+		{filepath.Join(t.TempDir(), "gone.json"), `{"hook_event_name":"PreToolUse","tool_name":"mcp__claude_ai_Datadog__list_datadog_skills"}`, true},
+		{filepath.Join(t.TempDir(), "gone.json"), `{"hook_event_name":"PreToolUse","tool_name":"mcp__tracks__relay_who"}`, false},
+	}
+	for _, tt := range tests {
+		var out bytes.Buffer
+		runMCPGate(strings.NewReader(tt.input), &out, tt.gate)
+		if denied := strings.Contains(out.String(), `"permissionDecision":"deny"`); denied != tt.denied {
+			t.Errorf("%s with %s: reply %q, denied = %v, want %v", tt.input, filepath.Base(tt.gate), out.String(), denied, tt.denied)
 		}
 	}
 }

@@ -17,11 +17,20 @@ func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfi
 	return InstallTrain(dir, engine, command, socket, program, nil)
 }
 
-// InstallTrain is InstallAgent with additional MCP tool prefixes in
-// Claude's allow list (for a plugin train's required MCP servers).
-func InstallTrain(dir, engine, command, socket, program string, allowMCP []string) (hooks, mcpConfig string, err error) {
-	allow := append([]string{"mcp__" + MCPServer}, allowMCP...)
-	if hooks, err = install(dir, engine, command, socket, allow); err != nil {
+// InstallTrain is InstallAgent for a plugin train. With a gate, Claude
+// also allows its servers' tools and denies every other MCP tool in a
+// PreToolUse hook, whose allowlist is in dir.
+func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate) (hooks, mcpConfig string, err error) {
+	allow := []string{"mcp__" + MCPServer}
+	gateCmd := ""
+	if gate != nil && engine == "claude" {
+		allow = append(allow, gate.Allow...)
+		if err = writeJSON(filepath.Join(dir, gateFile), gate); err != nil {
+			return "", "", err
+		}
+		gateCmd = GateCommand(program, dir)
+	}
+	if hooks, err = install(dir, engine, command, socket, allow, gateCmd); err != nil {
 		return "", "", err
 	}
 	switch engine {

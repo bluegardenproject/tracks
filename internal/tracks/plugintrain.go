@@ -203,7 +203,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err := sess.save(dir); err != nil {
 		return TrainStarted{}, err
 	}
-	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, allowedMCP)
+	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: kind.RequiresMCP})
 	if err != nil {
 		return TrainStarted{}, err
 	}

@@ -34,6 +34,9 @@ var claudeHooks = []struct{ event, matcher string }{
 var cursorHooks = []string{"beforeSubmitPrompt", "postToolUse", "postToolUseFailure", "stop",
 	"afterShellExecution", "afterAgentResponse"}
 
+// gateMatcher selects the tool calls an MCP gate sees: every MCP tool.
+const gateMatcher = "mcp__.*"
+
 // Command is the hook command for engine on track id: program is the
 // tracks command.
 func Command(program, engine, id string) string {
@@ -45,15 +48,17 @@ func Command(program, engine, id string) string {
 // settings file, or Cursor's plugin folder. command is the hook
 // command; socket is the daemon's, "" for none.
 func Install(dir, engine, command, socket string) (string, error) {
-	return install(dir, engine, command, socket, nil)
+	return install(dir, engine, command, socket, nil, "")
 }
 
-// install is Install, with Claude allowed the tools allow names.
-func install(dir, engine, command, socket string, allow []string) (string, error) {
+// install is Install, with Claude allowed the tools allow names and,
+// when gate isn't "", denied every MCP tool the hook command gate
+// refuses.
+func install(dir, engine, command, socket string, allow []string, gate string) (string, error) {
 	switch engine {
 	case "claude":
 		path := filepath.Join(dir, "claude-settings.json")
-		settings := claudeSettings(command, socket)
+		settings := claudeSettings(command, socket, gate)
 		if len(allow) > 0 {
 			settings["permissions"] = map[string]any{"allow": allow}
 		}
@@ -85,14 +90,20 @@ type claudeMatcher struct {
 // claudeSettings are the hooks and, with a socket, a sandbox exception
 // for it: Claude's sandbox blocks Unix sockets, so the agent's tracks
 // commands couldn't reach the daemon.
-func claudeSettings(command, socket string) map[string]any {
+func claudeSettings(command, socket, gate string) map[string]any {
 	settings := map[string]any{}
+	hooks := map[string][]claudeMatcher{}
 	if command != "" {
-		hooks := map[string][]claudeMatcher{}
 		for _, h := range claudeHooks {
 			hooks[h.event] = append(hooks[h.event], claudeMatcher{Matcher: h.matcher,
 				Hooks: []claudeHandler{{Type: "command", Command: command, Timeout: Timeout}}})
 		}
+	}
+	if gate != "" {
+		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gateMatcher,
+			Hooks: []claudeHandler{{Type: "command", Command: gate, Timeout: Timeout}}})
+	}
+	if len(hooks) > 0 {
 		settings["hooks"] = hooks
 	}
 	if socket != "" {
