@@ -92,15 +92,17 @@ func ResolveMCP(required []string, servers []agents.MCPServer) (allowed, disallo
 // (which hides claude.ai connectors) and WITHOUT --permission-mode plan
 // (which blocks mcp__tracks__* tool calls even when allowed in settings).
 // For permissions == "read", writes and shell access are denied via
-// --tools Read,Grep,Glob and --disallowedTools Edit,Write,NotebookEdit,Bash,ExitPlanMode,
-// together with every non-required MCP server in disallowedMCP.
+// --tools Read,Grep,Glob,ToolSearch and --disallowedTools Edit,Write,NotebookEdit,Bash,ExitPlanMode,
+// together with every non-required MCP server in disallowedMCP. ToolSearch
+// stays: Claude Code defers the tools of large MCP servers, which the
+// train reaches only through it.
 func TrainLine(program, model, settingsFile, mcpConfig, brief, prompt, permissions string, disallowedMCP []string) agents.CommandLine {
 	line := agents.NewLine(program)
 	line.Arg(prompt)
 	line.Set("--permission-mode", "default")
 	var disallowed []string
 	if permissions == "read" {
-		line.Set("--tools", "Read,Grep,Glob")
+		line.Set("--tools", "Read,Grep,Glob,ToolSearch")
 		disallowed = append(disallowed, "Edit", "Write", "NotebookEdit", "Bash", "ExitPlanMode")
 	}
 	disallowed = append(disallowed, disallowedMCP...)

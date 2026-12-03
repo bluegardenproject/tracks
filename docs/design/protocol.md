@@ -429,8 +429,15 @@ across its versions.
   `requires_mcp`; every other configured server is blocked with
   `--disallowedTools mcp__<server>` (running without
   `--strict-mcp-config` so `claude.ai` connectors stay available, and
-  using `--tools Read,Grep,Glob` + `--disallowedTools` instead of
-  `--permission-mode plan`, which blocks `mcp__tracks__*` calls).
+  using `--tools Read,Grep,Glob,ToolSearch` + `--disallowedTools` instead
+  of `--permission-mode plan`, which blocks `mcp__tracks__*` calls).
+  `ToolSearch` stays because Claude Code defers large servers' tools
+  (the Datadog connector's ~500) and the train reaches them only
+  through it. The blocklist misses servers Tracks can't see (a Claude
+  Code plugin's, registered at runtime), so a `PreToolUse` hook on
+  `mcp__.*` in the train's settings also denies every MCP tool but
+  `mcp__tracks__*` and the required servers', naming `requires_mcp` in
+  its reason (`tracks hook --mcp-gate <file in the train's folder>`).
 - OAuth for remote MCP servers behind the gateway.
 - Follow-up discussion: sandboxing plugins' code and command-running
   trains, Sandcat among the options ("Not in scope, yet").

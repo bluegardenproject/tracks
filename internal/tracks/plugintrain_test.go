@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/hooks"
 	"github.com/bluegardenproject/tracks/internal/plugin"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/store"
@@ -157,7 +158,7 @@ func TestStartPluginTrainAndLifecycle(t *testing.T) {
 		"--permission-mode",
 		"default",
 		"--tools",
-		"Read,Grep,Glob",
+		"Read,Grep,Glob,ToolSearch",
 		"mcp__claude_ai_Slack",
 		"mcp__figma",
 		"--mcp-config",
@@ -180,6 +181,15 @@ func TestStartPluginTrainAndLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(string(settingsBytes), `"mcp__tracks"`) || !strings.Contains(string(settingsBytes), `"mcp__claude_ai_Datadog"`) {
 		t.Errorf("settings.json missing allow entries:\n%s", settingsBytes)
+	}
+	// The MCP allowlist: a PreToolUse gate on mcp__ tools, and its file.
+	hooksDir := filepath.Join(f.svc.trainDir("r", first.Handle), "hooks")
+	if !strings.Contains(string(settingsBytes), `"matcher": "mcp__.*"`) || !strings.Contains(string(settingsBytes), "hook --mcp-gate") {
+		t.Errorf("settings.json missing the MCP gate hook:\n%s", settingsBytes)
+	}
+	gate, err := hooks.LoadMCPGate(filepath.Join(hooksDir, "mcp-gate.json"))
+	if err != nil || len(gate.Allow) != 1 || gate.Allow[0] != "mcp__claude_ai_Datadog" || len(gate.Requires) != 1 || gate.Requires[0] != "datadog" {
+		t.Errorf("mcp-gate.json = %+v, %v; want Datadog allowed, requires datadog", gate, err)
 	}
 
 	// Both appear in Trains() as active.

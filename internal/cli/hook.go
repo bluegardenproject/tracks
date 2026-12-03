@@ -24,13 +24,17 @@ const hookWait = time.Second
 // agent's way: it always succeeds, answers as if there were no hook,
 // and logs what went wrong.
 func newHookCmd() *cobra.Command {
-	var engine, id, reviewer, replyFile string
+	var engine, id, reviewer, replyFile, gateFile string
 	var answer bool
 	cmd := &cobra.Command{
 		Use:    "hook",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if gateFile != "" {
+				runMCPGate(os.Stdin, c.OutOrStdout(), gateFile)
+				return nil
+			}
 			paths, err := platform.Resolve()
 			if err != nil {
 				return nil
@@ -55,6 +59,7 @@ func newHookCmd() *cobra.Command {
 	cmd.Flags().StringVar(&id, "track", "", "the track's ID")
 	cmd.Flags().StringVar(&reviewer, "reviewer", "", "the review run, for the hooks of a track's reviewer")
 	cmd.Flags().StringVar(&replyFile, "reply-file", "", "with --reviewer: a file holding the reviewer's reply")
+	cmd.Flags().StringVar(&gateFile, "mcp-gate", "", "a plugin train's MCP allowlist file: deny every MCP tool call it doesn't allow")
 	cmd.Flags().BoolVar(&answer, "answer", false, "with --reply-file: the reply answers a question, not a review")
 	return cmd
 }
@@ -79,6 +84,22 @@ func runHook(ctx context.Context, in io.Reader, out io.Writer, engine, id string
 	if err := report(ctx, params); err != nil {
 		logf("%s %s for %s: %v", engine, p.Event, id, err)
 	}
+}
+
+// runMCPGate answers a plugin train's PreToolUse hook from the allowlist
+// in gateFile. Unlike the other hooks it fails closed: an allowlist or an
+// input it can't read allows Tracks' own tools only, and denies the rest.
+func runMCPGate(in io.Reader, out io.Writer, gateFile string) {
+	g, err := hooks.LoadMCPGate(gateFile)
+	if err != nil {
+		g = hooks.MCPGate{}
+	}
+	p, err := hooks.Read(in)
+	if err != nil {
+		fmt.Fprint(out, g.DenyUnreadable())
+		return
+	}
+	fmt.Fprint(out, g.Decide(p))
 }
 
 // reviewReplyWait is how long a reviewer's hook waits for the daemon
