@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.19.0](https://github.com/bluegardenproject/tracks/compare/v3.18.0...v3.19.0) (2026-12-03)
+
+
+### Features
+
+* **plugins:** add tracks plugin check and plugin.yaml JSON Schema ([c93eba5](https://github.com/bluegardenproject/tracks/commit/c93eba52b9dc92cf7e5f86c6ed6176cda77957eb))
+* **plugins:** an optional description for plugin settings ([e9053ba](https://github.com/bluegardenproject/tracks/commit/e9053baba49b90ce268f890a72d5424fa4c730bd))
+* **ui:** fold side tracks under their main track in Station ([d4c350d](https://github.com/bluegardenproject/tracks/commit/d4c350daed79252c559766d12a96d778b6702acf))
+* **ui:** keep side tracks with an exited or failed agent in view when folded ([1748f64](https://github.com/bluegardenproject/tracks/commit/1748f64b30291a584b40f645102f4deb2860a9ce))
+* **ui:** open links with a plain click ([85757af](https://github.com/bluegardenproject/tracks/commit/85757af8b3902856a0cb376fef943edac01d0a9b))
+
+
+### Bug Fixes
+
+* **plugins:** hold a plugin train's first turn for its claude.ai connectors ([2b01700](https://github.com/bluegardenproject/tracks/commit/2b0170038651967a718d48274f0b593bd0aa5bd2))
+* **plugins:** let plugin trains reach deferred MCP tools, and allow only their own ([bc58eb6](https://github.com/bluegardenproject/tracks/commit/bc58eb6ce14d26859ecf2c85739974188fefbfbc))
+
 ## [3.18.0](https://github.com/bluegardenproject/tracks/compare/v3.17.0...v3.18.0) (2026-12-02)
 
 
