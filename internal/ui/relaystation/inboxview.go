@@ -18,6 +18,14 @@ type inboxDrawn struct {
 	lines              []string
 	rows, starts, ends []int
 	replyRow           int
+	// links are the decision's links, by row.
+	links []rowLink
+}
+
+// rowLink is a link on a row of the inbox: its columns x0 to x1.
+type rowLink struct {
+	row int
+	linkSpan
 }
 
 // inboxHeight is the inbox frame's height, its borders included; 0
@@ -58,9 +66,14 @@ func (m Model) drawInbox() inboxDrawn {
 		head = append(head, indent+m.fg(theme.TextDefault).Bold(true).Render(line))
 	}
 	head = append(head, indent+m.fg(theme.TextFaint).Render("asked "+m.when(d.At)))
+	var links []rowLink
 	for _, line := range m.refLines(d.Refs, width) {
-		head = append(head, indent+line)
+		for _, sp := range line.spans {
+			links = append(links, rowLink{len(head), linkSpan{len(indent) + sp.x0, len(indent) + sp.x1, sp.link}})
+		}
+		head = append(head, indent+line.text)
 	}
+	kept := len(head)
 
 	var foot []string
 	buttons := make([]widget.Button, 0, len(d.Options)+1)
@@ -124,11 +137,17 @@ func (m Model) drawInbox() inboxDrawn {
 	// A popup too short for the question and the buttons cuts the
 	// question, so the relay keeps its rows.
 	if over := len(head) + len(body) + len(foot) - m.inboxMost(); over > 0 && len(head) > 1 {
-		head = append(head[:max(1, len(head)-over-1)], indent+m.fg(theme.TextFaint).Render("…"))
+		kept = max(1, len(head)-over-1)
+		head = append(head[:kept], indent+m.fg(theme.TextFaint).Render("…"))
 	}
 
 	lines := append(append(head, body...), foot...)
 	out := inboxDrawn{lines: lines[:min(len(lines), m.inboxMost())]}
+	for _, l := range links {
+		if l.row < kept && l.row < len(out.lines) {
+			out.links = append(out.links, l)
+		}
+	}
 	top := len(head) + len(body) + first
 	out.replyRow = top + rows[len(rows)-1] + 1
 	for i, b := range buttons {

@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/openurl"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/theme"
@@ -52,6 +53,7 @@ func newPlatformCmd(version string) *cobra.Command {
 				Signals:   func() (uiplatform.Signals, error) { return platformSignals(client.Signals(cmd.Context(), id)) },
 				// Over the client showing this pane: the user's.
 				OpenRelayStation: func() error { return openRelayStation(id, "") },
+				OpenURL:          openurl.Open,
 				Solve: func(index int) error {
 					_, err := client.Action(cmd.Context(), id, actions.Range(index))
 					return err
@@ -104,7 +106,7 @@ func platformSignals(sig rpc.SignalsResult, err error) (uiplatform.Signals, erro
 		out.Decisions = append(out.Decisions, uiplatform.Decision{Number: d.Number, Question: d.Question})
 	}
 	for _, pr := range sig.PRs {
-		out.PRs = append(out.PRs, uiplatform.PR{Index: pr.Index, PR: pr.PR, Action: pr.Action, Sent: pr.Sent})
+		out.PRs = append(out.PRs, uiplatform.PR{Index: pr.Index, PR: pr.PR, Action: pr.Action, URL: pr.URL, Sent: pr.Sent})
 	}
 	for _, w := range sig.Watching {
 		out.Watching = append(out.Watching, uiplatform.WatchedPR{PR: w.PR, URL: w.URL})

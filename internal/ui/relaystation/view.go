@@ -25,6 +25,8 @@ type layout struct {
 	lines       []string
 	owner       []int
 	heads, ends []int
+	// spans are the links on each line, by line.
+	spans [][]linkSpan
 }
 
 func (m Model) fg(t theme.Token) lipgloss.Style {
@@ -39,6 +41,7 @@ func (m Model) layout() layout {
 	add := func(line string, owner int) {
 		l.lines = append(l.lines, line)
 		l.owner = append(l.owner, owner)
+		l.spans = append(l.spans, nil)
 	}
 	width := max(1, m.width-4-len(indent))
 	for i, msg := range m.msgs {
@@ -60,7 +63,10 @@ func (m Model) layout() layout {
 			add(indent+m.fg(theme.TextMuted).Render(fit(m.answers(msg.ReplyTo), width)), i)
 		}
 		for _, line := range m.refLines(msg.Refs, width) {
-			add(indent+line, i)
+			add(indent+line.text, i)
+			for _, sp := range line.spans {
+				l.spans[len(l.spans)-1] = append(l.spans[len(l.spans)-1], linkSpan{len(indent) + sp.x0, len(indent) + sp.x1, sp.link})
+			}
 		}
 		body := strings.Split(lipgloss.Wrap(clean(strings.TrimRight(msg.Body, "\n")), width, ""), "\n")
 		shown := body
@@ -131,10 +137,17 @@ func outcomeStatus(o relay.Outcome) track.Status {
 	return track.Status{ID: string(o), Label: clean(string(o)), Badge: badge}
 }
 
+// refLine is a line of refs and the links on it.
+type refLine struct {
+	text  string
+	spans []linkSpan
+}
+
 // refLines are a message's refs, packed into lines of width: its PRs as
 // owner/name#123, each a link to the PR (with " (watching)" for attached
-// PRs), then its files.
-func (m Model) refLines(refs relay.Refs, width int) []string {
+// PRs), its other URLs as their host and path's start, each a link, then
+// its files.
+func (m Model) refLines(refs relay.Refs, width int) []refLine {
 	type item struct{ label, suffix, link string }
 	var items []item
 	for _, pr := range refs.PRs {
@@ -147,18 +160,26 @@ func (m Model) refLines(refs relay.Refs, width int) []string {
 		}
 		items = append(items, it)
 	}
+	for _, u := range refs.URLs {
+		it := item{label: clean(relay.URLLabel(u))}
+		if relay.CheckRefs(relay.Refs{URLs: []string{u}}) == nil {
+			it.link = u
+		}
+		items = append(items, it)
+	}
 	for _, f := range refs.Files {
 		items = append(items, item{label: clean(f)})
 	}
 	const sep = " · "
 	sepWidth := lipgloss.Width(sep)
-	var lines []string
-	line, used := "", 0
+	var lines []refLine
+	var cur refLine
+	used := 0
 	flush := func() {
 		if used > 0 {
-			lines = append(lines, line)
+			lines = append(lines, cur)
 		}
-		line, used = "", 0
+		cur, used = refLine{}, 0
 	}
 	for _, it := range items {
 		st := m.fg(theme.TextMuted)
@@ -171,7 +192,11 @@ func (m Model) refLines(refs relay.Refs, width int) []string {
 			// where it can be.
 			flush()
 			for _, part := range strings.Split(lipgloss.Wrap(it.label+it.suffix, width, "/"), "\n") {
-				lines = append(lines, st.Render(part))
+				line := refLine{text: st.Render(part)}
+				if it.link != "" {
+					line.spans = []linkSpan{{0, lipgloss.Width(part), it.link}}
+				}
+				lines = append(lines, line)
 			}
 			continue
 		}
@@ -179,12 +204,15 @@ func (m Model) refLines(refs relay.Refs, width int) []string {
 			flush()
 		}
 		if used > 0 {
-			line += m.fg(theme.TextFaint).Render(sep)
+			cur.text += m.fg(theme.TextFaint).Render(sep)
 			used += sepWidth
 		}
-		line += st.Render(it.label)
+		if it.link != "" {
+			cur.spans = append(cur.spans, linkSpan{used, used + lipgloss.Width(it.label), it.link})
+		}
+		cur.text += st.Render(it.label)
 		if it.suffix != "" {
-			line += m.fg(theme.TextMuted).Render(it.suffix)
+			cur.text += m.fg(theme.TextMuted).Render(it.suffix)
 		}
 		used += w
 	}
@@ -302,7 +330,15 @@ func (m Model) render() string {
 	case len(m.plans.plans) > 0 && m.err == "":
 		keys = append([]widget.KeyHelp{{Key: "Tab", Help: "merge plans"}}, Keys...)
 	}
+	if m.pick != nil {
+		lines = append(lines, m.pickFrame()...)
+		border, keys = theme.OverlayBorder, PickKeys
+	}
 	lines = append(lines, widget.Frame(m.palette, title, body, m.width, m.height-1-len(lines), border)...)
-	lines = append(lines, " "+widget.Hints(m.fg(theme.TextAccent), m.fg(theme.TextFaint), keys))
+	hints := m.hints(keys)
+	if m.notice != "" {
+		hints = m.noticeRow()
+	}
+	lines = append(lines, hints)
 	return strings.Join(lines, "\n")
 }

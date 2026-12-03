@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"charm.land/lipgloss/v2"
+	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
 )
 
@@ -124,8 +125,12 @@ func (m Model) signalsBody() ([]block, []string) {
 		station.lines = append(station.lines, " "+b.View(m.palette))
 	}
 	blocks := append(decisions, station)
-	for _, pr := range m.signals.PRs {
-		bl := block{lines: []string{m.item(cutTo(pr.PR, inner))}}
+	for i, pr := range m.signals.PRs {
+		name, w := m.prLink(pr.PR, pr.URL, inner)
+		bl := block{lines: []string{name}}
+		if pr.URL != "" {
+			bl.items = append(bl.items, item{row: 0, from: 2, width: w, kind: targetOpenPR, index: i})
+		}
 		if pr.Sent {
 			bl.lines = append(bl.lines, " "+m.mutedText(cutTo(pr.Action, inner-1)))
 		} else {
@@ -135,18 +140,50 @@ func (m Model) signalsBody() ([]block, []string) {
 		}
 		blocks = append(blocks, bl)
 	}
-	for _, w := range m.signals.Watching {
-		label := m.item(cutTo(w.PR, inner))
+	for i, wp := range m.signals.Watching {
+		label, w := m.prLink(wp.PR, wp.URL, inner)
 		watch := m.mutedText("watching")
-		if lipgloss.Width(label)+3+lipgloss.Width(watch) <= inner {
-			blocks = append(blocks, block{lines: []string{label + m.mutedText(" · ") + watch}})
-		} else {
-			blocks = append(blocks, block{lines: []string{label, " " + watch}})
+		bl := block{}
+		if wp.URL != "" {
+			bl.items = []item{{row: 0, from: 2, width: w, kind: targetOpenWatching, index: i}}
 		}
+		if w+3+lipgloss.Width(watch) <= inner {
+			bl.lines = []string{label + m.mutedText(" · ") + watch}
+		} else {
+			bl.lines = []string{label, " " + watch}
+		}
+		blocks = append(blocks, bl)
 	}
 	var notice []string
-	if m.notice != "" && (m.noticeFor == targetCollectSignals || m.noticeFor == targetRelayStation || m.noticeFor == targetSolve) {
+	if m.notice != "" && (m.noticeFor == targetCollectSignals || m.noticeFor == targetRelayStation || m.noticeFor == targetSolve ||
+		m.noticeFor == targetOpenPR || m.noticeFor == targetOpenWatching) {
 		notice = m.muted(m.notice, inner)
 	}
 	return blocks, notice
+}
+
+// prLink is a PR's name as a line of Signals, and its width: a link,
+// underlined, with a trailing arrow, when the PR has a URL, so it reads
+// as something to click; the name alone when it hasn't.
+func (m Model) prLink(name, url string, inner int) (string, int) {
+	if url == "" {
+		text := cutTo(name, inner)
+		return m.item(text), lipgloss.Width(text)
+	}
+	const arrow = " ↗"
+	text := cutTo(name, max(1, inner-lipgloss.Width(arrow)))
+	link := lipgloss.NewStyle().Foreground(m.palette.Color(theme.TextAccent)).Underline(true).Hyperlink(url).Render(text)
+	return link + lipgloss.NewStyle().Foreground(m.palette.Color(theme.TextAccent)).Render(arrow), lipgloss.Width(text) + lipgloss.Width(arrow)
+}
+
+// linkOf is the URL of the PR a click target of kind and index opens,
+// "" for none.
+func (m Model) linkOf(kind, index int) string {
+	switch {
+	case kind == targetOpenPR && index < len(m.signals.PRs):
+		return m.signals.PRs[index].URL
+	case kind == targetOpenWatching && index < len(m.signals.Watching):
+		return m.signals.Watching[index].URL
+	}
+	return ""
 }

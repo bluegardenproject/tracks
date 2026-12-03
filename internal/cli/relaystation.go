@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/decision"
 	"github.com/bluegardenproject/tracks/internal/mergeplan"
+	"github.com/bluegardenproject/tracks/internal/openurl"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/shellx"
@@ -104,6 +105,7 @@ func runRelayStation(ctx context.Context, version, id string) error {
 		Answer: func(number int64, a decision.Answer) error { return client.DecisionAnswer(ctx, id, number, a) },
 		// The decision stays open; the user talks it over in the chat.
 		Chat: func() error { return switchFromPlatform(daemon.tmux, id) },
+		Open: openurl.Open,
 		CancelPlan: func(planID int64) error {
 			_, err := client.MergePlanCancel(ctx, id, planID)
 			return err

@@ -16,10 +16,10 @@ func newDecideCmd() *cobra.Command {
 	var options, refs []string
 	var withdraw string
 	cmd := &cobra.Command{
-		Use:   "decide --question <text> [--option <label>]... [--ref <pr-or-path>]... [--body-file -]",
+		Use:   "decide --question <text> [--option <label>]... [--ref <pr-path-or-url>]... [--body-file -]",
 		Short: "ask the user to decide something, in the Relay Station",
 		Long: "Opens a decision in the track's Relay Station: the question, a body (--body-file, - for stdin) such " +
-			"as proposed wording, refs (a PR's URL, #123, or a file's path in the repo) and up to " +
+			"as proposed wording, refs (a PR's URL, #123, a file's path in the repo, or an https URL) and up to " +
 			strconv.Itoa(decision.MaxOptions) + " options, such as Approve and Deny; the user can always reply in " +
 			"words too. It returns at once with the decision's number; the user's answer comes as a relay message " +
 			"from @user, which wakes you. --withdraw <number> takes a decision back, as when the user answered it " +
@@ -79,7 +79,7 @@ func newDecideCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&question, "question", "", "what the user decides, one line")
 	cmd.Flags().StringArrayVar(&options, "option", nil, "an option's label, such as Approve; repeatable")
-	cmd.Flags().StringArrayVar(&refs, "ref", nil, "a PR's URL, #123, or a file's path in the repo; repeatable")
+	cmd.Flags().StringArrayVar(&refs, "ref", nil, "a PR's URL, #123, a file's path in the repo, or an https URL; repeatable")
 	cmd.Flags().StringVar(&bodyFile, "body-file", "", "a file with the body, such as proposed wording; - for stdin")
 	cmd.Flags().StringVar(&withdraw, "withdraw", "", "take back the decision with this number, such as 3 or #3")
 	return cmd
