@@ -92,11 +92,16 @@ type row struct {
 // The counts are of all its side tracks in the list, shown or not.
 type foldLine struct {
 	main string // the main track's ID
-	// sides, active and waiting count its side tracks: all, and those
-	// that are active or action required.
-	sides, active, waiting int
-	unfolded               bool
+	// sides counts its side tracks; attending, those in each of
+	// attention's statuses, by ID.
+	sides     int
+	attending map[string]int
+	unfolded  bool
 }
+
+// attention are the statuses that keep a side track in the list while
+// its main track's are folded, in the order the fold line counts them.
+var attention = []track.Status{track.Active, track.ActionRequired, track.Error, track.Exited}
 
 const (
 	foldedMark   = "▸ "
@@ -109,11 +114,10 @@ func (f foldLine) text() string {
 		return unfoldedMark + "hide side tracks"
 	}
 	out := foldedMark + plural(f.sides, "side track")
-	if f.active > 0 {
-		out += fmt.Sprintf(" · %d %s", f.active, track.Active.Label)
-	}
-	if f.waiting > 0 {
-		out += fmt.Sprintf(" · %d %s", f.waiting, track.ActionRequired.Label)
+	for _, s := range attention {
+		if n := f.attending[s.ID]; n > 0 {
+			out += fmt.Sprintf(" · %d %s", n, s.Label)
+		}
 	}
 	return out
 }
@@ -125,15 +129,15 @@ func plural(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// attention says side track t shows even while its main track's side
-// tracks are folded.
-func attention(t source.Track) bool {
-	return t.Status.ID == track.Active.ID || t.Status.ID == track.ActionRequired.ID
+// needsAttention says side track t shows even while its main track's
+// side tracks are folded.
+func needsAttention(t source.Track) bool {
+	return slices.ContainsFunc(attention, func(s track.Status) bool { return s.ID == t.Status.ID })
 }
 
 // rows are the lines of grouped's list: each main track with side
 // tracks gets a fold line after it. Folded, only its side tracks that
-// are active or need an action stay; unfolded, all of them. An archived
+// are active or need attention (see attention) stay; unfolded, all of them. An archived
 // main track has no fold line.
 func rows(grouped []source.Track) []row {
 	counts := map[string]*foldLine{}
@@ -147,14 +151,11 @@ func rows(grouped []source.Track) []row {
 				break
 			}
 			if f == nil {
-				f = &foldLine{main: t.ID, unfolded: t.Unfolded}
+				f = &foldLine{main: t.ID, unfolded: t.Unfolded, attending: map[string]int{}}
 			}
 			f.sides++
-			switch s.Status.ID {
-			case track.Active.ID:
-				f.active++
-			case track.ActionRequired.ID:
-				f.waiting++
+			if needsAttention(s) {
+				f.attending[s.Status.ID]++
 			}
 		}
 		if f != nil {
@@ -164,7 +165,7 @@ func rows(grouped []source.Track) []row {
 	out := make([]row, 0, len(grouped)+len(counts))
 	for _, t := range grouped {
 		if t.Under {
-			if f := counts[t.ParentID]; f != nil && !f.unfolded && !attention(t) {
+			if f := counts[t.ParentID]; f != nil && !f.unfolded && !needsAttention(t) {
 				continue
 			}
 		}
