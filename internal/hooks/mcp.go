@@ -19,18 +19,22 @@ func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfi
 
 // InstallTrain is InstallAgent for a plugin train. With a gate, Claude
 // also allows its servers' tools and denies every other MCP tool in a
-// PreToolUse hook, whose allowlist is in dir.
+// PreToolUse hook, whose allowlist is in dir, and a SessionStart hook
+// holds the first turn (MCPWait) until its claude.ai connectors are up.
 func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate) (hooks, mcpConfig string, err error) {
 	allow := []string{"mcp__" + MCPServer}
-	gateCmd := ""
+	var extra trainHooks
 	if gate != nil && engine == "claude" {
 		allow = append(allow, gate.Allow...)
 		if err = writeJSON(filepath.Join(dir, gateFile), gate); err != nil {
 			return "", "", err
 		}
-		gateCmd = GateCommand(program, dir)
+		extra.gate = GateCommand(program, dir)
+		if extra.waitSecs = MCPWait(gate.Allow); extra.waitSecs > 0 {
+			extra.wait = WaitCommand(program, extra.waitSecs)
+		}
 	}
-	if hooks, err = install(dir, engine, command, socket, allow, gateCmd); err != nil {
+	if hooks, err = install(dir, engine, command, socket, allow, extra); err != nil {
 		return "", "", err
 	}
 	switch engine {

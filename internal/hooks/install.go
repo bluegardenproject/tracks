@@ -48,17 +48,25 @@ func Command(program, engine, id string) string {
 // settings file, or Cursor's plugin folder. command is the hook
 // command; socket is the daemon's, "" for none.
 func Install(dir, engine, command, socket string) (string, error) {
-	return install(dir, engine, command, socket, nil, "")
+	return install(dir, engine, command, socket, nil, trainHooks{})
 }
 
-// install is Install, with Claude allowed the tools allow names and,
-// when gate isn't "", denied every MCP tool the hook command gate
-// refuses.
-func install(dir, engine, command, socket string, allow []string, gate string) (string, error) {
+// trainHooks are the extra Claude hooks of a plugin train: the command
+// that denies the MCP tools its gate refuses, and the one that holds the
+// first turn for wait seconds. Empty ones are left out.
+type trainHooks struct {
+	gate     string
+	wait     string
+	waitSecs int
+}
+
+// install is Install, with Claude allowed the tools allow names and given
+// the extra hooks of a plugin train.
+func install(dir, engine, command, socket string, allow []string, extra trainHooks) (string, error) {
 	switch engine {
 	case "claude":
 		path := filepath.Join(dir, "claude-settings.json")
-		settings := claudeSettings(command, socket, gate)
+		settings := claudeSettings(command, socket, extra)
 		if len(allow) > 0 {
 			settings["permissions"] = map[string]any{"allow": allow}
 		}
@@ -90,7 +98,7 @@ type claudeMatcher struct {
 // claudeSettings are the hooks and, with a socket, a sandbox exception
 // for it: Claude's sandbox blocks Unix sockets, so the agent's tracks
 // commands couldn't reach the daemon.
-func claudeSettings(command, socket, gate string) map[string]any {
+func claudeSettings(command, socket string, extra trainHooks) map[string]any {
 	settings := map[string]any{}
 	hooks := map[string][]claudeMatcher{}
 	if command != "" {
@@ -99,9 +107,13 @@ func claudeSettings(command, socket, gate string) map[string]any {
 				Hooks: []claudeHandler{{Type: "command", Command: command, Timeout: Timeout}}})
 		}
 	}
-	if gate != "" {
+	if extra.gate != "" {
 		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gateMatcher,
-			Hooks: []claudeHandler{{Type: "command", Command: gate, Timeout: Timeout}}})
+			Hooks: []claudeHandler{{Type: "command", Command: extra.gate, Timeout: Timeout}}})
+	}
+	if extra.wait != "" {
+		hooks["SessionStart"] = append(hooks["SessionStart"], claudeMatcher{Matcher: "startup",
+			Hooks: []claudeHandler{{Type: "command", Command: extra.wait, Timeout: extra.waitSecs + Timeout}}})
 	}
 	if len(hooks) > 0 {
 		settings["hooks"] = hooks

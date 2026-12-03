@@ -63,8 +63,32 @@ func TestGateDecide(t *testing.T) {
 	if s.Event != "PreToolUse" || s.Decision != "deny" || !strings.Contains(s.Reason, "mcp__easel__chart") || !strings.Contains(s.Reason, "requires_mcp (datadog") {
 		t.Errorf("deny = %+v", s)
 	}
+	if got := g.Decide(Payload{}); !strings.Contains(got, `"permissionDecision":"deny"`) {
+		t.Errorf("an input without a tool name: %q, want a denial", got)
+	}
 	if !strings.Contains(g.DenyUnreadable(), `"permissionDecision":"deny"`) {
 		t.Errorf("DenyUnreadable = %q", g.DenyUnreadable())
+	}
+}
+
+func TestMCPWait(t *testing.T) {
+	tests := []struct {
+		allow []string
+		want  int
+	}{
+		{[]string{"mcp__claude_ai_Datadog"}, ConnectorWait},
+		{[]string{"mcp__sentry", "mcp__claude_ai_Slack"}, ConnectorWait},
+		{[]string{"mcp__sentry", "mcp__figma"}, 0},
+		{[]string{"mcp__claude_aiish"}, 0},
+		{nil, 0},
+	}
+	for _, tt := range tests {
+		if got := MCPWait(tt.allow); got != tt.want {
+			t.Errorf("MCPWait(%v) = %d, want %d", tt.allow, got, tt.want)
+		}
+	}
+	if got := WaitCommand("/bin/tracks dir/tracks", 5); got != "'/bin/tracks dir/tracks' hook --mcp-wait 5" {
+		t.Errorf("WaitCommand = %q", got)
 	}
 }
 
@@ -84,8 +108,13 @@ func TestInstallTrainGate(t *testing.T) {
 	readJSON(t, settings, &s)
 	pre := s.Hooks["PreToolUse"]
 	want := "'/state/bin/tracks' hook --mcp-gate '" + filepath.Join(dir, "mcp-gate.json") + "'"
-	if len(s.Hooks) != 1 || len(pre) != 1 || pre[0].Matcher != "mcp__.*" || pre[0].Hooks[0].Command != want {
-		t.Errorf("hooks = %+v, want the one MCP gate %q", s.Hooks, want)
+	if len(s.Hooks) != 2 || len(pre) != 1 || pre[0].Matcher != "mcp__.*" || pre[0].Hooks[0].Command != want {
+		t.Errorf("hooks = %+v, want the MCP gate %q and the connector wait", s.Hooks, want)
+	}
+	start := s.Hooks["SessionStart"]
+	if len(start) != 1 || start[0].Matcher != "startup" || start[0].Hooks[0].Command != "'/state/bin/tracks' hook --mcp-wait 5" ||
+		start[0].Hooks[0].Timeout != ConnectorWait+Timeout {
+		t.Errorf("SessionStart = %+v, want the %ds connector wait", start, ConnectorWait)
 	}
 	if len(s.Permissions.Allow) != 2 || s.Permissions.Allow[0] != "mcp__tracks" || s.Permissions.Allow[1] != "mcp__claude_ai_Datadog" {
 		t.Errorf("allow = %v", s.Permissions.Allow)
@@ -93,6 +122,18 @@ func TestInstallTrainGate(t *testing.T) {
 	got, err := LoadMCPGate(filepath.Join(dir, "mcp-gate.json"))
 	if err != nil || len(got.Allow) != 1 || got.Allow[0] != "mcp__claude_ai_Datadog" || got.Requires[0] != "datadog" {
 		t.Errorf("gate file = %+v, %v", got, err)
+	}
+
+	// Local servers connect in time: the gate only.
+	dir = t.TempDir()
+	settings, _, err = InstallTrain(dir, "claude", "", "", "/bin/tracks", &MCPGate{Allow: []string{"mcp__sentry"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Hooks = nil
+	readJSON(t, settings, &s)
+	if _, ok := s.Hooks["SessionStart"]; len(s.Hooks) != 1 || ok {
+		t.Errorf("hooks for a local server = %+v, want the gate only", s.Hooks)
 	}
 
 	// With the status hooks too, the gate is a second PreToolUse entry.
@@ -103,7 +144,7 @@ func TestInstallTrainGate(t *testing.T) {
 	}
 	s.Hooks = nil
 	readJSON(t, settings, &s)
-	if len(s.Hooks["PreToolUse"]) != 2 || len(s.Hooks) != len(claudeHooks) {
+	if len(s.Hooks["PreToolUse"]) != 2 || len(s.Hooks["SessionStart"]) != 1 || len(s.Hooks) != len(claudeHooks)+1 {
 		t.Errorf("hooks = %+v", s.Hooks)
 	}
 

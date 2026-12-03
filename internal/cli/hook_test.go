@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bluegardenproject/tracks/internal/rpc"
 )
@@ -133,5 +134,20 @@ func TestRunMCPGate(t *testing.T) {
 		if denied := strings.Contains(out.String(), `"permissionDecision":"deny"`); denied != tt.denied {
 			t.Errorf("%s with %s: reply %q, denied = %v, want %v", tt.input, filepath.Base(tt.gate), out.String(), denied, tt.denied)
 		}
+	}
+}
+
+func TestHoldFor(t *testing.T) {
+	start := time.Now()
+	holdFor(context.Background(), 50*time.Millisecond)
+	if d := time.Since(start); d < 50*time.Millisecond {
+		t.Errorf("waited %v, want at least 50ms", d)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	start = time.Now()
+	holdFor(ctx, time.Minute)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("a cancelled wait took %v", d)
 	}
 }
