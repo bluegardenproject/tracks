@@ -84,6 +84,7 @@ type PRSignal struct {
 	Index  int    `json:"index"`
 	PR     string `json:"pr"`
 	Action string `json:"action"`
+	URL    string `json:"url,omitempty"`
 	Sent   bool   `json:"sent,omitempty"`
 }
 

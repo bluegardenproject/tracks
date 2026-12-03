@@ -26,6 +26,7 @@ func TestResolve(t *testing.T) {
 		name, repo string
 		refs       []string
 		prs, files []string
+		urls       []string
 		bad        string
 	}{
 		{name: "none"},
@@ -39,10 +40,23 @@ func TestResolve(t *testing.T) {
 			files: []string{"internal/relay/relay.go", "Makefile", ".github/workflows/ci.yml"}},
 		{name: "duplicates once", repo: "acme/api", refs: []string{"#12", "https://github.com/acme/api/pull/12", "a.go", "a.go"},
 			prs: []string{"https://github.com/acme/api/pull/12"}, files: []string{"a.go"}},
-		{name: "http", refs: []string{"http://github.com/acme/api/pull/12"}, bad: "pull request's URL"},
-		{name: "not a PR", refs: []string{"https://github.com/acme/api/issues/12"}, bad: "pull request's URL"},
-		{name: "a user in the URL", refs: []string{"https://me@github.com/acme/api/pull/12"}, bad: "pull request's URL"},
-		{name: "javascript", refs: []string{"javascript://x/a/b/pull/1"}, bad: "pull request's URL"},
+		{name: "http", refs: []string{"http://github.com/acme/api/pull/12"}, bad: "https URL"},
+		{name: "a page that isn't a PR", refs: []string{"https://github.com/acme/api/issues/12"}, urls: []string{"https://github.com/acme/api/issues/12"}},
+		{name: "a link with a query, kept as given", refs: []string{"https://app.datadoghq.eu/logs?query=service%3Aapi&from_ts=1"},
+			urls: []string{"https://app.datadoghq.eu/logs?query=service%3Aapi&from_ts=1"}},
+		{name: "the scheme in lower case", refs: []string{"HTTPS://example.com/A"}, urls: []string{"https://example.com/A"}},
+		{name: "links once", refs: []string{"https://example.com/a", "https://example.com/a"}, urls: []string{"https://example.com/a"}},
+		{name: "a user in the URL", refs: []string{"https://me@github.com/acme/api/pull/12"}, bad: "https URL"},
+		{name: "a user in another URL", refs: []string{"https://me:pw@example.com/"}, bad: "https URL"},
+		{name: "javascript", refs: []string{"javascript://x/a/b/pull/1"}, bad: "https URL"},
+		{name: "javascript without slashes is a path, not a link", refs: []string{"javascript:alert(1)"}, files: []string{"javascript:alert(1)"}},
+		{name: "ftp", refs: []string{"ftp://example.com/a"}, bad: "https URL"},
+		{name: "file", refs: []string{"file:///etc/passwd"}, bad: "https URL"},
+		{name: "no host", refs: []string{"https:///a"}, bad: "https URL"},
+		{name: "a port without a host", refs: []string{"https://:443/a"}, bad: "https URL"},
+		{name: "non-ASCII", refs: []string{"https://exämple.com/"}, bad: "https URL"},
+		{name: "a link too long", refs: []string{"https://example.com/" + strings.Repeat("a", MaxRefLen)}, bad: "at most"},
+		{name: "a link with spaces", refs: []string{"https://example.com/a b"}, bad: "spaces"},
 		{name: "absolute path", refs: []string{"/etc/passwd"}, bad: "file's path"},
 		{name: "outside the repo", refs: []string{"../other/x.go"}, bad: "file's path"},
 		{name: "not clean", refs: []string{"internal//relay.go"}, bad: "file's path"},
@@ -61,8 +75,8 @@ func TestResolve(t *testing.T) {
 			t.Errorf("%s: %v, want an error saying %q", tc.name, err, tc.bad)
 		case tc.bad == "" && err != nil:
 			t.Errorf("%s: %v", tc.name, err)
-		case tc.bad == "" && (!slices.Equal(refs.PRs, tc.prs) || !slices.Equal(refs.Files, tc.files)):
-			t.Errorf("%s: %+v, want PRs %v, files %v", tc.name, refs, tc.prs, tc.files)
+		case tc.bad == "" && (!slices.Equal(refs.PRs, tc.prs) || !slices.Equal(refs.Files, tc.files) || !slices.Equal(refs.URLs, tc.urls)):
+			t.Errorf("%s: %+v, want PRs %v, files %v, URLs %v", tc.name, refs, tc.prs, tc.files, tc.urls)
 		case tc.bad == "" && CheckRefs(refs) != nil:
 			t.Errorf("%s: CheckRefs refuses what Resolve gave: %v", tc.name, CheckRefs(refs))
 		}
@@ -78,9 +92,26 @@ func TestCheckRefs(t *testing.T) {
 		{PRs: []string{"internal/a.go"}},
 		{Files: []string{"https://github.com/acme/api/pull/12"}},
 		{Files: []string{"/abs"}},
+		{URLs: []string{"http://example.com/"}},
+		{URLs: []string{"https://github.com/acme/api/pull/12/"}},
+		{URLs: []string{"a.go"}},
 	} {
 		if CheckRefs(r) == nil {
 			t.Errorf("%+v passed", r)
+		}
+	}
+}
+
+func TestURLLabel(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://Example.com/":                           "example.com",
+		"https://example.com/a/b/":                       "example.com/a/b",
+		"https://app.datadoghq.eu/logs?query=x":          "app.datadoghq.eu/logs…",
+		"https://example.com/a#frag":                     "example.com/a…",
+		"https://example.com/" + strings.Repeat("a", 80): "example.com/" + strings.Repeat("a", MaxURLLabel-13) + "…",
+	} {
+		if got := URLLabel(raw); got != want {
+			t.Errorf("URLLabel(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }

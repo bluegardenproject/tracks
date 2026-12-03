@@ -18,13 +18,17 @@ const (
 	targetSolve
 	targetTrain
 	targetSide
+	// targetOpenPR and targetOpenWatching open a PR with open comments,
+	// or a watched one, in the browser.
+	targetOpenPR
+	targetOpenWatching
 )
 
 // target is a clickable span of the pane: row y, columns x0 to x1.
 type target struct {
 	y, x0, x1 int
 	kind      int
-	index     int // a PR's for targetSolve, a train's for targetTrain, a side track's for targetSide
+	index     int // a PR's for targetSolve and targetOpenPR, a watched PR's for targetOpenWatching, a train's for targetTrain, a side track's for targetSide
 }
 
 // item is a clickable line of a frame's body: its row, the pane's

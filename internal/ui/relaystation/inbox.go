@@ -12,12 +12,13 @@ import (
 
 // Actions are what the inbox's and merge plans' buttons do: Answer
 // sends the user's answer to a decision; Chat switches to the track's
-// window, leaving the decision open; CancelPlan cancels a merge plan.
-// Any nil does nothing.
+// window, leaving the decision open; CancelPlan cancels a merge plan;
+// Open opens a link in the browser. Any nil does nothing.
 type Actions struct {
 	Answer     func(number int64, a decision.Answer) error
 	Chat       func() error
 	CancelPlan func(planID int64) error
+	Open       func(url string) error
 }
 
 // inbox is the open decisions, above the relay: one shown at a time,
@@ -210,4 +211,19 @@ func (m Model) answered(msg answeredMsg) Model {
 	in.reply.Blur()
 	in.control = 0
 	return m
+}
+
+// inboxLinkAt is the link of the decision drawn at x, y of the popup, ""
+// for none.
+func (m Model) inboxLinkAt(x, y int) string {
+	h := m.inboxHeight()
+	if h == 0 || m.err != "" || y < 1 || y >= h-1 {
+		return ""
+	}
+	for _, l := range m.drawInbox().links {
+		if l.row == y-1 && x-2 >= l.x0 && x-2 < l.x1 {
+			return l.link
+		}
+	}
+	return ""
 }

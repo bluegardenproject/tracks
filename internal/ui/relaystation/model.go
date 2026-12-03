@@ -57,6 +57,10 @@ type Model struct {
 	inbox    inbox
 	plans    plansPanel
 	acts     Actions
+	// pick is the picker of a message's links while it's open; notice
+	// says why the last link didn't open.
+	pick   *picker
+	notice string
 }
 
 // New returns the Relay Station drawn in t, its times read against now.
@@ -90,7 +94,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			in.reply, cmd = in.reply.Update(msg)
 			return m, cmd
 		}
+	case openedMsg:
+		if msg.err != nil {
+			m.notice = "Couldn't open the link: " + msg.err.Error()
+		}
 	case tea.KeyPressMsg:
+		m.notice = ""
+		if m.pick != nil {
+			return m.pickKey(msg.String())
+		}
 		if m.inbox.focused && m.err == "" {
 			return m.inboxKey(msg)
 		}
@@ -109,6 +121,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		mouse := msg.Mouse()
 		if mouse.Button != tea.MouseLeft {
 			break
+		}
+		m.notice = ""
+		if m.pick != nil {
+			return m.pickClick(mouse.Y)
+		}
+		if link := m.inboxLinkAt(mouse.X, mouse.Y); link != "" && m.acts.Open != nil {
+			return m, m.openLink(link)
 		}
 		if c := m.inboxClick(mouse.X, mouse.Y); c >= 0 {
 			m.inbox.focused = true
@@ -130,6 +149,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.plans.focused = false
 			m.inbox.reply.Blur()
 			m.selected = i
+			if link := m.linkAt(mouse.X, mouse.Y); link != "" && m.acts.Open != nil {
+				return m, m.openLink(link)
+			}
 			return m.toggle(), nil
 		}
 	}
@@ -202,6 +224,8 @@ func (m Model) key(key string) (tea.Model, tea.Cmd) {
 		m.top = min(m.maxTop(), m.top+m.rows())
 	case "enter":
 		return m.toggle(), nil
+	case "o":
+		return m.openSelected()
 	}
 	return m, nil
 }
@@ -250,18 +274,29 @@ func (m Model) messageAt(y int) int {
 	if m.err != "" {
 		return -1
 	}
-	y -= m.inboxHeight() + m.plansHeight()
-	line := y - 1 + m.top
-	l := m.layout()
-	if y < 1 || y > m.rows() || line >= len(l.owner) {
+	if line := m.lineAt(y); line >= 0 {
+		return m.layout().owner[line]
+	}
+	return -1
+}
+
+// lineAt is the relay's body line drawn on row y of the popup, -1 for
+// none.
+func (m Model) lineAt(y int) int {
+	if m.err != "" {
 		return -1
 	}
-	return l.owner[line]
+	y -= m.inboxHeight() + m.plansHeight() + m.pickHeight()
+	line := y - 1 + m.top
+	if y < 1 || y > m.rows() || line >= len(m.layout().owner) {
+		return -1
+	}
+	return line
 }
 
 // rows is how many body lines the relay's frame shows: the popup less
-// the inbox, merge plans, its border and the hint row.
-func (m Model) rows() int { return max(0, m.height-3-m.inboxHeight()-m.plansHeight()) }
+// the inbox, merge plans, link picker, its border and the hint row.
+func (m Model) rows() int { return max(0, m.height-3-m.inboxHeight()-m.plansHeight()-m.pickHeight()) }
 
 func (m Model) maxTop() int { return max(0, len(m.layout().lines)-m.rows()) }
 

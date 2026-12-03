@@ -9,6 +9,7 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -47,10 +48,12 @@ type Side struct {
 }
 
 // PR is a PR with open comments, under Signals: its name, what its
-// button does, and whether that's done; Index names it for Solve.
+// button does, and whether that's done; Index names it for Solve. URL,
+// when it has one, makes its name a link a click opens.
 type PR struct {
 	Index      int
 	PR, Action string
+	URL        string
 	Sent       bool
 }
 
@@ -61,7 +64,8 @@ type Decision struct {
 	Question string
 }
 
-// WatchedPR is an open attached PR shown under Signals.
+// WatchedPR is an open attached PR shown under Signals: a link a click
+// opens.
 type WatchedPR struct {
 	PR  string
 	URL string
@@ -98,6 +102,8 @@ type Config struct {
 	Collect          func() error
 	OpenRelayStation func() error
 	Solve            func(index int) error
+	// OpenURL opens a PR's link in the browser.
+	OpenURL func(url string) error
 	// Open opens a train, by its handle, in its overlay over the user's
 	// client; OpenSide switches the user's client to a side track's
 	// window, or a side track's main track's, by its ID.
@@ -213,6 +219,16 @@ func (m Model) actionAt(x, y int) (func() error, int, string) {
 				index, solve := t.index, m.c.Solve
 				return func() error { return solve(index) }, t.kind, "Sending…"
 			}
+		case targetOpenPR, targetOpenWatching:
+			if url := m.linkOf(t.kind, t.index); url != "" && m.c.OpenURL != nil {
+				open := m.c.OpenURL
+				return func() error {
+					if err := open(url); err != nil {
+						return fmt.Errorf("Couldn't open the link: %w", err)
+					}
+					return nil
+				}, t.kind, ""
+			}
 		case targetSide:
 			if m.c.OpenSide != nil && t.index < len(m.sides) {
 				id, open := m.sides[t.index].ID, m.c.OpenSide
@@ -273,6 +289,10 @@ func (m Model) targetGone(kind int) bool {
 			}
 		}
 		return true
+	case targetOpenPR:
+		return len(m.signals.PRs) == 0
+	case targetOpenWatching:
+		return len(m.signals.Watching) == 0
 	}
 	return false
 }

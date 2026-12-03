@@ -89,7 +89,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			"handle asks it a question or answers one, at most " + strconv.Itoa(relay.PairLimit) +
 			" messages between the two. kind is question, answer, report or event. outcome gives the message a " +
 			"short status: pass, blocked, done or needs-input. refs say what it's about: a PR's URL, #123 for a " +
-			"PR of the track's repo, or a file's path in the repo; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
+			"PR of the track's repo, a file's path in the repo, or an https URL; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
 			"reply_to names the question an answer answers, by its number: one asked of this track, to whoever " +
 			"asked it. A question stays open until an answer names it.",
 		Schema: map[string]any{
@@ -101,7 +101,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 				"outcome": map[string]any{"type": "string", "enum": relay.Outcomes,
 					"description": "pass, blocked, done or needs-input"},
 				"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-					"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, or a file's path in the repo"},
+					"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, a file's path in the repo, or an https URL"},
 				"reply_to": map[string]any{"type": "integer", "minimum": 1,
 					"description": "the number of the question an answer answers"},
 			},
@@ -208,7 +208,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					"options": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 						"maxItems": decision.MaxOptions, "description": "the options' labels, such as Approve and Deny"},
 					"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-						"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, or a file's path in the repo"},
+						"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, a file's path in the repo, or an https URL"},
 				},
 				"required": []string{"question"},
 			},

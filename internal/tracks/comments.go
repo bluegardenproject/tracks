@@ -161,6 +161,7 @@ func (s *Service) polledThreads(t track.Track) map[string]int {
 type PRSignal struct {
 	Index      int
 	PR, Action string
+	URL        string
 	Sent       bool
 }
 
@@ -179,7 +180,7 @@ func prSignals(t track.Track, comments map[string]actions.Comments) []PRSignal {
 		}
 		if c := comments[pr.URL]; c.Open > 0 {
 			b := actions.Button{Index: i, Repo: pr.Repo, Number: pr.Number, Comments: c}
-			out = append(out, PRSignal{Index: i, PR: b.PR(len(repos) > 1), Action: b.Action(), Sent: c.Sent})
+			out = append(out, PRSignal{Index: i, PR: b.PR(len(repos) > 1), Action: b.Action(), URL: pr.URL, Sent: c.Sent})
 		}
 	}
 	return out
