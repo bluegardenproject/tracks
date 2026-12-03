@@ -5,11 +5,19 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 )
+
+// described is a manifest whose one setting has a description, written
+// for the given protocol.
+func described(protocol, description string) string {
+	return "protocol: " + protocol + "\nname: p\nsettings:\n  - name: x\n    type: string\n    description: " + strconv.Quote(description) +
+		"\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"
+}
 
 func TestParse(t *testing.T) {
 	tests := []struct {
@@ -26,6 +34,17 @@ func TestParse(t *testing.T) {
 		{"wrong type", "protocol: 1\nname: p\nengines: claude\n", "should be a list"},
 		{"bad protocol", "protocol: one\nname: p\n", `protocol "one" isn't a version`},
 		{"newer major", "protocol: 2\nname: p\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n", "speaks protocol 1 only"},
+		{"description", described("1.2", "Env tags, comma-separated."), ""},
+		{"description at protocol 1.3", described("1.3", "Env tags."), ""},
+		{"description below 1.2", described("1.1", "Env tags."), "settings[0].description: needs protocol 1.2; this manifest says protocol 1.1"},
+		{"description at bare 1", described("1", "Env tags."), "needs protocol 1.2; this manifest says protocol 1.0"},
+		{"description with a line break", described("1.2", "one\ntwo"), "settings[0].description: should be one line of plain text"},
+		{"description with a tab", described("1.2", "one\ttwo"), "should be one line of plain text"},
+		{"description too long", described("1.2", strings.Repeat("x", 201)), "settings[0].description: is 201 characters; keep it to 200 or fewer"},
+		{"description at the limit", described("1.2", strings.Repeat("é", 200)), ""},
+		{"description blank", described("1.2", "   "), "settings[0].description: is blank"},
+		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.2"},
+		{"newer minor still names the field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "line 4: unknown field flair"},
 		{"several problems", "protocol: 1\nname: P\ncomponents: []\n", "has 2 problems"},
 	}
 	for _, tt := range tests {
@@ -48,6 +67,15 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestNewerTracksOnlyForNewerMinor(t *testing.T) {
+	for _, proto := range []string{"1", "1.2"} {
+		_, _, err := Parse([]byte("protocol: " + proto + "\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n"))
+		if err == nil || strings.Contains(err.Error(), "newer Tracks") || !strings.Contains(err.Error(), "unknown field flair") {
+			t.Errorf("protocol %s: %v", proto, err)
+		}
+	}
+}
+
 func TestLoadFixture(t *testing.T) {
 	m, warnings, err := Load("testdata/acme")
 	if err != nil {
@@ -58,6 +86,20 @@ func TestLoadFixture(t *testing.T) {
 	}
 	if m.Settings[1].Default != true || m.Components[1].Relay == nil || !m.Components[1].Relay.Reads {
 		t.Errorf("manifest %+v", m)
+	}
+}
+
+func TestLoadDescribedFixtures(t *testing.T) {
+	m, warnings, err := Load("testdata/described")
+	if err != nil || len(warnings) > 0 {
+		t.Fatalf("warnings %q, err %v", warnings, err)
+	}
+	if m.Protocol.String() != "1.2" || !strings.HasPrefix(m.Settings[0].Description, "Your Datadog env tags") || m.Settings[1].Description != "Stop at the first failing check." {
+		t.Errorf("manifest %+v", m)
+	}
+	_, _, err = Load("testdata/described-old")
+	if err == nil || !strings.Contains(err.Error(), "settings[0].description: needs protocol 1.2") {
+		t.Errorf("err %v", err)
 	}
 }
 
