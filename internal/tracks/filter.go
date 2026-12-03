@@ -3,8 +3,10 @@ package tracks
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 
+	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -31,7 +33,7 @@ func (s *Service) Station(ctx context.Context) ([]Listed, track.Filter, error) {
 		}
 		listed = append(listed, drafts...)
 		byCreation(listed)
-		return listed, f, s.countDecisions(ctx, listed)
+		return listed, f, s.markStation(ctx, listed)
 	}
 	found, err := s.Store.FilteredTracks(ctx, f, s.now(), filtered)
 	if err != nil {
@@ -52,21 +54,37 @@ func (s *Service) Station(ctx context.Context) ([]Listed, track.Filter, error) {
 	}
 	out = append(out, drafts...)
 	byCreation(out)
-	return out, f, s.countDecisions(ctx, out)
+	return out, f, s.markStation(ctx, out)
 }
 
-// countDecisions sets the open decisions of each of listed.
-func (s *Service) countDecisions(ctx context.Context, listed []Listed) error {
+// markStation sets what only Station knows of each of listed: its open
+// decisions and whether its side tracks are unfolded.
+func (s *Service) markStation(ctx context.Context, listed []Listed) error {
 	counts, err := s.decisionCounts(ctx)
+	if err != nil {
+		return err
+	}
+	unfolded, err := s.Store.Unfolded(ctx)
 	if err != nil {
 		return err
 	}
 	for i := range listed {
 		if listed[i].Draft == nil {
 			listed[i].Decisions = counts[listed[i].ID]
+			listed[i].Unfolded = unfolded[listed[i].ID]
 		}
 	}
 	return nil
+}
+
+// SetUnfolded shows track id's side tracks in Station unfolded, or
+// folds them again, the default.
+func (s *Service) SetUnfolded(ctx context.Context, id string, unfolded bool) error {
+	err := s.Store.SetUnfolded(ctx, id, unfolded)
+	if errors.Is(err, store.ErrNotFound) {
+		return Problem("That track is gone.")
+	}
+	return err
 }
 
 // byCreation sorts listed oldest first. IDs start with the time a

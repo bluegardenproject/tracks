@@ -117,12 +117,21 @@ func TestStationGroupsSideTracks(t *testing.T) {
 	}
 }
 
+func selectedID(m Model) string {
+	t, ok := m.selectedTrack()
+	if !ok {
+		return "(fold line)"
+	}
+	return t.ID
+}
+
 func TestStationGroupedRowsSelectAndOpen(t *testing.T) {
 	var opened []int
 	m := groupedStation(t, 160, &opened)
 	m = update(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	if got := m.station.tracks[m.station.selected].ID; got != "relay-store" {
-		t.Fatalf("down from the main track selected %s, want its first side track", got)
+	m = update(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if got := selectedID(m); got != "relay-store" {
+		t.Fatalf("down twice from the main track selected %s, want its first side track", got)
 	}
 	if !strings.Contains(plainView(m), "Side track of api-cache") {
 		t.Error("a side track's details should name its main track")
@@ -132,15 +141,15 @@ func TestStationGroupedRowsSelectAndOpen(t *testing.T) {
 		t.Errorf("Enter on relay-store opened %v, want window 2", opened)
 	}
 
-	y := m.stationTop() + 2
+	y := m.stationTop() + 3
 	m = run(m, tea.MouseClickMsg{X: 10, Y: y, Button: tea.MouseLeft})
 	m = run(m, tea.MouseClickMsg{X: 10, Y: y, Button: tea.MouseLeft})
-	if got := m.station.tracks[m.station.selected].ID; got != "relay-cli" || !slices.Equal(opened, []int{2, 3}) {
-		t.Errorf("double click on the third row: selected %s, opened %v; want relay-cli, window 3", got, opened)
+	if got := selectedID(m); got != "relay-cli" || !slices.Equal(opened, []int{2, 3}) {
+		t.Errorf("double click on the fourth row: selected %s, opened %v; want relay-cli, window 3", got, opened)
 	}
 
 	m = update(m, tracksMsg{tracks: append([]source.Track{sideOf("relay-new", 1, listed("api-cache", 0))}, m.station.tracks...)})
-	if got := m.station.tracks[m.station.selected].ID; got != "relay-cli" {
+	if got := selectedID(m); got != "relay-cli" {
 		t.Errorf("after a reload that moved the rows the selection is %s, want relay-cli still", got)
 	}
 }

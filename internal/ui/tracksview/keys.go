@@ -24,6 +24,7 @@ var (
 	draftKeys         = []keyHelp{{"↑/↓", "select"}, {"Enter", "start again"}}
 	clearFilterKeys   = []keyHelp{{"x", "clear filter"}}
 	selectKeys        = []keyHelp{{"↑/↓", "select"}}
+	foldKeys          = []keyHelp{{"↑/↓", "select"}, {"Enter", "fold or unfold side tracks"}}
 	emptyStationKeys  = []keyHelp{{"Enter", "add a new track"}}
 	proxyKeys         = []keyHelp{{"↑/↓", "select"}, {"Enter", "pick the input"}, {"n", "new port"}, {"Delete", "remove"}}
 	proxyAddKeys      = []keyHelp{{"Enter", "add the port"}, {"Esc", "cancel"}}

@@ -24,6 +24,9 @@ type table struct {
 	// width cells wide; "" draws the value. A drawn cell that doesn't fit
 	// falls back to it.
 	cell func(row, col, width int, fill lipgloss.Style) string
+	// whole, when set, draws a row across the full width itself, at most
+	// width cells, instead of its columns; "" draws the columns.
+	whole func(row, width int, fill lipgloss.Style) string
 	// snug are the columns that take none of the spare room, so the one
 	// after sits close.
 	snug []int
@@ -71,6 +74,12 @@ func (t table) draw(m Model, width, height int) []string {
 			fill = fill.Background(m.palette.Color(theme.TableBgSelected))
 		case t.hover:
 			fill = fill.Background(m.palette.Color(theme.TableBgHighlight))
+		}
+		if t.whole != nil {
+			if line := t.whole(i, width, fill); line != "" {
+				lines = append(lines, line)
+				continue
+			}
 		}
 		drawn := none
 		if t.cell != nil {

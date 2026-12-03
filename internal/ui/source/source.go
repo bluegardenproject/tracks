@@ -36,7 +36,10 @@ type Track struct {
 	Side string
 	// Under says the Station draws t under its main track.
 	Under bool
-	Repos []Repo
+	// Unfolded says t is a main track whose side tracks Station shows
+	// all of, not only those running or waiting.
+	Unfolded bool
+	Repos    []Repo
 	// Engine is the agent CLI, Model its model; Session is the agent's
 	// session ID, which resumes it.
 	Engine, Model, Session string
@@ -151,7 +154,7 @@ func (d Daemon) Tracks(ctx context.Context) ([]Track, track.Filter, error) {
 			Removable: !l.Open() && l.Kind.Worktrees() && !l.Cleaned(), Archived: l.Archived(), Repos: repos,
 			Engine: engine, Model: l.Model, Session: l.Session, Created: l.CreatedAt, PRs: prs, PRStatus: track.PRStatus(l.PRs),
 			Failures: l.Failures, FailureStatus: track.FailureStatus(l.Failures), Parent: l.ParentName,
-			ParentID: l.Parent, Side: l.Side, DecisionStatus: decision.Status(l.Decisions)}
+			ParentID: l.Parent, Side: l.Side, DecisionStatus: decision.Status(l.Decisions), Unfolded: l.Unfolded}
 		if l.Draft != nil {
 			out[i].Draft = &Draft{Error: l.Draft.Error, Prompt: l.Draft.Request.Prompt}
 		}
