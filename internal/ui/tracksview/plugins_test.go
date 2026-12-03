@@ -672,3 +672,45 @@ func TestPluginDeclineIsSynchronous(t *testing.T) {
 		t.Fatalf("updateDeclines = %d, want 1", updateDeclines)
 	}
 }
+
+func TestPluginSettingDescriptionsShownUnderFields(t *testing.T) {
+	entry := samplePluginEntry()
+	long := "Your Datadog env tags, comma-separated, the default first (for example production, staging). Empty means every environment we can find, across all of the accounts you have connected."
+	entry.SettingsSchema[0].Description = long
+	entry.SettingsSchema[1].Description = "How deep the planner digs."
+	entry.SettingsSchema[2].Description = "Stop at the first failing check."
+	fp := &fakePlugins{entries: []source.PluginEntry{entry}}
+	m := openPluginsTab(t, fp, nil)
+
+	lines := strings.Split(plainView(m), "\n")
+	find := func(sub string) int {
+		for i, l := range lines {
+			if strings.Contains(l, sub) {
+				return i
+			}
+		}
+		t.Fatalf("view doesn't show %q:\n%s", sub, strings.Join(lines, "\n"))
+		return -1
+	}
+	if find("Your Datadog env tags") <= find("adr_dir") {
+		t.Errorf("the description should sit under its setting")
+	}
+	if find("How deep the planner digs.") <= find("mode") || find("Stop at the first failing check.") <= find("strict") {
+		t.Errorf("descriptions should sit under their settings")
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "Your Datadog env tags") && strings.Contains(l, "you have connected") {
+			t.Errorf("a long description should wrap, got one line: %q", l)
+		}
+	}
+	find("you have connected.")
+
+	plain := samplePluginEntry()
+	m = openPluginsTab(t, &fakePlugins{entries: []source.PluginEntry{plain}}, nil)
+	view := plainView(m)
+	for _, absent := range []string{"Your Datadog", "How deep", "Stop at the first"} {
+		if strings.Contains(view, absent) {
+			t.Errorf("a setting without a description shows %q", absent)
+		}
+	}
+}

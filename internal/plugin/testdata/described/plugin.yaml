@@ -1,0 +1,13 @@
+protocol: 1.2
+name: described
+settings:
+  - name: environments
+    type: string
+    default: ""
+    description: Your Datadog env tags, comma-separated, the default first (for example "production, staging"). Empty means all environments.
+  - { name: strict, type: bool, default: true, description: Stop at the first failing check. }
+components:
+  - kind: track
+    name: inspector
+    base: ask
+    brief: briefs/main.md

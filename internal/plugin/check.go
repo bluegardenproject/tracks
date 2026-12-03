@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Bases are the built-in track kinds a track type may extend.
@@ -36,6 +38,13 @@ var (
 // maxName is the longest plugin or component name.
 const maxName = 40
 
+// maxDescription is the longest setting description, in characters.
+const maxDescription = 200
+
+// descriptionMinor is the protocol minor that introduced a setting's
+// description.
+const descriptionMinor = 2
+
 // ValidName reports whether name can be a plugin's or a component's:
 // it names folders and relay handles.
 func ValidName(name string) bool { return len(name) <= maxName && nameRE.MatchString(name) }
@@ -56,7 +65,7 @@ func Check(m Manifest) ([]string, Problems) {
 	c.protocol(m.Protocol)
 	c.name("name", m.Name)
 	c.engines(m.Engines)
-	c.settings(m.Settings)
+	c.settings(m.Settings, m.Protocol)
 	c.components(m)
 	return c.warnings, c.problems
 }
@@ -97,7 +106,7 @@ func (c *checker) engines(engines []string) {
 	}
 }
 
-func (c *checker) settings(settings []Setting) {
+func (c *checker) settings(settings []Setting, v Version) {
 	seen := map[string]bool{}
 	for i, s := range settings {
 		field := fmt.Sprintf("settings[%d]", i)
@@ -110,6 +119,7 @@ func (c *checker) settings(settings []Setting) {
 			c.add(field+".name", "another setting is called %s", s.Name)
 		}
 		seen[s.Name] = true
+		c.description(field+".description", s.Description, v)
 		if !slices.Contains(SettingTypes, s.Type) {
 			c.add(field+".type", "%q isn't a type; use %s", s.Type, orList(SettingTypes))
 			continue
@@ -118,6 +128,25 @@ func (c *checker) settings(settings []Setting) {
 		if s.Default != nil && !defaultFits(s) {
 			c.add(field+".default", "%v doesn't fit the setting's type%s", s.Default, valuesHint(s))
 		}
+	}
+}
+
+// description checks a setting's description: one line of plain text,
+// and only in a manifest written for protocol 1.2 or later, since older
+// Tracks refuse the field.
+func (c *checker) description(field, d string, v Version) {
+	switch {
+	case d == "":
+		return
+	case strings.TrimSpace(d) == "":
+		c.add(field, "is blank; write a line of text or leave it out")
+	case strings.ContainsFunc(d, unicode.IsControl):
+		c.add(field, "should be one line of plain text, without line breaks or control characters")
+	case utf8.RuneCountInString(d) > maxDescription:
+		c.add(field, "is %d characters; keep it to %d or fewer", utf8.RuneCountInString(d), maxDescription)
+	}
+	if v.Set && v.Major == ProtocolMajor && v.Minor < descriptionMinor {
+		c.add(field, "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, descriptionMinor, v)
 	}
 }
 

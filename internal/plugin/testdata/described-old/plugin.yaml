@@ -1,0 +1,9 @@
+protocol: 1.1
+name: described-old
+settings:
+  - { name: environments, type: string, default: "", description: Your env tags. }
+components:
+  - kind: track
+    name: inspector
+    base: ask
+    brief: briefs/main.md

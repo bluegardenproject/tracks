@@ -250,6 +250,9 @@ func (m Model) pluginEntryBody(e source.PluginEntry, width, height int) ([]strin
 				hits = append(hits, pluginHit{ctl, len(lines), 0, width})
 				lines = append(lines, widget.Input(m.palette, sf.input, max(4, width-2), bracket))
 			}
+			if d := sf.schema.Description; d != "" {
+				lines = append(lines, m.wrap(theme.TextMuted, d, width)...)
+			}
 			if sf.err != "" {
 				lines = append(lines, m.wrap(theme.StateDangerText, sf.err, width)...)
 			}

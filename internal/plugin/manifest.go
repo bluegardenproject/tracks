@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,7 +21,7 @@ const File = "plugin.yaml"
 // The protocol version this Tracks speaks.
 const (
 	ProtocolMajor = 1
-	ProtocolMinor = 1
+	ProtocolMinor = 2
 )
 
 // Engines a plugin may name; a manifest without engines is for all of
@@ -76,6 +77,9 @@ type Setting struct {
 	// Values, for a string, are the only ones it may take.
 	Values  []string `yaml:"values,omitempty"`
 	Default any      `yaml:"default,omitempty"`
+	// Description is a line of plain text for the user in the Plugins
+	// tab (protocol 1.2).
+	Description string `yaml:"description,omitempty"`
 }
 
 // Component is a train or a track type the plugin brings. Some fields
@@ -148,7 +152,7 @@ func Parse(data []byte) (Manifest, []string, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&m); err != nil {
-		return Manifest{}, nil, decodeProblems(err)
+		return Manifest{}, nil, decodeProblems(err, data)
 	}
 	warnings, problems := Check(m)
 	if len(problems) > 0 {
@@ -177,8 +181,23 @@ func typeWords(goType string) string {
 	return "a mapping of fields"
 }
 
-// decodeProblems words yaml's errors for a plugin's author.
-func decodeProblems(err error) error {
+// writtenFor reads the protocol a manifest says it is written for,
+// ignoring everything else in it.
+func writtenFor(data []byte) (Version, bool) {
+	var head struct {
+		Protocol Version `yaml:"protocol"`
+	}
+	if yaml.Unmarshal(data, &head) != nil {
+		return Version{}, false
+	}
+	return head.Protocol, head.Protocol.Set
+}
+
+// decodeProblems words yaml's errors for a plugin's author. When the
+// manifest is written for a newer protocol minor than this Tracks
+// speaks, unknown fields are most likely its newer fields, so the first
+// problem says to update Tracks.
+func decodeProblems(err error, data []byte) error {
 	var te *yaml.TypeError
 	if !errors.As(err, &te) {
 		if err.Error() == "EOF" {
@@ -187,6 +206,11 @@ func decodeProblems(err error) error {
 		return Problems{{Message: "isn't valid YAML: " + strings.TrimPrefix(err.Error(), "yaml: ")}}
 	}
 	var ps Problems
+	if v, ok := writtenFor(data); ok && v.Major == ProtocolMajor && v.Minor > ProtocolMinor && slices.ContainsFunc(te.Errors, unknownField.MatchString) {
+		ps = append(ps, Problem{Message: fmt.Sprintf(
+			"needs a newer Tracks: it is written for protocol %s and this Tracks speaks %d.%d; update Tracks (the unknown fields below are probably new in %s)",
+			v, ProtocolMajor, ProtocolMinor, v)})
+	}
 	for _, e := range te.Errors {
 		e = unknownField.ReplaceAllString(e, "unknown field $1")
 		e = wrongType.ReplaceAllStringFunc(e, func(s string) string {

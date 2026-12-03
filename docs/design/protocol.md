@@ -60,11 +60,14 @@ programmable messages are still ideas. Built on the relay and the trains of
 A plugin is a folder with a `plugin.yaml`:
 
 ```yaml
-protocol: 1                     # Tracks refuses another major, warns on a newer minor
+protocol: 1.2                   # Tracks refuses another major, warns on a newer minor
 name: acme-planning
 engines: [claude, cursor]       # for engine assets; omitted means both
 settings:                       # drawn in the Plugins tab
-  - { name: adr_dir, type: string, default: docs/adr }
+  - name: adr_dir
+    type: string
+    default: docs/adr
+    description: Where the plugin looks for ADRs.   # optional, protocol 1.2
 components:
   - kind: track
     name: custom-planner
@@ -87,6 +90,13 @@ components:
       reads: true
       subscribes: [github.ci_failed, train.done, relay.to_me]
 ```
+
+A setting's `description` (protocol 1.2) is one line of plain text, up to
+200 characters, shown under the setting in the Plugins tab. It is for the
+user only; trains never see it. A manifest that uses it must say `protocol:
+1.2` or later, because an older Tracks refuses fields it doesn't know. When
+a manifest is written for a newer minor than this Tracks speaks and holds
+a field it doesn't know, the error says the plugin needs a newer Tracks.
 
 ### Code in plugins
 
@@ -126,6 +136,9 @@ with the same manifest and file checks install runs (`plugin.Load`),
 without touching the store, daemon, tmux or the network, so it runs on a
 bare CI runner with only the `tracks` binary. Pass `--json` for a JSON
 array of `{folder, name, protocol, ok, problems, warnings}`.
+
+It also reports a setting's `description` that is blank, runs over
+200 characters, spans lines, or sits in a manifest older than protocol 1.2.
 
 Exit codes: `0` when every folder passes, `1` when any has problems, `2`
 on usage errors.
@@ -409,6 +422,7 @@ across its versions.
 4. On 3: a registry of train kinds and one of track types, in place of
    the hard-coded `train.Reviewer` and `track.Kinds`.
    - Built (train kinds): `defaults` on train components (protocol 1.1);
+     an optional `description` on settings (protocol 1.2);
      `train.Registry` combining the built-in reviewer with enabled,
      approved plugins' `<plugin>/<train>` components; `tracks train start`
      and the `train_start` MCP tool (track agents only); Claude-only

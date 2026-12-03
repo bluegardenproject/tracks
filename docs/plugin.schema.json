@@ -193,6 +193,12 @@
             "integer"
           ]
         },
+        "description": {
+          "description": "One line of plain text shown under the setting in the Plugins tab (protocol 1.2 or later); up to 200 characters, no line breaks or control characters.",
+          "maxLength": 200,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$",
+          "type": "string"
+        },
         "name": {
           "description": "Setting name: lowercase letters, digits and underscores, starting with a letter.",
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -359,7 +365,7 @@
   "$id": "https://raw.githubusercontent.com/bluegardenproject/tracks/main/docs/plugin.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Schema for a Tracks plugin's plugin.yaml manifest. Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express (referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
+  "description": "Schema for a Tracks plugin's plugin.yaml manifest. Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express (referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, a setting's description needs protocol 1.2 or later and is not blank, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
   "properties": {
     "components": {
       "description": "Trains and track types this plugin provides.",
