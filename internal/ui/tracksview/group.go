@@ -2,10 +2,12 @@ package tracksview
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	"charm.land/lipgloss/v2"
 	"github.com/bluegardenproject/tracks/internal/theme"
+	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/ui/source"
 )
 
@@ -77,4 +79,137 @@ func (m Model) sideName(t source.Track, width int, selected bool, fill lipgloss.
 	}
 	name := fill.Foreground(m.palette.Color(theme.TableTextDefault)).Bold(selected)
 	return muted.Render(sideCorner+sidePrefix) + name.Render(cut(t.Shown(), width-lead))
+}
+
+// row is a line of Station's list: a track, or the fold line under a
+// main track with side tracks.
+type row struct {
+	track source.Track // zero on a fold line
+	fold  *foldLine
+}
+
+// foldLine is the line under a main track that folds its side tracks.
+// The counts are of all its side tracks in the list, shown or not.
+type foldLine struct {
+	main string // the main track's ID
+	// sides, active and waiting count its side tracks: all, and those
+	// that are active or action required.
+	sides, active, waiting int
+	unfolded               bool
+}
+
+const (
+	foldedMark   = "▸ "
+	unfoldedMark = "▾ "
+)
+
+// text is the fold line as the list shows it.
+func (f foldLine) text() string {
+	if f.unfolded {
+		return unfoldedMark + "hide side tracks"
+	}
+	out := foldedMark + plural(f.sides, "side track")
+	if f.active > 0 {
+		out += fmt.Sprintf(" · %d %s", f.active, track.Active.Label)
+	}
+	if f.waiting > 0 {
+		out += fmt.Sprintf(" · %d %s", f.waiting, track.ActionRequired.Label)
+	}
+	return out
+}
+
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// attention says side track t shows even while its main track's side
+// tracks are folded.
+func attention(t source.Track) bool {
+	return t.Status.ID == track.Active.ID || t.Status.ID == track.ActionRequired.ID
+}
+
+// rows are the lines of grouped's list: each main track with side
+// tracks gets a fold line after it. Folded, only its side tracks that
+// are active or need an action stay; unfolded, all of them. An archived
+// main track has no fold line.
+func rows(grouped []source.Track) []row {
+	counts := map[string]*foldLine{}
+	for i, t := range grouped {
+		if t.Under || t.ID == "" || t.Archived {
+			continue
+		}
+		var f *foldLine
+		for _, s := range grouped[i+1:] {
+			if !s.Under {
+				break
+			}
+			if f == nil {
+				f = &foldLine{main: t.ID, unfolded: t.Unfolded}
+			}
+			f.sides++
+			switch s.Status.ID {
+			case track.Active.ID:
+				f.active++
+			case track.ActionRequired.ID:
+				f.waiting++
+			}
+		}
+		if f != nil {
+			counts[t.ID] = f
+		}
+	}
+	out := make([]row, 0, len(grouped)+len(counts))
+	for _, t := range grouped {
+		if t.Under {
+			if f := counts[t.ParentID]; f != nil && !f.unfolded && !attention(t) {
+				continue
+			}
+		}
+		out = append(out, row{track: t})
+		if f := counts[t.ID]; f != nil {
+			out = append(out, row{fold: f})
+		}
+	}
+	return out
+}
+
+// rowKey names a row so a reload can find it again: a track by its ID,
+// a fold line by its main track's.
+type rowKey struct {
+	id   string
+	fold bool
+}
+
+func (r row) key() rowKey {
+	if r.fold != nil {
+		return rowKey{r.fold.main, true}
+	}
+	return rowKey{id: r.track.ID}
+}
+
+// keep is the index in rows of the row that stands for was after a
+// reload, which was at index. parent is the main track's ID when was is
+// a side track, else "". A side track that's hidden now stands for its
+// main track's fold line, a fold line that's gone for its main track;
+// a row that's gone otherwise stays at its index, within rows.
+func keep(rows []row, was rowKey, parent string, index int) int {
+	candidates := []rowKey{was}
+	if parent != "" {
+		candidates = append(candidates, rowKey{parent, true}, rowKey{id: parent})
+	}
+	if was.fold {
+		candidates = append(candidates, rowKey{id: was.id})
+	}
+	for _, k := range candidates {
+		if k.id == "" {
+			continue
+		}
+		if i := slices.IndexFunc(rows, func(r row) bool { return r.key() == k }); i >= 0 {
+			return i
+		}
+	}
+	return max(0, min(index, len(rows)-1))
 }

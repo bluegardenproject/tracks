@@ -49,6 +49,8 @@ type Store interface {
 	FilteredTracks(ctx context.Context, f track.Filter, now time.Time, limit int) ([]track.Track, error)
 	Filter(ctx context.Context) (track.Filter, error)
 	SetFilter(ctx context.Context, f track.Filter) error
+	Unfolded(ctx context.Context) (map[string]bool, error)
+	SetUnfolded(ctx context.Context, id string, unfolded bool) error
 	SetState(ctx context.Context, id string, st track.State) error
 	DeleteTrack(ctx context.Context, id string) error
 	Rename(ctx context.Context, id, name string) error

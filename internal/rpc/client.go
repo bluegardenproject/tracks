@@ -122,6 +122,12 @@ func (c Client) SetFilter(ctx context.Context, f track.Filter) error {
 	return c.Call(ctx, Filter, FilterParams{Set: &f}, nil, nil)
 }
 
+// Unfold shows track id's side tracks in Station unfolded, or folds
+// them again.
+func (c Client) Unfold(ctx context.Context, id string, unfolded bool) error {
+	return c.Call(ctx, Unfold, UnfoldParams{ID: id, Unfolded: unfolded}, nil, nil)
+}
+
 func (c Client) Unarchive(ctx context.Context, id string) error {
 	return c.Call(ctx, Unarchive, UnarchiveParams{ID: id}, nil, nil)
 }

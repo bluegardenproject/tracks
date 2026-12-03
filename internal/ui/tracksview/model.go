@@ -58,6 +58,9 @@ type Config struct {
 	// Station under a filter, the zero Filter clearing it.
 	Unarchive func(id string) error
 	SetFilter func(track.Filter) error
+	// SetUnfolded shows a main track's side tracks unfolded, or folds
+	// them again.
+	SetUnfolded func(id string, unfolded bool) error
 	// FastReview opens a Review track on a pull request link.
 	FastReview FastReviewFunc
 	// FastWork opens the Fast Work form over the window.
@@ -117,6 +120,7 @@ type Model struct {
 	dismissFailures func(id string) error
 	setTitle        func(id, title string) error
 	setFilter       func(track.Filter) error
+	setUnfolded     func(id string, unfolded bool) error
 	newTrack        func() error
 	fastReview      FastReviewFunc
 	fastWork        func() error
@@ -166,7 +170,7 @@ type Model struct {
 func New(c Config) Model {
 	m := Model{version: c.Version, theme: c.Theme, palette: style.New(c.Theme), source: c.Tracks,
 		station: station{hover: -1, hoverButton: -1, fast: newFastInput()}, fastReview: c.FastReview, fastWork: c.FastWork, open: c.Open, end: c.End, newTrack: c.NewTrack, startDraft: c.StartDraft, discardDraft: c.DiscardDraft,
-		resume: c.Resume, promote: c.Promote, restart: c.Restart, archiveFn: c.Archive, derailFn: c.Derail, lostFn: c.Lost, unarchive: c.Unarchive, dismissFailures: c.DismissFailures, setTitle: c.SetTitle, setFilter: c.SetFilter,
+		resume: c.Resume, promote: c.Promote, restart: c.Restart, archiveFn: c.Archive, derailFn: c.Derail, lostFn: c.Lost, unarchive: c.Unarchive, dismissFailures: c.DismissFailures, setTitle: c.SetTitle, setFilter: c.SetFilter, setUnfolded: c.SetUnfolded,
 		proxySource: c.Proxy, proxy: newProxyTab(),
 		repoSource: c.Repos, reposErr: c.ReposErr, repos: repoTab{selected: -1, hover: -1, hoverField: -1},
 		pluginSource: c.Plugins, pluginsErr: c.PluginsErr, plugins: newPluginsTab(),

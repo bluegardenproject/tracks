@@ -69,3 +69,47 @@ func TestStationFilter(t *testing.T) {
 		t.Errorf("cleared: %+v, %+v; want all three, ended two in its place", listed, filter)
 	}
 }
+
+func TestStationUnfolded(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	var ids []string
+	for _, prompt := range []string{"one", "two"} {
+		got, err := f.svc.Create(ctx, Request{Kind: track.Ask, Prompt: prompt}, func(string) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, got.Track.ID)
+	}
+	unfolded := func() map[string]bool {
+		t.Helper()
+		listed, _, err := f.svc.Station(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, l := range listed {
+			got[l.ID] = l.Unfolded
+		}
+		return got
+	}
+	if got := unfolded(); got[ids[0]] || got[ids[1]] {
+		t.Fatalf("folded is the default: %v", got)
+	}
+	if err := f.svc.SetUnfolded(ctx, ids[1], true); err != nil {
+		t.Fatal(err)
+	}
+	if got := unfolded(); got[ids[0]] || !got[ids[1]] {
+		t.Errorf("after unfolding two: %v", got)
+	}
+	if err := f.svc.SetUnfolded(ctx, ids[1], false); err != nil {
+		t.Fatal(err)
+	}
+	if got := unfolded(); got[ids[1]] {
+		t.Errorf("after folding it again: %v", got)
+	}
+	var p Problem
+	if err := f.svc.SetUnfolded(ctx, "gone", true); !errors.As(err, &p) {
+		t.Errorf("unfolding a track that's gone: %v, want a problem", err)
+	}
+}

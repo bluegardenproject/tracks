@@ -22,10 +22,13 @@ const (
 	Archive   = "archive"
 	Unarchive = "unarchive"
 	Filter    = "filter"
-	Report    = "report"
-	Derail    = "derail"
-	AddRepo   = "add-repo"
-	Promote   = "promote"
+	// Unfold shows a main track's side tracks in Station unfolded, or
+	// folds them.
+	Unfold  = "unfold"
+	Report  = "report"
+	Derail  = "derail"
+	AddRepo = "add-repo"
+	Promote = "promote"
 	// FastReview opens a Review track on a pull request link, as
 	// Station's Fast Track does.
 	FastReview = "fast-review"
@@ -214,6 +217,13 @@ type FilterParams struct {
 // FilterResult is Station's filter.
 type FilterResult struct {
 	Filter track.Filter `json:"filter"`
+}
+
+// UnfoldParams says whether Station shows track ID's side tracks
+// unfolded.
+type UnfoldParams struct {
+	ID       string `json:"id"`
+	Unfolded bool   `json:"unfolded"`
 }
 
 // UnarchiveParams names the archived track to put back in Station.

@@ -101,6 +101,10 @@ func (w watched) SetFilter(ctx context.Context, f track.Filter) error {
 	return w.notify(w.Store.SetFilter(ctx, f))
 }
 
+func (w watched) SetUnfolded(ctx context.Context, id string, unfolded bool) error {
+	return w.notify(w.Store.SetUnfolded(ctx, id, unfolded))
+}
+
 func (w watched) SetState(ctx context.Context, id string, st track.State) error {
 	return w.notify(w.Store.SetState(ctx, id, st))
 }

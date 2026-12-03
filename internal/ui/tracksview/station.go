@@ -2,6 +2,7 @@ package tracksview
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -48,7 +49,10 @@ type (
 
 // station is the Station tab's state.
 type station struct {
-	tracks    []source.Track
+	tracks []source.Track // grouped, folded or not
+	// rows are what the list draws: the tracks that show, and the fold
+	// lines. selected, hover and offset index them.
+	rows      []row
 	filter    track.Filter // the tracks are under; the zero Filter for none
 	err       error        // reading the tracks failed
 	selected  int
@@ -142,26 +146,79 @@ func (m Model) loadTracks() tea.Cmd {
 }
 
 func (m Model) setTracks(msg tracksMsg) Model {
-	was, had := m.selectedTrack()
-	m.station.tracks, m.station.err = group(msg.tracks), msg.err
+	was, parent := m.selection()
+	m.station.err = msg.err
 	if msg.err == nil {
 		m.station.filter = msg.filter
 	}
-	m.station.selected = min(m.station.selected, max(0, len(m.station.tracks)-1))
-	// Grouping can move a track: the selection follows it.
-	if had && was.ID != "" {
-		if i := slices.IndexFunc(m.station.tracks, func(t source.Track) bool { return t.ID == was.ID }); i >= 0 {
-			m.station.selected = i
-		}
+	return m.setRows(group(msg.tracks), was, parent)
+}
+
+// selection is the row the selection is on, to find it again after the
+// rows change, and its main track's ID when it's a side track.
+func (m Model) selection() (rowKey, string) {
+	if m.station.selected >= len(m.station.rows) {
+		return rowKey{}, ""
 	}
+	r := m.station.rows[m.station.selected]
+	if r.track.Under {
+		return r.key(), r.track.ParentID
+	}
+	return r.key(), ""
+}
+
+// setRows lists grouped, folded as each main track says, and keeps the
+// selection on the row it was on, or what stands for it.
+func (m Model) setRows(grouped []source.Track, was rowKey, parent string) Model {
+	m.station.tracks, m.station.rows = grouped, rows(grouped)
+	m.station.selected = keep(m.station.rows, was, parent, m.station.selected)
 	return m.scrollStation()
 }
 
+// selectedTrack is the selected row's track; not a fold line's, which
+// isn't one.
 func (m Model) selectedTrack() (source.Track, bool) {
-	if len(m.station.tracks) == 0 {
+	if m.station.selected >= len(m.station.rows) {
 		return source.Track{}, false
 	}
-	return m.station.tracks[m.station.selected], true
+	r := m.station.rows[m.station.selected]
+	return r.track, r.fold == nil
+}
+
+// selectedFold is the fold line the selection is on.
+func (m Model) selectedFold() (foldLine, bool) {
+	if m.station.selected >= len(m.station.rows) || m.station.rows[m.station.selected].fold == nil {
+		return foldLine{}, false
+	}
+	return *m.station.rows[m.station.selected].fold, true
+}
+
+// toggleFold folds or unfolds the side tracks under the selected fold
+// line, at once; the daemon keeps it for next time.
+func (m Model) toggleFold() (Model, tea.Cmd) {
+	f, ok := m.selectedFold()
+	if !ok {
+		return m, nil
+	}
+	unfolded := !f.unfolded
+	grouped := slices.Clone(m.station.tracks)
+	for i := range grouped {
+		if grouped[i].ID == f.main {
+			grouped[i].Unfolded = unfolded
+		}
+	}
+	was, parent := m.selection()
+	m = m.setRows(grouped, was, parent)
+	if m.setUnfolded == nil {
+		return m, nil
+	}
+	set := m.setUnfolded
+	return m, func() tea.Msg {
+		if err := set(f.main, unfolded); err != nil {
+			return doneMsg{err: errors.New(failure("Couldn't keep the side tracks "+map[bool]string{true: "unfolded", false: "folded"}[unfolded], err)), reload: true}
+		}
+		return nil
+	}
 }
 
 func (m Model) done(msg doneMsg) (Model, tea.Cmd) {
@@ -203,7 +260,10 @@ func (m Model) stationKey(key string) (_ Model, _ tea.Cmd, ok bool) {
 	case key == "up" || key == "k":
 		m.station.selected = max(0, m.station.selected-1)
 	case key == "down" || key == "j":
-		m.station.selected = min(max(0, len(m.station.tracks)-1), m.station.selected+1)
+		m.station.selected = min(max(0, len(m.station.rows)-1), m.station.selected+1)
+	case key == "enter" && m.onFold():
+		next, cmd := m.toggleFold()
+		return next, cmd, true
 	default:
 		t, ok := m.selectedTrack()
 		if !ok {
@@ -250,6 +310,11 @@ func (m Model) stationClick(x, y int) (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	if m.station.rows[row].fold != nil {
+		m.station.asking, m.station.lastClick = nil, time.Time{}
+		m.station.selected = row
+		return m.toggleFold()
+	}
 	now := time.Now()
 	double := row == m.station.selected && now.Sub(m.station.lastClick) <= doubleClick
 	if row != m.station.selected {
@@ -258,7 +323,7 @@ func (m Model) stationClick(x, y int) (Model, tea.Cmd) {
 	m.station.selected, m.station.lastClick = row, now
 	if double {
 		m.station.lastClick = time.Time{}
-		next, cmd, _ := m.press(mainAction(m.station.tracks[row]))
+		next, cmd, _ := m.press(mainAction(m.station.rows[row].track))
 		return next, cmd
 	}
 	return m, nil
@@ -296,7 +361,7 @@ func (m Model) rowAt(x, y int) (int, bool) {
 	p := m.panes()
 	row := y - m.stationTop() + m.station.offset
 	if m.tab != tabStation || x <= p.listX || x >= p.listX+p.listWidth-1 || y < m.stationTop() ||
-		y >= m.stationTop()+m.stationRows() || row >= len(m.station.tracks) {
+		y >= m.stationTop()+m.stationRows() || row >= len(m.station.rows) {
 		return 0, false
 	}
 	return row, true
@@ -304,7 +369,7 @@ func (m Model) rowAt(x, y int) (int, bool) {
 
 // scrollStation keeps the selected row on screen.
 func (m Model) scrollStation() Model {
-	m.station.offset = keepVisible(m.station.selected, m.station.offset, m.stationRows(), len(m.station.tracks))
+	m.station.offset = keepVisible(m.station.selected, m.station.offset, m.stationRows(), len(m.station.rows))
 	return m
 }
 
@@ -378,16 +443,27 @@ func (m Model) frame(title string, color theme.Token, body []string, width, heig
 // list draws the header and the visible tracks, width by height cells.
 func (m Model) list(width, height int) []string {
 	s := m.station
-	rows := make([][]string, len(s.tracks))
-	for i, t := range s.tracks {
-		rows[i] = cells(t)
+	cellRows := make([][]string, len(s.rows))
+	for i, r := range s.rows {
+		if r.fold != nil {
+			cellRows[i] = make([]string, len(columns))
+			continue
+		}
+		cellRows[i] = cells(r.track)
 	}
 	cell := func(row, col, width int, fill lipgloss.Style) string {
-		switch all := statuses(s.tracks[row]); {
+		t := s.rows[row].track
+		switch all := statuses(t); {
 		case col >= statusColumn && col < statusColumn+len(all) && all[col-statusColumn].Label != "":
 			return widget.Badge(m.palette, all[col-statusColumn])
-		case col == 0 && s.tracks[row].Under:
-			return m.sideName(s.tracks[row], width, row == s.selected, fill)
+		case col == 0 && t.Under:
+			return m.sideName(t, width, row == s.selected, fill)
+		}
+		return ""
+	}
+	whole := func(row, width int, fill lipgloss.Style) string {
+		if f := s.rows[row].fold; f != nil {
+			return m.foldName(*f, width, row == s.selected, fill)
 		}
 		return ""
 	}
@@ -395,7 +471,7 @@ func (m Model) list(width, height int) []string {
 	if s.filter.On() {
 		filter = []string{m.filterLine(width)}
 	}
-	lines := table{header: columns, rows: rows, right: -1, selected: s.selected, hover: s.hover, offset: s.offset,
+	lines := table{header: columns, rows: cellRows, whole: whole, right: -1, selected: s.selected, hover: s.hover, offset: s.offset,
 		cell: cell, snug: []int{statusColumn, statusColumn + 1, statusColumn + 2, statusColumn + 3}}.draw(m, width, height-len(filter))
 	switch {
 	case len(s.tracks) == 0 && s.filter.On():

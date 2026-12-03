@@ -150,6 +150,7 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		}, true},
 		{"CancelTrackMergePlans", func() error { _, err := w.CancelTrackMergePlans(ctx, "a", now); return err }, true},
 		{"CancelTrackMergePlans", func() error { _, err := w.CancelTrackMergePlans(ctx, "a", now); return err }, false},
+		{"SetUnfolded", func() error { return w.SetUnfolded(ctx, "a", true) }, true},
 		{"DeleteTrack", func() error { return w.DeleteTrack(ctx, "a") }, true},
 		{"DeleteTrack", func() error { return w.DeleteTrack(ctx, "a") }, false},
 	}
@@ -166,7 +167,7 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 	}
 
 	reads := map[string]bool{"Repos": true, "Track": true, "OpenTracks": true, "EndedTracks": true,
-		"EndedBefore": true, "InterruptedTracks": true, "SideTracks": true, "FilteredTracks": true, "ProxyPorts": true, "Filter": true, "UnsettledPRs": true, "PRTracks": true, "Drafts": true, "Draft": true,
+		"EndedBefore": true, "InterruptedTracks": true, "SideTracks": true, "FilteredTracks": true, "ProxyPorts": true, "Filter": true, "Unfolded": true, "UnsettledPRs": true, "PRTracks": true, "Drafts": true, "Draft": true,
 		"RelayUnread": true, "RelayMessage": true, "RelayLog": true, "RelayUnseen": true,
 		// A write no screen shows, so it needn't notify.
 		"ClaimPorts": true, "SavePRHealth": true, "SavePRThreads": true,

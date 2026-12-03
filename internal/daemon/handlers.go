@@ -74,6 +74,13 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 			f, err := c.Tracks.Filter(ctx)
 			return rpc.FilterResult{Filter: f}, err
 		},
+		rpc.Unfold: func(ctx context.Context, call *rpc.Call) (any, error) {
+			var p rpc.UnfoldParams
+			if err := call.Decode(&p); err != nil {
+				return nil, err
+			}
+			return nil, c.Tracks.SetUnfolded(ctx, p.ID, p.Unfolded)
+		},
 		rpc.Unarchive: func(ctx context.Context, call *rpc.Call) (any, error) {
 			var p rpc.UnarchiveParams
 			if err := call.Decode(&p); err != nil {

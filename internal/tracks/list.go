@@ -19,6 +19,9 @@ type Listed struct {
 	Draft *Draft `json:",omitempty"`
 	// Decisions counts its open decisions; Station sets it.
 	Decisions int `json:",omitempty"`
+	// Unfolded says Station shows its side tracks unfolded; Station sets
+	// it.
+	Unfolded bool `json:",omitempty"`
 }
 
 // Status is the track's status, or Draft on a draft's row.

@@ -143,7 +143,9 @@ type hit struct {
 // reports where its buttons are.
 func (m Model) details(width int) ([]string, []hit) {
 	t, ok := m.selectedTrack()
-	if !ok {
+	if f, isFold := m.selectedFold(); isFold {
+		return m.foldDetails(f, width), nil
+	} else if !ok {
 		return nil, nil
 	}
 	if t.Draft != nil {
