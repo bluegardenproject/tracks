@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.19.1](https://github.com/bluegardenproject/tracks/compare/v3.19.0...v3.19.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** bump the go-minor-and-patch group with 2 updates ([0c42bae](https://github.com/bluegardenproject/tracks/commit/0c42baeb80c33595d50ba0c877610b5e1206a21e))
+
 ## [3.19.0](https://github.com/bluegardenproject/tracks/compare/v3.18.0...v3.19.0) (2026-12-03)
 
 
