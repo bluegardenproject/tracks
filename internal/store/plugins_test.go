@@ -25,12 +25,12 @@ func TestPluginsRoundTrip(t *testing.T) {
 	if _, err := s.AddPlugin(ctx, p); !errors.Is(err, ErrNameTaken) {
 		t.Errorf("same name: %v", err)
 	}
-	added.Pinned, added.Dir, added.Approved = "def", "/p/acme/def", `{"components":[{}]}`
+	added.Pinned, added.Dir, added.Approved = "def", "/p/acme/def/plugins/acme", `{"components":[{}]}`
 	updated, err := s.UpdatePlugin(ctx, added)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Pinned != "def" || updated.Dir != "/p/acme/def" || updated.Approved != added.Approved || updated.Ref != "v1" || updated.Settings != `{"adr_dir":"docs/adr"}` {
+	if updated.Pinned != "def" || updated.Dir != "/p/acme/def/plugins/acme" || updated.Subdir() != "plugins/acme" || updated.Approved != added.Approved || updated.Ref != "v1" || updated.Settings != `{"adr_dir":"docs/adr"}` {
 		t.Errorf("updated %+v", updated)
 	}
 	if err := s.SetPluginEnabled(ctx, "acme", false); err != nil {
