@@ -18,7 +18,11 @@ func Pointer(msgs []Message) string {
 // TrainPointer is Pointer for a plugin train, which runs no commands and
 // reads its relay with the relay_read tool.
 func TrainPointer(msgs []Message) string {
-	return pointer(msgs, "read it with the `relay_read` tool")
+	how := "read it with the `relay_read` tool"
+	if len(msgs) > 1 {
+		how = "read them with the `relay_read` tool"
+	}
+	return pointer(msgs, how)
 }
 
 func pointer(msgs []Message, how string) string {
