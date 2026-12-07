@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.0](https://github.com/bluegardenproject/tracks/compare/v3.20.0...v3.21.0) (2026-12-07)
+
+
+### Features
+
+* **plugins:** a plugin train can read its own plugin folder ([c80c577](https://github.com/bluegardenproject/tracks/commit/c80c577ba2ecc4eb328896339581a36c7cc49819))
+
 ## [3.20.0](https://github.com/bluegardenproject/tracks/compare/v3.19.0...v3.20.0) (2026-12-07)
 
 
