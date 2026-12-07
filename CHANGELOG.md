@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.20.0](https://github.com/bluegardenproject/tracks/compare/v3.19.0...v3.20.0) (2026-12-07)
+
+
+### Features
+
+* **plugins:** a tracks-plugin-check program and a GitHub Action for plugin repos ([68fe26f](https://github.com/bluegardenproject/tracks/commit/68fe26f1da38e5224911928088e2251eb46abd34))
+* **plugins:** install a plugin from a subfolder of its repo ([11da93e](https://github.com/bluegardenproject/tracks/commit/11da93e68dd9e6689705cba3638d909099fe55ad))
+* **relay:** a message kind for a track's follow-ups to its trains ([af883fc](https://github.com/bluegardenproject/tracks/commit/af883fc290512caa39551d25708b90344c9a6fe3))
+* **relay:** a pointer for plugin trains that names the relay_read tool ([e8b8228](https://github.com/bluegardenproject/tracks/commit/e8b822853611488dd291613b8aebb096b6de2b19))
+
+
+### Bug Fixes
+
+* **agents:** pass the first prompt through a file, not the command line ([dd9d239](https://github.com/bluegardenproject/tracks/commit/dd9d23992c34e8382a4cdd0bf01eae0164f9152b))
+* **deps:** bump the go-minor-and-patch group with 2 updates ([0c42bae](https://github.com/bluegardenproject/tracks/commit/0c42baeb80c33595d50ba0c877610b5e1206a21e))
+* **plugins:** check a subfolder's exact case and normalise it before cloning ([940fdcd](https://github.com/bluegardenproject/tracks/commit/940fdcd1819af6e874b24f38c143330e4f3ce09f))
+* **relay:** a train's pointer says read them for several messages ([3b3da2b](https://github.com/bluegardenproject/tracks/commit/3b3da2b7a44809b6132cc031138209be58db1e71))
+
+
+### Code Refactoring
+
+* **plugins:** derive the subfolder from the installed path instead of a column ([f45b860](https://github.com/bluegardenproject/tracks/commit/f45b86031f80b08dfde73e75b93845c015c405dd))
+
+
+### Documentation
+
+* bring the roadmap up to date ([9b8234e](https://github.com/bluegardenproject/tracks/commit/9b8234e52c55388372c5eb5ac8b4cb45b1c1d424))
+
 ## [3.19.0](https://github.com/bluegardenproject/tracks/compare/v3.18.0...v3.19.0) (2026-12-03)
 
 
