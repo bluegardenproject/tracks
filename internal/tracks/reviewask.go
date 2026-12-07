@@ -54,10 +54,11 @@ func loadSession(dir string) (reviewSession, error) {
 	return r, json.Unmarshal(b, &r)
 }
 
-// cursorTurn is the script of a Cursor reviewer's turn on prompt: in
+// cursorTurn is the script of a Cursor reviewer's turn on the prompt in
+// promptFile: in
 // print mode, written to out and handed to Tracks, then on in the same
 // chat, interactively. answer marks a turn on a question.
-func (r reviewSession) cursorTurn(prompt, out string, answer bool) string {
+func (r reviewSession) cursorTurn(promptFile, out string, answer bool) string {
 	reply := r.Reply
 	name := agents.Cursor.Name
 	if r.Model != "" {
@@ -73,7 +74,7 @@ func (r reviewSession) cursorTurn(prompt, out string, answer bool) string {
 		status = name + " is answering a question about its review." + wait
 	}
 	return cursor.Reviewer{
-		Program: r.Program, Model: r.Model, Chat: r.Chat, Workspace: r.Workspace, Prompt: prompt,
+		Program: r.Program, Model: r.Model, Chat: r.Chat, Workspace: r.Workspace, PromptFile: promptFile,
 		Report: out, Reply: reply + " --reply-file " + shellx.Quote(out), Status: status, Stream: stream,
 	}.Script()
 }
@@ -150,7 +151,7 @@ func (s *Service) askReview(ctx context.Context, id, to, question string) (relay
 	}
 	switch sess.Engine {
 	case agents.Cursor.ID:
-		script := sess.cursorTurn(question, filepath.Join(dir, "answer.out"), true)
+		script := sess.cursorTurn(filepath.Join(dir, "question.md"), filepath.Join(dir, "answer.out"), true)
 		err = s.Reviewers.RespawnReviewer(r.Pane, sess.Workspace, s.reviewerCommand(id, script))
 	default:
 		err = s.Reviewers.TypeReviewer(r.Pane, question)

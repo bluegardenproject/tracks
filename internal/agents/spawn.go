@@ -11,6 +11,10 @@ import (
 // ErrNoRepos is returned for a work or review track without repos.
 var ErrNoRepos = errors.New("track has no repos")
 
+// ErrNoPromptFile is returned for a start with a first prompt and no
+// file to pass it in.
+var ErrNoPromptFile = errors.New("no file for the first prompt")
+
 // Spec is what an engine needs to start on a track.
 type Spec struct {
 	Track track.Track
@@ -47,6 +51,10 @@ type Spec struct {
 	Hooks, MCPConfig string
 	// Token is the agent's token, exported in its pane; "" for none.
 	Token string
+	// PromptFile is where the first prompt is kept for the agent's
+	// command to read, in the track's own folder; the caller writes
+	// Start.Prompt to it. Not needed to resume.
+	PromptFile string
 }
 
 // RepoCheck is one of a track's checks, as a prompt would name it.
@@ -56,8 +64,30 @@ type RepoCheck struct {
 }
 
 // Start is the command a track's agent pane runs, and the folder it
-// starts in.
-type Start struct{ Command, Dir string }
+// starts in. A command that reads its first prompt from PromptFile has
+// the prompt in Prompt: WritePrompt writes it, before the pane opens.
+type Start struct{ Command, Dir, Prompt, PromptFile string }
+
+// WritePrompt writes the first prompt to its file, readable by the user
+// only. It does nothing for a start that has none.
+func (s Start) WritePrompt() error {
+	if s.PromptFile == "" {
+		return nil
+	}
+	return WritePrompt(s.PromptFile, s.Prompt)
+}
+
+// WritePrompt writes a prompt to file for a command to read, in a folder
+// made if need be; the file is the user's alone.
+func WritePrompt(file, prompt string) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file, []byte(prompt), 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(file, 0o600)
+}
 
 // Wrap puts line in the pane scaffolding for s's track.
 func (s Spec) Wrap(line CommandLine) string {

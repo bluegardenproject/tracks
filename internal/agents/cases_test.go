@@ -93,7 +93,7 @@ func (c spawnCase) track(t *testing.T) track.Track {
 }
 
 func (c spawnCase) spec(tr track.Track, program string) agents.Spec {
-	s := agents.Spec{Track: tr, Program: program, Auto: c.auto, SocketDir: "/data/tracks", BinDir: "/data/tracks/bin", Setup: c.setup, DevServers: c.servers}
+	s := agents.Spec{Track: tr, Program: program, Auto: c.auto, SocketDir: "/data/tracks", BinDir: "/data/tracks/bin", PromptFile: "/data/hooks/track/prompt.md", Setup: c.setup, DevServers: c.servers}
 	for i, r := range tr.Repos {
 		if i < len(c.draft) && c.draft[i] {
 			s.DraftPRs = append(s.DraftPRs, r.Name)

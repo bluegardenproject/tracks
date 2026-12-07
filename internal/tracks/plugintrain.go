@@ -208,7 +208,11 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		return TrainStarted{}, err
 	}
 	prompt := pluginTrainPrompt(req.Task, kind.Settings, stored)
-	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, prompt, kind.Permissions, disallowedMCP))
+	promptFile := filepath.Join(dir, "prompt.md")
+	if err := agents.WritePrompt(promptFile, prompt); err != nil {
+		return TrainStarted{}, err
+	}
+	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, promptFile, kind.Permissions, disallowedMCP))
 	name := e.Name
 	if model != "" {
 		name += " (" + model + ")"

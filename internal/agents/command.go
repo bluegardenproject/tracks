@@ -82,7 +82,13 @@ type CommandLine string
 // values. Flags are emitted verbatim because they are literals in the
 // source; everything that came from config, a track, or a user is
 // quoted.
-type Line struct{ parts []string }
+type Line struct {
+	parts      []string
+	promptFile string
+}
+
+// promptVar is the shell variable a command line reads its prompt into.
+const promptVar = "tracks_prompt"
 
 // NewLine starts a command line for the given binary.
 func NewLine(binary string) *Line {
@@ -92,6 +98,17 @@ func NewLine(binary string) *Line {
 // Arg appends a positional argument.
 func (l *Line) Arg(v string) *Line {
 	l.parts = append(l.parts, shellx.Quote(v))
+	return l
+}
+
+// PromptArg appends the prompt as a positional argument, read from file
+// when the command runs. A prompt inline would count against tmux's
+// limit on a pane's command, which a long task passes. The command
+// reads the file whole, trailing newlines included, and doesn't start
+// the agent when it can't. Call it once per line.
+func (l *Line) PromptArg(file string) *Line {
+	l.promptFile = file
+	l.parts = append(l.parts, `"$`+promptVar+`"`)
 	return l
 }
 
@@ -118,4 +135,14 @@ func (l *Line) SetIf(name, value string) *Line {
 }
 
 // Build returns the assembled command line.
-func (l *Line) Build() CommandLine { return CommandLine(strings.Join(l.parts, " ")) }
+func (l *Line) Build() CommandLine {
+	cmd := strings.Join(l.parts, " ")
+	if l.promptFile == "" {
+		return CommandLine(cmd)
+	}
+	// printf x keeps the substitution from dropping the file's trailing
+	// newlines.
+	read := promptVar + "=$(cat " + shellx.Quote(l.promptFile) + " && printf x) && " +
+		promptVar + "=${" + promptVar + "%x} && "
+	return CommandLine(read + cmd)
+}

@@ -3,6 +3,8 @@ package tracks
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -63,8 +65,9 @@ func TestTheReviewerOnTheRelay(t *testing.T) {
 	if asked.From != relay.TrackHandle || asked.To != handle || asked.Kind != relay.Question || asked.Body != "Why the cache?" {
 		t.Errorf("the question as posted: %+v", asked)
 	}
-	if len(panes.respawned) != 1 || !strings.Contains(panes.respawned[0], questionLead+"Why the cache?") {
-		t.Errorf("the question didn't reach the Cursor reviewer: %v", panes.respawned)
+	question, _ := os.ReadFile(filepath.Join(f.svc.reviewDir("r"), "question.md"))
+	if len(panes.respawned) != 1 || !strings.Contains(panes.respawned[0], "question.md") || !strings.Contains(string(question), questionLead+"Why the cache?") {
+		t.Errorf("the question didn't reach the Cursor reviewer: %v, %q", panes.respawned, question)
 	}
 	if err := f.svc.ReviewReply(ctx, "r", run, "Because it's hot."); err != nil {
 		t.Fatal(err)

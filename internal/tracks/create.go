@@ -193,6 +193,9 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 		SocketDir: s.SocketDir, BinDir: s.BinDir, Setup: s.hasSetup(ctx, t.Repos),
 		DevServers: s.hasDevServers(ctx, t.Repos), Checks: s.checkSpec(ctx, t),
 	}))
+	if err == nil {
+		err = start.WritePrompt()
+	}
 	if err != nil {
 		removeWorktrees()
 		return Created{}, err

@@ -9,7 +9,7 @@ import (
 )
 
 func TestHooksGoInWithSettings(t *testing.T) {
-	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "s1"}, Program: "claude", Hooks: "/data/hooks/t1/claude-settings.json"}
+	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "s1"}, Program: "claude", PromptFile: "/data/hooks/t1/prompt.md", Hooks: "/data/hooks/t1/claude-settings.json"}
 	start, err := Command(spec)
 	if err != nil || !strings.Contains(start.Command, "--settings") || !strings.Contains(start.Command, "/data/hooks/t1/claude-settings.json") {
 		t.Errorf("Command = %q, %v", start.Command, err)
@@ -21,7 +21,7 @@ func TestHooksGoInWithSettings(t *testing.T) {
 }
 
 func TestTracksMCPServerGoesInWithItsConfig(t *testing.T) {
-	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "s1"}, Program: "claude",
+	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "s1"}, Program: "claude", PromptFile: "/data/hooks/t1/prompt.md",
 		Hooks: "/data/hooks/t1/claude-settings.json", MCPConfig: "/data/hooks/t1/claude-mcp.json", Token: "tok"}
 	for _, resume := range []bool{false, true} {
 		spec.Resume = resume
@@ -38,7 +38,7 @@ func TestTracksMCPServerGoesInWithItsConfig(t *testing.T) {
 }
 
 func TestEffortGoesInOnStartAndResume(t *testing.T) {
-	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "s1", Model: "opus", Effort: "high"}, Program: "claude"}
+	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "s1", Model: "opus", Effort: "high"}, Program: "claude", PromptFile: "/data/hooks/t1/prompt.md"}
 	for _, resume := range []bool{false, true} {
 		spec.Resume = resume
 		if start, err := Command(spec); err != nil || !strings.Contains(start.Command, `--effort '\''high`) {

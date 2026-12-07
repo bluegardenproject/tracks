@@ -159,12 +159,15 @@ func TestReview(t *testing.T) {
 		t.Fatalf("name %q, opened %+v in %v, closed %v; want Cursor's reviewer in the worktree", name, panes.opened, panes.dirs, panes.closed)
 	}
 	cmd := panes.opened[0].Command
-	for _, want := range []string{"TRACKS_ID='r'", "TRACKS_REVIEW=1", "sh -c", "agent", "--mode", "ask", "gpt-5", "brief.md", "--reply-file"} {
+	for _, want := range []string{"TRACKS_ID='r'", "TRACKS_REVIEW=1", "sh -c", "agent", "--mode", "ask", "gpt-5", "prompt.md", "--reply-file"} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("the reviewer's command lacks %s: %s", want, cmd)
 		}
 	}
 	dir := f.svc.reviewDir("r")
+	if prompt, _ := os.ReadFile(filepath.Join(dir, "prompt.md")); !strings.Contains(string(prompt), filepath.Join(dir, "brief.md")) {
+		t.Errorf("the reviewer's first prompt doesn't name its brief:\n%s", prompt)
+	}
 	brief, _ := os.ReadFile(filepath.Join(dir, "brief.md"))
 	if !strings.Contains(string(brief), "Candor level: 7/10") || !strings.Contains(string(brief), "+changed") {
 		t.Errorf("brief:\n%s", brief)
@@ -395,10 +398,13 @@ func TestAskReview(t *testing.T) {
 	if len(panes.respawned) != 1 {
 		t.Fatalf("respawned %q; want Cursor's pane started again on the question", panes.respawned)
 	}
-	for _, want := range []string{panes.state.Pane + " " + worktree, "-p", "--resume", "What about tests?", "answer.out", "--answer", "exec"} {
+	for _, want := range []string{panes.state.Pane + " " + worktree, "-p", "--resume", "question.md", "answer.out", "--answer", "exec"} {
 		if !strings.Contains(panes.respawned[0], want) {
 			t.Errorf("Cursor's turn on the question lacks %s: %s", want, panes.respawned[0])
 		}
+	}
+	if q, _ := os.ReadFile(filepath.Join(f.svc.reviewDir("r"), "question.md")); string(q) != questionLead+"What about tests?" {
+		t.Errorf("the question file holds %q", q)
 	}
 }
 

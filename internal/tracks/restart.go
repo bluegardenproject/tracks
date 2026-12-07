@@ -69,6 +69,9 @@ func (s *Service) Restart(ctx context.Context, id string, progress func(string))
 		Side: s.sideSpec(ctx, t), SocketDir: s.SocketDir, BinDir: s.BinDir, Setup: s.hasSetup(ctx, t.Repos),
 		DevServers: s.hasDevServers(ctx, t.Repos), Checks: s.checkSpec(ctx, t),
 	}))
+	if err == nil {
+		err = start.WritePrompt()
+	}
 	if err != nil {
 		return Created{}, err
 	}
