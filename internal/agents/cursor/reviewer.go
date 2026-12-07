@@ -12,9 +12,10 @@ type Reviewer struct {
 	Chat string
 	// Workspace is the worktree under review.
 	Workspace string
-	// Prompt is its first message, Report the file its report goes to,
-	// and Reply the command that hands that file to Tracks.
-	Prompt, Report, Reply string
+	// PromptFile is the file its first message is read from, Report the
+	// file its report goes to, and Reply the command that hands that
+	// file to Tracks.
+	PromptFile, Report, Reply string
 	// Status is shown in the pane as the print-mode turn starts; "" for
 	// none.
 	Status string
@@ -47,7 +48,7 @@ func (r Reviewer) Script() string {
 			line.Flag("--stream-partial-output")
 		}
 		if print {
-			line.Arg(r.Prompt)
+			line.PromptArg(r.PromptFile)
 		}
 		return string(line.Build())
 	}

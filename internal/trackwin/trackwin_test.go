@@ -191,3 +191,50 @@ func TestAgentExit(t *testing.T) {
 		t.Errorf("exit = %q after a respawn, want it cleared", got)
 	}
 }
+
+// A first prompt far past what tmux takes in a pane's command reaches
+// the agent whole, through its file.
+func TestLongPromptOpensAWindow(t *testing.T) {
+	c := tmux.New(tmuxtest.Socket(t))
+	dir := t.TempDir()
+	conf := filepath.Join(dir, "tmux.conf")
+	if err := (tmux.Conf{DefaultTerminal: "screen-256color", Command: "true"}).Write(conf); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.NewSession(conf, "tracks", "Tracks", "sleep 60"); err != nil {
+		t.Fatal(err)
+	}
+	prompt := strings.Repeat("A long task line with 'quotes' and $dollars.\n", 1000)
+	file := filepath.Join(dir, "prompt.md")
+	if err := agents.WritePrompt(file, prompt); err != nil {
+		t.Fatal(err)
+	}
+	got := filepath.Join(dir, "arg")
+	program := filepath.Join(dir, "fake")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\nprintf %s \"$1\" > "+got+".part && mv "+got+".part "+got+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := agents.NewLine(program)
+	line.PromptArg(file)
+	command := agents.Wrapper{TrackID: "t1"}.Command(line.Build())
+	if len(command) > 1000 {
+		t.Fatalf("the command is %d bytes: the prompt isn't in the file", len(command))
+	}
+	if _, err := trackwin.Open(c, "tracks", trackwin.Spec{
+		Track: "t1", Name: "long", Kind: "work", Dir: dir,
+		Agent: trackwin.Process{Title: "Claude Code", Command: "SHELL=/bin/sh " + command},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var arg []byte
+	var err error
+	for range 100 {
+		if arg, err = os.ReadFile(got); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil || string(arg) != prompt {
+		t.Errorf("the agent got %d bytes, %v; want the prompt's %d", len(arg), err, len(prompt))
+	}
+}

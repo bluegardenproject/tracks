@@ -84,6 +84,7 @@ func Command(s agents.Spec) (agents.Start, error) {
 	}
 
 	line := agents.NewLine(s.Program)
+	start := agents.Start{Dir: dir}
 	if s.Resume {
 		if t.Session == "" {
 			return agents.Start{}, ErrNoSession
@@ -91,7 +92,11 @@ func Command(s agents.Spec) (agents.Start, error) {
 		line.Set("--resume", t.Session)
 	} else {
 		if prompt != "" {
-			line.Arg(prompt)
+			if s.PromptFile == "" {
+				return agents.Start{}, agents.ErrNoPromptFile
+			}
+			line.PromptArg(s.PromptFile)
+			start.Prompt, start.PromptFile = prompt, s.PromptFile
 		}
 		line.SetIf("--session-id", t.Session)
 	}
@@ -105,7 +110,8 @@ func Command(s agents.Spec) (agents.Start, error) {
 	}
 	line.SetIf("--settings", s.Hooks)
 	line.SetIf("--mcp-config", s.MCPConfig)
-	return agents.Start{Command: s.Wrap(line.Build()), Dir: dir}, nil
+	start.Command = s.Wrap(line.Build())
+	return start, nil
 }
 
 // NewSession is a fresh session ID: Claude takes one with --session-id,

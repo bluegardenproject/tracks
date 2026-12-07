@@ -18,7 +18,8 @@ import (
 const tempDir = "/tmp/track"
 
 // TestCommandsMatchGolden keeps every start and resume command, prompts
-// included, in testdata: a prompt changes only on purpose.
+// included, in testdata: a prompt changes only on purpose. A first prompt
+// is in the file its command reads, so it's shown beside the command.
 func TestCommandsMatchGolden(t *testing.T) {
 	engines := []struct {
 		name    string
@@ -40,6 +41,9 @@ func TestCommandsMatchGolden(t *testing.T) {
 					t.Fatalf("%s %s: %v", e.name, c.name, err)
 				}
 				text := fmt.Sprintf("=== %s\ndir: %s\n\n%s\n\n", c.name, got.Dir, got.Command)
+				if got.Prompt != "" {
+					text += fmt.Sprintf("prompt in %s:\n%s\n<<< end of prompt\n\n", got.PromptFile, got.Prompt)
+				}
 				if dir := caseDir(tr); dir != "" {
 					text = strings.ReplaceAll(text, dir, tempDir)
 				}

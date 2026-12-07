@@ -13,12 +13,13 @@ import (
 )
 
 // agentSetup is what a track's agent starts with besides its prompt:
-// its hooks, Tracks' MCP server and the token it knows the agent by.
-type agentSetup struct{ Hooks, MCPConfig, Token string }
+// its hooks, Tracks' MCP server, the token it knows the agent by and the
+// file its first prompt is kept in, in the track's folder with the rest.
+type agentSetup struct{ Hooks, MCPConfig, Token, PromptFile string }
 
 // spec puts a in s.
 func (a agentSetup) spec(s agents.Spec) agents.Spec {
-	s.Hooks, s.MCPConfig, s.Token = a.Hooks, a.MCPConfig, a.Token
+	s.Hooks, s.MCPConfig, s.Token, s.PromptFile = a.Hooks, a.MCPConfig, a.Token, a.PromptFile
 	return s
 }
 
@@ -36,7 +37,8 @@ func (s *Service) installHooks(t track.Track) (agentSetup, error) {
 	if err != nil {
 		return agentSetup{}, err
 	}
-	return agentSetup{Hooks: h, MCPConfig: mcp, Token: agents.NewToken()}, nil
+	return agentSetup{Hooks: h, MCPConfig: mcp, Token: agents.NewToken(),
+		PromptFile: filepath.Join(s.HooksDir, t.ID, "prompt.md")}, nil
 }
 
 // saveToken keeps a's token as the one of track id's agent, in place of

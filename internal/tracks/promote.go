@@ -98,6 +98,9 @@ func (s *Service) Promote(ctx context.Context, id string, progress func(string))
 		SocketDir: s.SocketDir, BinDir: s.BinDir, Setup: s.hasSetup(ctx, work.Repos),
 		DevServers: s.hasDevServers(ctx, work.Repos), Checks: s.checkSpec(ctx, work),
 	}))
+	if err == nil {
+		err = start.WritePrompt()
+	}
 	if err != nil {
 		removeWorktrees()
 		return Created{}, err

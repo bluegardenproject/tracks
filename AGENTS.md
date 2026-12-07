@@ -6,6 +6,7 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
 
 ## Rules
 - The installed tracks may be running: never run `make install` or a bare `./tracks` while working on Tracks. Build to a temp path, and run it with its own `HOME` and `XDG_*`.
+- A prompt or task never goes inline in a pane command: tmux refuses commands over about 16 KB. Write it to a file in the track's or train's folder (`agents.WritePrompt`) and have the command read it (`Line.PromptArg`).
 - Tests never touch a real tmux server: use `tmuxtest.Socket(t)`. The tmux client panics in tests on any other socket.
 - The database is `~/.local/state/tracks/tracks.db`. Tests use a temp file; end-to-end runs set `XDG_STATE_HOME`, and `HOME` too, since the daemon writes the reviewer subagents to `~/.claude/agents`.
 - A schema change is a new file in `store/migrations/`; applied migrations are never edited.

@@ -153,6 +153,7 @@ func (s *Service) StartReview(ctx context.Context, req ReviewRequest) (Started, 
 			return Started{}, err
 		}
 	}
+	promptFile := filepath.Join(dir, "prompt.md")
 	reply := hooks.ReviewerCommand(filepath.Join(s.BinDir, "tracks"), id, t.ID, run)
 	sess := reviewSession{Engine: id, Program: e.Program, Model: model, Workspace: worktree, Reply: reply,
 		Tracks: filepath.Join(s.BinDir, "tracks")}
@@ -164,7 +165,10 @@ func (s *Service) StartReview(ctx context.Context, req ReviewRequest) (Started, 
 		if err != nil {
 			return Started{}, err
 		}
-		script = string(claude.ReviewerLine(e.Program, model, hookFile, brief, review.PromptGiven))
+		if err := agents.WritePrompt(promptFile, review.PromptGiven); err != nil {
+			return Started{}, err
+		}
+		script = string(claude.ReviewerLine(e.Program, model, hookFile, brief, promptFile))
 	case agents.Cursor.ID:
 		engine, ok := s.engine(id)
 		if !ok {
@@ -175,7 +179,10 @@ func (s *Service) StartReview(ctx context.Context, req ReviewRequest) (Started, 
 			return Started{}, fmt.Errorf("start the reviewer's chat: %w", err)
 		}
 		sess.Chat = chat
-		script = sess.cursorTurn(review.Prompt(brief), filepath.Join(dir, "report.out"), false)
+		if err := agents.WritePrompt(promptFile, review.Prompt(brief)); err != nil {
+			return Started{}, err
+		}
+		script = sess.cursorTurn(promptFile, filepath.Join(dir, "report.out"), false)
 	default:
 		return Started{}, Problem(e.Name + " can't review yet.")
 	}

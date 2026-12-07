@@ -93,8 +93,13 @@ func Command(s agents.Spec) (agents.Start, error) {
 	}
 
 	line := agents.NewLine(s.Program)
+	start := agents.Start{Dir: dir}
 	if prompt != "" && !s.Resume {
-		line.Arg(prompt)
+		if s.PromptFile == "" {
+			return agents.Start{}, agents.ErrNoPromptFile
+		}
+		line.PromptArg(s.PromptFile)
+		start.Prompt, start.PromptFile = prompt, s.PromptFile
 	}
 	line.Set("--resume", t.Session)
 	if force {
@@ -109,5 +114,6 @@ func Command(s agents.Spec) (agents.Start, error) {
 		line.SetIf("--model", t.Model)
 	}
 	line.SetIf("--plugin-dir", s.Hooks)
-	return agents.Start{Command: s.Wrap(line.Build()), Dir: dir}, nil
+	start.Command = s.Wrap(line.Build())
+	return start, nil
 }

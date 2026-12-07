@@ -9,7 +9,7 @@ import (
 )
 
 func TestHooksGoInAsAPlugin(t *testing.T) {
-	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "c1"}, Program: "agent", Hooks: "/data/hooks/t1/tracks", Token: "tok"}
+	spec := agents.Spec{Track: track.Track{ID: "t1", Kind: track.Ask, Session: "c1"}, Program: "agent", PromptFile: "/data/hooks/t1/prompt.md", Hooks: "/data/hooks/t1/tracks", Token: "tok"}
 	start, err := Command(spec)
 	if err != nil || !strings.Contains(start.Command, "--plugin-dir") || !strings.Contains(start.Command, "/data/hooks/t1/tracks") {
 		t.Errorf("Command = %q, %v", start.Command, err)

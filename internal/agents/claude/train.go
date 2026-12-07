@@ -96,9 +96,9 @@ func ResolveMCP(required []string, servers []agents.MCPServer) (allowed, disallo
 // together with every non-required MCP server in disallowedMCP. ToolSearch
 // stays: Claude Code defers the tools of large MCP servers, which the
 // train reaches only through it.
-func TrainLine(program, model, settingsFile, mcpConfig, brief, prompt, permissions string, disallowedMCP []string) agents.CommandLine {
+func TrainLine(program, model, settingsFile, mcpConfig, brief, promptFile, permissions string, disallowedMCP []string) agents.CommandLine {
 	line := agents.NewLine(program)
-	line.Arg(prompt)
+	line.PromptArg(promptFile)
 	line.Set("--permission-mode", "default")
 	var disallowed []string
 	if permissions == "read" {

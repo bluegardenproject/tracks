@@ -89,3 +89,40 @@ func TestFailedCreateRemovesTheHooks(t *testing.T) {
 		t.Errorf("a failed Create left hooks: %v", entries)
 	}
 }
+
+// A long first prompt isn't in the window's command, which tmux would
+// refuse: the agent reads it from a private file in the track's folder,
+// which goes with the rest of the track's state.
+func TestTheFirstPromptGoesInAFile(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.svc.Engines = map[string]Engine{"claude": claudeEngine{}}
+	task := strings.Repeat("Fix what's flaky in \"CI\" $HOME.\n", 700)
+	got, err := f.svc.Create(ctx, Request{Kind: track.Work, Repos: []string{"api"}, Prompt: task}, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := got.Track.ID
+	file := filepath.Join(f.svc.HooksDir, id, "prompt.md")
+	cmd := f.windows.opened[0].Agent.Command
+	if len(cmd) > 3000 || strings.Contains(cmd, "Fix what") || !strings.Contains(cmd, file) {
+		t.Errorf("the window's command is %d bytes and doesn't read %s: %.300s", len(cmd), file, cmd)
+	}
+	prompt, err := os.ReadFile(file)
+	if err != nil || !strings.HasPrefix(string(prompt), strings.TrimRight(task, "\n")+"\n\n") || !strings.Contains(string(prompt), "tracks review") {
+		t.Fatalf("the prompt file: %d bytes, %v; want the task and Tracks' contracts", len(prompt), err)
+	}
+	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the prompt file's mode: %v, %v; want 0600", info, err)
+	}
+
+	if err := f.svc.End(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Archive(ctx, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if exists(file) {
+		t.Error("Archive left the prompt file")
+	}
+}

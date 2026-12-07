@@ -165,8 +165,6 @@ func TestStartPluginTrainAndLifecycle(t *testing.T) {
 		"--mcp-config",
 		"--append-system-prompt-file",
 		filepath.Join("briefs", "investigate.md"),
-		"Check 500s on checkout",
-		"window: 1h",
 	} {
 		if !strings.Contains(spec.Process.Command, want) {
 			t.Errorf("command missing %q:\n%s", want, spec.Process.Command)
@@ -174,6 +172,15 @@ func TestStartPluginTrainAndLifecycle(t *testing.T) {
 	}
 	if strings.Contains(spec.Process.Command, "--strict-mcp-config") {
 		t.Errorf("command must not use --strict-mcp-config")
+	}
+	prompt := trainPrompt(t, f, first.Handle)
+	for _, want := range []string{"Check 500s on checkout", "window: 1h"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt missing %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Contains(spec.Process.Command, "Check 500s on checkout") || !strings.Contains(spec.Process.Command, filepath.Join(f.svc.trainDir("r", first.Handle), "prompt.md")) {
+		t.Errorf("the command should read the prompt from its file, not hold it:\n%s", spec.Process.Command)
 	}
 	// Settings file allows mcp__tracks and mcp__claude_ai_Datadog.
 	settingsBytes, err := os.ReadFile(filepath.Join(f.svc.trainDir("r", first.Handle), "hooks", "claude-settings.json"))
@@ -363,7 +370,7 @@ func TestPluginTrainPromptSettings(t *testing.T) {
 
 func TestStartPluginTrainUsesStoredSettingsLive(t *testing.T) {
 	ctx := context.Background()
-	f, panes, _, _ := twoTargets(t, "claude")
+	f, _, _, _ := twoTargets(t, "claude")
 	installTestPlugin(t, f, datadogManifestYAML, "Brief.", true)
 	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
 		return []agents.MCPServer{
@@ -374,10 +381,11 @@ func TestStartPluginTrainUsesStoredSettingsLive(t *testing.T) {
 	if err := f.store.SetPluginSettings(ctx, "datadog", `{"env":"prod","removed":"old"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "First run"}); err != nil {
+	first, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "First run"})
+	if err != nil {
 		t.Fatalf("StartTrain 1: %v", err)
 	}
-	cmd1 := panes.specs[0].Process.Command
+	cmd1 := trainPrompt(t, f, first.Handle)
 	if !strings.Contains(cmd1, "env: prod") || !strings.Contains(cmd1, "window: 1h") {
 		t.Errorf("first command missing expected settings:\n%s", cmd1)
 	}
@@ -389,11 +397,23 @@ func TestStartPluginTrainUsesStoredSettingsLive(t *testing.T) {
 	if err := f.store.SetPluginSettings(ctx, "datadog", `{"env":"staging","window":"24h"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Second run"}); err != nil {
+	second, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Second run"})
+	if err != nil {
 		t.Fatalf("StartTrain 2: %v", err)
 	}
-	cmd2 := panes.specs[1].Process.Command
+	cmd2 := trainPrompt(t, f, second.Handle)
 	if !strings.Contains(cmd2, "env: staging") || !strings.Contains(cmd2, "window: 24h") {
 		t.Errorf("second command did not pick up updated settings:\n%s", cmd2)
 	}
+}
+
+// trainPrompt is the first prompt of train handle on track "r", as its
+// command reads it.
+func trainPrompt(t *testing.T, f *fixture, handle string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(f.svc.trainDir("r", handle), "prompt.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
