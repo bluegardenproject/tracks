@@ -2,18 +2,16 @@ name: CI
 
 on:
   # No branches filter: it matches the PR's *base*, which would skip
-  # every pull request in a stack except the one already targeting
-  # main. It also loses the bottom PR of a stack, because retargeting
-  # to main fires `edited` (not a default activity type) while the
-  # push that preceded it was filtered out for having the old base.
+  # every pull request in a stack except the one already targeting main.
   #
-  # `types` restates the three defaults (dropping them would replace,
-  # not extend) and adds `edited`, which is what a retarget fires. With
-  # no branches filter the preceding push already covers a retargeted
-  # PR, so this is belt-and-braces — it also means a title or body edit
-  # runs CI, which is noise the unmetered public runners can absorb.
+  # `edited` is not a type here, on purpose: a title or body edit (which
+  # release-please does right after its push) would fire a run that
+  # cancels the push's run under the concurrency group below. A retarget
+  # needs no `edited` either: PRs merge by rebase only, so a stacked PR
+  # is rebased and force-pushed after the PR below it merges, and that
+  # `synchronize` runs CI against the new base.
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   push:
     branches: [ main ]
 
