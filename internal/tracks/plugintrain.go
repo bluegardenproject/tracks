@@ -207,12 +207,12 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err != nil {
 		return TrainStarted{}, err
 	}
-	prompt := pluginTrainPrompt(req.Task, kind.Settings, stored)
+	prompt := pluginTrainPrompt(req.Task, resolvedPluginDir, kind.Settings, stored)
 	promptFile := filepath.Join(dir, "prompt.md")
 	if err := agents.WritePrompt(promptFile, prompt); err != nil {
 		return TrainStarted{}, err
 	}
-	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, promptFile, kind.Permissions, disallowedMCP))
+	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, resolvedPluginDir, promptFile, kind.Permissions, disallowedMCP))
 	name := e.Name
 	if model != "" {
 		name += " (" + model + ")"
@@ -280,8 +280,8 @@ func trainWorkdir(t track.Track) string {
 
 // pluginTrainPrompt builds the prompt sent to a plugin train: the task,
 // the plugin's effective settings (stored values over defaults) as data,
-// and how to report back.
-func pluginTrainPrompt(task string, settings []plugin.Setting, stored map[string]any) string {
+// where its plugin's files are, and how to report back.
+func pluginTrainPrompt(task, pluginDir string, settings []plugin.Setting, stored map[string]any) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(task))
 	if len(settings) > 0 {
@@ -291,6 +291,7 @@ func pluginTrainPrompt(task string, settings []plugin.Setting, stored map[string
 			fmt.Fprintf(&b, "%s: %s\n", st.Name, plugin.FormatSetting(resolved[st.Name]))
 		}
 	}
+	fmt.Fprintf(&b, "\n\nYour plugin's files are in %s; your brief says which to read.", pluginDir)
 	b.WriteString("\n\nWhen finished, send your report to track using the relay_send tool (to: \"track\", kind: \"report\"). After your report, stay: the track may send you follow-ups on the relay; answer each with a new report.")
 	return b.String()
 }

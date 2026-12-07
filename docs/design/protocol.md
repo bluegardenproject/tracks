@@ -481,6 +481,12 @@ across its versions.
   `mcp__.*` in the train's settings also denies every MCP tool but
   `mcp__tracks__*` and the required servers', naming `requires_mcp` in
   its reason (`tracks hook --mcp-gate <file in the train's folder>`).
+- Decided (2026-12-07): a plugin train can read its own plugin folder (the
+  one holding its `plugin.yaml`, the subfolder for a plugin installed with
+  `--path`) with `--add-dir`, so a plugin ships reference files and
+  scripts its brief points to, read only when needed, instead of putting
+  everything in the brief. Its working directory is unchanged, it can't
+  write there, and its prompt says where the folder is.
 - OAuth for remote MCP servers behind the gateway.
 - Follow-up discussion: sandboxing plugins' code and command-running
   trains, Sandcat among the options ("Not in scope, yet").
