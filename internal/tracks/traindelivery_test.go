@@ -77,7 +77,7 @@ func TestFollowUpWakesAnIdleTrain(t *testing.T) {
 	if err := f.svc.Deliver(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := panes.state.Pane + " 1 message from @track on the relay: run `tracks relay read`."
+	want := panes.state.Pane + " 1 message from @track on the relay: read it with the `relay_read` tool."
 	if len(panes.typed) != 1 || panes.typed[0] != want {
 		t.Fatalf("typed %q, want %q", panes.typed, want)
 	}

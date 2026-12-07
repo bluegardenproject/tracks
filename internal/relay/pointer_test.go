@@ -25,3 +25,15 @@ func TestPointer(t *testing.T) {
 		}
 	}
 }
+
+func TestTrainPointer(t *testing.T) {
+	r, w := Message{From: "track"}, Message{From: "side-1"}
+	var lines []string
+	for _, msgs := range [][]Message{{r}, {r, r, r}, {r, w}} {
+		lines = append(lines, TrainPointer(msgs))
+	}
+	golden.Check(t, "testdata/train-pointer.golden", strings.Join(lines, "\n")+"\n")
+	if got := TrainPointer(nil); got != "" {
+		t.Errorf("no messages gave a pointer: %q", got)
+	}
+}
