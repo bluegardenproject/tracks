@@ -309,6 +309,9 @@ type Service struct {
 	// held is, by track, whose messages wait while its pointer is held
 	// back.
 	held map[string]map[string]bool
+	// trainPointed is how far each plugin train, by track and handle,
+	// was pointed to on its track's relay.
+	trainPointed map[string]int64
 	// endingTrains are, by track, trains whose PRs settled while they
 	// were asked a question or held messages, to end once clear.
 	endingTrains map[string]map[string]bool

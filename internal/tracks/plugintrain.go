@@ -287,7 +287,7 @@ func pluginTrainPrompt(task string, settings []plugin.Setting, stored map[string
 			fmt.Fprintf(&b, "%s: %s\n", st.Name, plugin.FormatSetting(resolved[st.Name]))
 		}
 	}
-	b.WriteString("\n\nWhen finished, send your report to track using the relay_send tool (to: \"track\", kind: \"report\").")
+	b.WriteString("\n\nWhen finished, send your report to track using the relay_send tool (to: \"track\", kind: \"report\"). After your report, stay: the track may send you follow-ups on the relay; answer each with a new report.")
 	return b.String()
 }
 

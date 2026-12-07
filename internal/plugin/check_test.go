@@ -87,6 +87,7 @@ func TestCheck(t *testing.T) {
 		{"mcp outside", func(m *Manifest) { m.Components[1].MCP = []string{"../srv"} }, "components[1].mcp[0]", "inside"},
 		{"requires_mcp", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"my server"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
 		{"sends notice", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"notice"} }, "components[1].relay.sends[0]", "Tracks' own"},
+		{"sends message", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"message"} }, "components[1].relay.sends[0]", "the track's own"},
 		{"sends unknown", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"shout"} }, "components[1].relay.sends[0]", "isn't a kind of message"},
 		{"subscribes", func(m *Manifest) { m.Components[1].Relay.Subscribes = []string{"CI failed"} }, "components[1].relay.subscribes[0]", "isn't an event"},
 	}

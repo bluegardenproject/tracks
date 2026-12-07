@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/golden"
 	"github.com/bluegardenproject/tracks/internal/hooks"
 	"github.com/bluegardenproject/tracks/internal/plugin"
 	"github.com/bluegardenproject/tracks/internal/relay"
@@ -298,6 +299,12 @@ func TestStartPluginTrainRefusals(t *testing.T) {
 	if _, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog-cursor/investigate", Task: "x"}); err == nil || !strings.Contains(err.Error(), "Claude Code only") {
 		t.Errorf("cursor engine err = %v, want Claude Code only", err)
 	}
+}
+
+func TestPluginTrainPromptGolden(t *testing.T) {
+	settings := []plugin.Setting{{Name: "env", Type: "string", Default: "dev"}, {Name: "limit", Type: "int", Default: 10}}
+	golden.Check(t, filepath.Join("testdata", "plugin-train-prompt.golden"),
+		pluginTrainPrompt("Check 500s on checkout", settings, map[string]any{"env": "prod"})+"\n")
 }
 
 func TestPluginTrainPromptSettings(t *testing.T) {

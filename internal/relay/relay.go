@@ -32,10 +32,15 @@ const (
 	Question Kind = "question" // asks the recipient
 	Answer   Kind = "answer"   // answers a question
 	Notice   Kind = "notice"   // from Tracks: a train joined or ended
+	// FollowUp, "message" on the relay, is the track's follow-up to a
+	// train or side track: a question or new instructions, which the
+	// recipient decides.
+	FollowUp Kind = "message"
 )
 
-// Kinds are the kinds an agent may send; Notice is Tracks' own.
-var Kinds = []Kind{Report, Event, Question, Answer}
+// Kinds are the kinds an agent may send; Notice is Tracks' own, and
+// only the track sends FollowUp.
+var Kinds = []Kind{Report, Event, Question, Answer, FollowUp}
 
 // MaxBody is the longest message, in bytes.
 const MaxBody = 64 << 10
@@ -65,7 +70,7 @@ var ErrStar = errors.New("a track sends to its trains and a train to its track")
 func CheckSend(from, to string, kind Kind, body string) error {
 	switch {
 	case !knownKind(kind):
-		return fmt.Errorf("%q isn't a kind of message: report, event, question or answer", kind)
+		return fmt.Errorf("%q isn't a kind of message: report, event, question, answer or message", kind)
 	case from == "" || to == "":
 		return errors.New("a message has a sender and a recipient; only Tracks' notices go to everyone")
 	case from == TracksHandle || to == TracksHandle:
@@ -78,6 +83,8 @@ func CheckSend(from, to string, kind Kind, body string) error {
 		return errors.New("a message goes to someone else")
 	case (from == TrackHandle) == (to == TrackHandle):
 		return ErrStar
+	case kind == FollowUp && from != TrackHandle:
+		return errors.New("only the track sends messages: a train or side track reports, asks or answers")
 	}
 	return checkBody(body)
 }

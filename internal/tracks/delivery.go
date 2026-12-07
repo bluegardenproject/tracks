@@ -179,6 +179,9 @@ func (s *Service) Deliver(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("%s: %w", t.Name, err))
 		}
 	}
+	if err := s.wakeTrains(ctx, open); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 
