@@ -78,6 +78,10 @@ func (s Service) Add(ctx context.Context, src Source, approve func(Proposal) (bo
 	if src.Local != "" {
 		return s.addLocal(ctx, src, approve)
 	}
+	var err error
+	if src.Path, err = CleanPath(src.Path); err != nil {
+		return store.Plugin{}, err
+	}
 	staging, err := s.staging()
 	if err != nil {
 		return store.Plugin{}, err

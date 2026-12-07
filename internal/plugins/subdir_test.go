@@ -217,6 +217,8 @@ func TestAddSubfolderRefused(t *testing.T) {
 		{"plugins", "no plugin.yaml in plugins"},
 		{"plugins/acme/plugin.yaml", "isn't a folder"},
 		{"nowhere", "no folder nowhere in the repository"},
+		{"Plugins/Acme", "no folder Plugins/Acme in the repository"},
+		{"plugins/ACME", "capital letters"},
 	}
 	for _, tt := range tests {
 		_, err := s.Add(ctx, subSrc(r, tt.path), yes)
@@ -239,5 +241,20 @@ func TestClonePath(t *testing.T) {
 		if got := clonePath(filepath.FromSlash(tt.dir), tt.sub); got != filepath.FromSlash(tt.want) {
 			t.Errorf("clonePath(%q, %q) = %q", tt.dir, tt.sub, got)
 		}
+	}
+}
+
+func TestAddNormalisesSubfolder(t *testing.T) {
+	s, ctx := service(t), context.Background()
+	r := monorepo(t)
+	p, err := s.Add(ctx, subSrc(r, "./plugins//acme/"), yes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Subdir != "plugins/acme" || filepath.Base(filepath.Dir(p.Dir)) != "plugins" {
+		t.Errorf("installed %+v", p)
+	}
+	if c, err := s.Update(ctx, "acme-planning", func(Change) (bool, error) { return true, nil }); err != nil || !c.Current {
+		t.Errorf("update: %+v, %v", c, err)
 	}
 }

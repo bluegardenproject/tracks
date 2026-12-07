@@ -65,6 +65,10 @@ func ParseSourcePath(arg, folder string) (Source, error) {
 // ParseAddLine reads what the Plugins tab's field takes: `tracks plugin
 // add`'s argument, then an optional --path folder.
 func ParseAddLine(line string) (Source, error) {
+	line = strings.TrimSpace(line)
+	if isLocal(line) && !strings.Contains(line, "--path") {
+		return ParseSource(line)
+	}
 	fields := strings.Fields(line)
 	var args []string
 	folder := ""
@@ -77,7 +81,9 @@ func ParseAddLine(line string) (Source, error) {
 			i++
 			folder = fields[i]
 		case strings.HasPrefix(f, "--path="):
-			folder = strings.TrimPrefix(f, "--path=")
+			if folder = strings.TrimPrefix(f, "--path="); folder == "" {
+				return Source{}, errors.New("--path needs a folder")
+			}
 		default:
 			args = append(args, f)
 		}
@@ -124,8 +130,7 @@ func parseSource(arg string) (Source, error) {
 	switch {
 	case arg == "":
 		return Source{}, errors.New("give a git URL or a local folder")
-	case arg == "." || arg == ".." || arg == "~" ||
-		strings.HasPrefix(arg, "/") || strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "../") || strings.HasPrefix(arg, "~/"):
+	case isLocal(arg):
 		return Source{Local: arg}, nil
 	case strings.HasPrefix(arg, "-"):
 		return Source{}, errors.New("a git URL can't start with -")
@@ -190,4 +195,11 @@ func parseTree(arg string) (Source, bool, error) {
 
 func validRef(ref string) bool {
 	return !strings.HasPrefix(ref, "-") && !strings.ContainsAny(ref, " \t\n:^~?*[\\") && !strings.Contains(ref, "..")
+}
+
+// isLocal is true for a path: one starting with /, ./, ../ or ~, or
+// one of ., .. and ~.
+func isLocal(arg string) bool {
+	return arg == "." || arg == ".." || arg == "~" ||
+		strings.HasPrefix(arg, "/") || strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "../") || strings.HasPrefix(arg, "~/")
 }

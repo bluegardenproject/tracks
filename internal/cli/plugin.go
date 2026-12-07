@@ -60,6 +60,9 @@ func newPluginAddCmd() *cobra.Command {
 			"runs as it is on disk. Without a terminal, --yes approves.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if c.Flags().Changed("path") && strings.TrimSpace(folder) == "" {
+				return errors.New("--path needs a folder")
+			}
 			src, err := plugins.ParseSourcePath(args[0], folder)
 			if err != nil {
 				return err

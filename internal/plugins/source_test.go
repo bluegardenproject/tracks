@@ -94,6 +94,8 @@ func TestParseAddLine(t *testing.T) {
 		{"  " + url + "  ", Source{URL: url}, false},
 		{url + "/tree/main/a", Source{URL: url, Ref: "main", Path: "a"}, false},
 		{"~/p", Source{Local: "~/p"}, false},
+		{"~/My Plugins/acme", Source{Local: "~/My Plugins/acme"}, false},
+		{"--path=", Source{}, true},
 		{url + " --path", Source{}, true},
 		{url + " " + url, Source{}, true},
 		{"--path a", Source{}, true},
