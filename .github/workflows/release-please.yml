@@ -51,15 +51,20 @@ jobs:
           BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           LDFLAGS="-s -w -X main.Version=${VERSION} -X main.BuildTime=${BUILD_TIME}"
 
-          GOOS=linux   GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/tracks-linux-amd64 .
-          GOOS=linux   GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/tracks-linux-arm64 .
-          GOOS=darwin  GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o dist/tracks-darwin-amd64 .
-          GOOS=darwin  GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o dist/tracks-darwin-arm64 .
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            export GOOS="${target%/*}" GOARCH="${target#*/}"
+            go build -ldflags="${LDFLAGS}" -o "dist/tracks-${GOOS}-${GOARCH}" .
+            # The plugin checker: the checker alone, for plugin repos' CI.
+            go build -ldflags="${LDFLAGS}" -o "dist/tracks-plugin-check-${GOOS}-${GOARCH}" ./cmd/tracks-plugin-check
+          done
 
           # Publish the digests next to the binaries. `tracks update`
           # refuses to install an asset SHA256SUMS doesn't vouch for, and
           # install.sh checks the same file, so a release without it can
-          # only be installed by hand.
+          # only be installed by hand. It lists tracks-plugin-check-* too,
+          # which the GitHub Action for plugin repos checks its download by.
+          # `tracks update` and install.sh each look up their own asset by
+          # its exact name, so the extra lines don't change what they install.
           (cd dist && sha256sum tracks-* > SHA256SUMS)
           cat dist/SHA256SUMS
 

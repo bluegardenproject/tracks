@@ -145,8 +145,15 @@ Plugins tab says which are missing, for which engine.
 `tracks plugin check <folder>...` validates one or more plugin folders
 with the same manifest and file checks install runs (`plugin.Load`),
 without touching the store, daemon, tmux or the network, so it runs on a
-bare CI runner with only the `tracks` binary. Pass `--json` for a JSON
-array of `{folder, name, protocol, ok, problems, warnings}`.
+bare CI runner. Pass `--json` for a JSON array of
+`{folder, name, protocol, ok, problems, warnings}`.
+
+A plugin repo's CI needs not all of Tracks: each release also carries
+`tracks-plugin-check-<os>-<arch>`, a program built from the same code
+(`internal/plugincheck`) with the same arguments, output and exit codes, and
+nothing else of Tracks in it. `actions/plugin-check` is a GitHub Action that
+downloads it, checks it against the release's `SHA256SUMS`, runs it on each
+plugin and fails a plugin without a `README.md`.
 
 It also reports a setting's `description` that is blank, runs over
 200 characters, spans lines, or sits in a manifest older than protocol 1.2.
