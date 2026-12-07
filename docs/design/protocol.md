@@ -127,6 +127,19 @@ Datadog plugin uses the user's own Datadog server and credentials.
 Tracks already lists each engine's servers (`agents.ListMCP`); the
 Plugins tab says which are missing, for which engine.
 
+An entry is the name `claude mcp list` prints, so it may be a claude.ai
+connector's: `Mixpanel EU MCP (For Agent Intent & Platform)`. Letters,
+digits, spaces and `. _ - ( ) &`, starting with a letter or digit, no
+trailing space, at most 100 characters (nothing that could reach a shell
+or a tool-name prefix unquoted). It matches a server of that name, or the
+connector `claude.ai <name>`, ignoring case and runs of whitespace, since
+Claude Code prints the same connector with different spacing. The full
+name decides, so `Mixpanel` is the US connector and never the EU one; a
+plugin that needs both lists both. The train's tool prefix follows Claude
+Code's own: every other character becomes `_`, and a connector's runs of
+`_` collapse to one with none at either end
+(`mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform`).
+
 ### Install, update, trust
 
 - `tracks plugin add <git url>[@ref]`, or a local path while developing

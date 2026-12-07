@@ -77,6 +77,7 @@ func TestSchemaValidation(t *testing.T) {
 		{"int setting", "protocol: 1\nname: p\nsettings:\n  - {name: max_runs, type: int, default: 3}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"string setting with values", "protocol: 1\nname: p\nsettings:\n  - {name: mode, type: string, values: [fast, slow], default: fast}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"display name", "protocol: 1.3\nname: p\ndisplay_name: Datadog for Ledger\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
+		{"requires connector names", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [Mixpanel, \"Mixpanel EU MCP (For Agent Intent & Platform)\"]}\n"},
 		{"setting with a description", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"Env tags, comma-separated.\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 	}
 	for _, tc := range validCases {
@@ -117,6 +118,9 @@ func TestSchemaValidation(t *testing.T) {
 		{"display name not text", "protocol: 1.3\nname: p\ndisplay_name: 3\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"description too long", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"" + strings.Repeat("x", 201) + "\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"description with a line break", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"a\\nb\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
+		{"requires name with a quote", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [\"my 'server'\"]}\n"},
+		{"requires name with a trailing space", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [\"a \"]}\n"},
+		{"requires name too long", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [" + strings.Repeat("a", 101) + "]}\n"},
 		{"description not text", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: 3}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 	}
 	for _, tc := range invalidCases {

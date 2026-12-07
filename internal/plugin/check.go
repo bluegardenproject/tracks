@@ -32,8 +32,11 @@ var (
 	settingRE = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	hostRE    = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?$`)
 	eventRE   = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`)
-	serverRE  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	serverRE  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9 ._()&-]*[A-Za-z0-9._()&-])?$`)
 )
+
+// maxServerName is the longest requires_mcp entry, in characters.
+const maxServerName = 100
 
 // maxName is the longest plugin or component name.
 const maxName = 40
@@ -285,8 +288,12 @@ func (c *checker) train(field string, comp Component, engines []string) {
 	}
 	c.paths(field+".mcp", comp.MCP)
 	for i, s := range comp.RequiresMCP {
-		if !serverRE.MatchString(s) {
-			c.add(fmt.Sprintf("%s.requires_mcp[%d]", field, i), "%q isn't an MCP server's name", s)
+		f := fmt.Sprintf("%s.requires_mcp[%d]", field, i)
+		switch {
+		case len(s) > maxServerName:
+			c.add(f, "%q is longer than %d characters", s, maxServerName)
+		case !serverRE.MatchString(s):
+			c.add(f, "%q isn't an MCP server's or connector's name: letters, digits, spaces and . _ - ( ) & only, no leading or trailing space", s)
 		}
 	}
 	c.defaults(field, comp.Defaults, engines)

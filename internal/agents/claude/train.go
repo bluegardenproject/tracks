@@ -10,9 +10,12 @@ import (
 
 // MCPToolPrefix returns Claude Code's tool-name prefix for an MCP
 // server as `claude mcp list` names it: "mcp__" followed by the name
-// with every character outside [A-Za-z0-9_-] replaced by '_'.
-// For example, "figma" -> "mcp__figma" and
-// "claude.ai Datadog" -> "mcp__claude_ai_Datadog".
+// with every character outside [A-Za-z0-9_-] replaced by '_'. For a
+// claude.ai connector, runs of '_' become one and none start or end the
+// name. For example, "figma" -> "mcp__figma",
+// "claude.ai Datadog" -> "mcp__claude_ai_Datadog" and
+// "claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)" ->
+// "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform".
 func MCPToolPrefix(serverName string) string {
 	var b strings.Builder
 	b.Grow(len("mcp__") + len(serverName))
@@ -25,14 +28,33 @@ func MCPToolPrefix(serverName string) string {
 			b.WriteByte('_')
 		}
 	}
-	return b.String()
+	name := b.String()
+	if strings.HasPrefix(serverName, connectorPrefix) {
+		name = "mcp__" + strings.Trim(squeezeUnderscores(name[len("mcp__"):]), "_")
+	}
+	return name
+}
+
+const connectorPrefix = "claude.ai "
+
+func squeezeUnderscores(s string) string {
+	for strings.Contains(s, "__") {
+		s = strings.ReplaceAll(s, "__", "_")
+	}
+	return s
 }
 
 // MatchMCPServer reports whether srv satisfies a plugin's requires_mcp
 // entry req: either a server named req or a claude.ai connector named
-// "claude.ai <req>", case-insensitive.
+// "claude.ai <req>". Case and runs of whitespace don't matter, as Claude
+// Code prints connector names with varying spacing.
 func MatchMCPServer(req string, srv agents.MCPServer) bool {
-	return strings.EqualFold(srv.Name, req) || strings.EqualFold(srv.Name, "claude.ai "+req)
+	name, want := normalizeMCPName(srv.Name), normalizeMCPName(req)
+	return name == want || name == connectorPrefix+want
+}
+
+func normalizeMCPName(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
 // ResolveMCP matches a plugin train's required MCP servers against the

@@ -292,11 +292,12 @@ func Schema() ([]byte, error) {
 						"items":       map[string]any{"$ref": "#/$defs/relativePath"},
 					},
 					"requires_mcp": map[string]any{
-						"description": "User-configured MCP servers this train requires.",
+						"description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists.",
 						"type":        "array",
 						"items": map[string]any{
-							"type":    "string",
-							"pattern": serverRE.String(),
+							"type":      "string",
+							"maxLength": maxServerName,
+							"pattern":   serverRE.String(),
 						},
 					},
 					"relay":    map[string]any{"$ref": "#/$defs/relay"},

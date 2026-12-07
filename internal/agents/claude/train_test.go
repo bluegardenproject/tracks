@@ -16,6 +16,9 @@ func TestMCPToolPrefix(t *testing.T) {
 		"claude.ai Datadog":       "mcp__claude_ai_Datadog",
 		"claude.ai Atlassian MCP": "mcp__claude_ai_Atlassian_MCP",
 		"claude.ai Google Drive":  "mcp__claude_ai_Google_Drive",
+		"claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)": "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform",
+		"claude.ai Mixpanel": "mcp__claude_ai_Mixpanel",
+		"my server (a&b)":    "mcp__my_server__a_b_",
 	}
 	for in, want := range tests {
 		if got := MCPToolPrefix(in); got != want {
@@ -23,6 +26,8 @@ func TestMCPToolPrefix(t *testing.T) {
 		}
 	}
 }
+
+const eu = "Mixpanel EU MCP (For Agent Intent & Platform)"
 
 func TestMatchMCPServer(t *testing.T) {
 	cases := []struct {
@@ -37,6 +42,15 @@ func TestMatchMCPServer(t *testing.T) {
 		{"datadog", "claude.ai Slack", false},
 		{"datadog", "figma", false},
 		{"datadog", "datadog-eu", false},
+		{eu, "claude.ai " + eu, true},
+		{eu, "claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)", true},
+		{"mixpanel eu mcp (for agent intent & platform)", "claude.ai " + eu, true},
+		{"  Mixpanel\tEU MCP (For Agent Intent &   Platform) ", "claude.ai " + eu, true},
+		{"claude.ai " + eu, "claude.ai " + eu, true},
+		{eu, "claude.ai Mixpanel", false},
+		{"Mixpanel", "claude.ai Mixpanel", true},
+		{"Mixpanel", "claude.ai " + eu, false},
+		{"Mixpanel EU MCP", "claude.ai " + eu, false},
 	}
 	for _, tc := range cases {
 		got := MatchMCPServer(tc.req, agents.MCPServer{Name: tc.name})
@@ -83,6 +97,39 @@ func TestResolveMCP(t *testing.T) {
 	}
 	if len(allowed) != 0 || len(disallowed) != 4 {
 		t.Errorf("ResolveMCP(nil) = %v, %v; want 0 allowed, 4 disallowed", allowed, disallowed)
+	}
+}
+
+func TestResolveMCPTwoConnectorsOfOneProduct(t *testing.T) {
+	servers := []agents.MCPServer{
+		{Name: "claude.ai Mixpanel", Status: "✔ Connected", State: agents.MCPReady},
+		{Name: "claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)", Status: "✔ Connected", State: agents.MCPReady},
+		{Name: "claude.ai Slack", Status: "✔ Connected", State: agents.MCPReady},
+	}
+	const us, euPrefix = "mcp__claude_ai_Mixpanel", "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform"
+	tests := []struct {
+		name       string
+		required   []string
+		allowed    []string
+		disallowed []string
+	}{
+		{"EU only", []string{eu}, []string{euPrefix}, []string{us, "mcp__claude_ai_Slack"}},
+		{"US only", []string{"Mixpanel"}, []string{us}, []string{euPrefix, "mcp__claude_ai_Slack"}},
+		{"both", []string{"Mixpanel", eu}, []string{us, euPrefix}, []string{"mcp__claude_ai_Slack"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			allowed, disallowed, err := ResolveMCP(tc.required, servers)
+			if err != nil {
+				t.Fatalf("ResolveMCP: %v", err)
+			}
+			if !slices.Equal(allowed, tc.allowed) || !slices.Equal(disallowed, tc.disallowed) {
+				t.Errorf("allowed %v, disallowed %v; want %v, %v", allowed, disallowed, tc.allowed, tc.disallowed)
+			}
+		})
+	}
+	if _, _, err := ResolveMCP([]string{"Mixpanel EU"}, servers); err == nil {
+		t.Error("a name that is only part of the connector's matched it")
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/agents/claude"
 	"github.com/bluegardenproject/tracks/internal/plugin"
 	"github.com/bluegardenproject/tracks/internal/ui/source"
 )
@@ -138,7 +139,7 @@ func (m Model) missingMCPs(e source.PluginEntry) (missing []missingMCP, checked 
 		}
 		checked = true
 		for _, srv := range req {
-			if !slices.ContainsFunc(st.servers, func(s agents.MCPServer) bool { return s.Name == srv }) {
+			if !slices.ContainsFunc(st.servers, func(s agents.MCPServer) bool { return claude.MatchMCPServer(srv, s) }) {
 				byServer[srv] = append(byServer[srv], id)
 			}
 		}

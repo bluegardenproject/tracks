@@ -186,6 +186,35 @@ func TestPluginsListAndMissingMCPWarning(t *testing.T) {
 	}
 }
 
+func TestPluginMissingConnectorsByName(t *testing.T) {
+	const eu = "Mixpanel EU MCP (For Agent Intent & Platform)"
+	entry := source.PluginEntry{
+		Engines: []string{"claude"},
+		Approval: plugin.ApprovalOf(plugin.Manifest{
+			Name: "growth",
+			Components: []plugin.Component{
+				{Kind: plugin.Train, Name: "analyst", Lifecycle: "one-shot", Permissions: "read", Brief: "briefs/a.md",
+					RequiresMCP: []string{"Mixpanel", eu}},
+			},
+		}),
+	}
+	m := Model{plugins: pluginsTab{mcp: map[string]pluginMCPState{"claude": {checked: true, servers: []agents.MCPServer{
+		{Name: "claude.ai Mixpanel", State: agents.MCPReady},
+	}}}}}
+	missing, checked, _, _ := m.missingMCPs(entry)
+	if !checked || len(missing) != 1 || missing[0].server != eu || !slices.Equal(missing[0].engines, []string{"claude"}) {
+		t.Fatalf("with only the US connector, missing = %+v", missing)
+	}
+
+	m.plugins.mcp["claude"] = pluginMCPState{checked: true, servers: []agents.MCPServer{
+		{Name: "claude.ai Mixpanel", State: agents.MCPReady},
+		{Name: "claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)", State: agents.MCPReady},
+	}}
+	if missing, _, _, _ := m.missingMCPs(entry); len(missing) != 0 {
+		t.Errorf("with both connectors, missing = %+v", missing)
+	}
+}
+
 func TestPluginAddApproveAndDecline(t *testing.T) {
 	entry := samplePluginEntry()
 	proposal := plugins.Proposal{

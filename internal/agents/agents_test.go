@@ -57,6 +57,20 @@ func TestRunnersLeaveOutPreviews(t *testing.T) {
 	}
 }
 
+func TestParseMCPListConnectorNames(t *testing.T) {
+	out := "Checking MCP server health…\n\n" +
+		"claude.ai Mixpanel EU MCP (For Agent Intent &  Platform): https://mcp-eu.mixpanel.com/mcp - ✔ Connected\n" +
+		"claude.ai Mixpanel: https://mcp.mixpanel.com/mcp - ✔ Connected\n"
+	got := parseMCPList(out)
+	want := []MCPServer{
+		{"claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)", "https://mcp-eu.mixpanel.com/mcp", "✔ Connected", MCPReady},
+		{"claude.ai Mixpanel", "https://mcp.mixpanel.com/mcp", "✔ Connected", MCPReady},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("connector lines parsed as\n%v\nwant\n%v", got, want)
+	}
+}
+
 func TestParseMCPList(t *testing.T) {
 	claude := "Checking MCP server health…\n\nfigma: https://mcp.figma.com/mcp (HTTP) - ✔ Connected\n" +
 		"claude.ai Datadog: https://mcp.datadoghq.eu/v1/mcp - ✔ Connected\n" +
