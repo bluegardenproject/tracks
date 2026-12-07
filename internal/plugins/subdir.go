@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/plugin"
@@ -18,7 +19,13 @@ func locate(root, subdir string) (string, error) {
 	if subdir == "" {
 		return root, nil
 	}
-	if _, err := CleanPath(subdir); err != nil {
+	if clean, err := CleanPath(subdir); err != nil || clean != subdir {
+		if err == nil {
+			err = fmt.Errorf("--path %s isn't a clean folder: %s", subdir, clean)
+		}
+		return "", err
+	}
+	if err := exactCase(root, subdir); err != nil {
 		return "", err
 	}
 	folder := filepath.Join(root, filepath.FromSlash(subdir))
@@ -46,6 +53,21 @@ func locate(root, subdir string) (string, error) {
 		return "", fmt.Errorf("no %s in %s: --path names the folder that holds it", plugin.File, subdir)
 	}
 	return folder, nil
+}
+
+// exactCase checks that every folder of subdir is spelt as it is in
+// root: a case-insensitive filesystem would find it however it's
+// written, but git's paths wouldn't match.
+func exactCase(root, subdir string) error {
+	dir := root
+	for _, part := range strings.Split(subdir, "/") {
+		entries, err := os.ReadDir(dir)
+		if err != nil || !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == part }) {
+			return fmt.Errorf("no folder %s in the repository: check --path, and its capital letters", subdir)
+		}
+		dir = filepath.Join(dir, part)
+	}
+	return nil
 }
 
 // clonePath is the clone's root: dir, a plugin's installed folder, less
