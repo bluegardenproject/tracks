@@ -42,6 +42,14 @@ components:
 func installTestPlugin(t *testing.T, f *fixture, yamlText, briefText string, enabled bool) string {
 	t.Helper()
 	dir := t.TempDir()
+	storeTestPlugin(t, f, dir, dir, true, yamlText, briefText, enabled)
+	return dir
+}
+
+// storeTestPlugin writes a plugin into dir and records it as installed
+// with storeDir as its folder: dir itself, or a link to it.
+func storeTestPlugin(t *testing.T, f *fixture, dir, storeDir string, local bool, yamlText, briefText string, enabled bool) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "briefs"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -62,14 +70,13 @@ func installTestPlugin(t *testing.T, f *fixture, yamlText, briefText string, ena
 	if _, err := f.store.AddPlugin(context.Background(), store.Plugin{
 		Name:     m.Name,
 		Source:   dir,
-		Local:    true,
-		Dir:      dir,
+		Local:    local,
+		Dir:      storeDir,
 		Enabled:  enabled,
 		Approved: string(approved),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return dir
 }
 
 func TestTrainKindsRegistry(t *testing.T) {
@@ -308,10 +315,57 @@ func TestStartPluginTrainRefusals(t *testing.T) {
 	}
 }
 
+func TestStartPluginTrainAddsItsFolder(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	realBase, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(base, "src")
+	link := filepath.Join(base, "link")
+	if err := os.MkdirAll(linked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(linked, link); err != nil {
+		t.Fatal(err)
+	}
+	pinned := filepath.Join(base, "clone")
+	subfolder := filepath.Join(pinned, "plugins", "datadog")
+	cases := []struct {
+		name, dir, store, want string
+		local                  bool
+	}{
+		{"linked", linked, link, filepath.Join(realBase, "src"), true},
+		{"pinned", pinned, pinned, filepath.Join(realBase, "clone"), false},
+		{"pinned subfolder", subfolder, subfolder, filepath.Join(realBase, "clone", "plugins", "datadog"), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, panes, _, _ := twoTargets(t, "claude")
+			storeTestPlugin(t, f, c.dir, c.store, c.local, datadogManifestYAML, "Brief.", true)
+			f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+				return []agents.MCPServer{{Name: "claude.ai Datadog", Status: "✔ Connected", State: agents.MCPReady}}, nil
+			}
+			started, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Check 500s"})
+			if err != nil {
+				t.Fatalf("StartTrain: %v", err)
+			}
+			cmd := panes.specs[0].Process.Command
+			if want := `--add-dir '\''` + c.want + `'\''`; !strings.Contains(cmd, want) {
+				t.Errorf("command missing %s:\n%s", want, cmd)
+			}
+			if want := "Your plugin's files are in " + c.want + "; your brief says which to read."; !strings.Contains(trainPrompt(t, f, started.Handle), want) {
+				t.Errorf("prompt missing %q", want)
+			}
+		})
+	}
+}
+
 func TestPluginTrainPromptGolden(t *testing.T) {
 	settings := []plugin.Setting{{Name: "env", Type: "string", Default: "dev"}, {Name: "limit", Type: "int", Default: 10}}
 	golden.Check(t, filepath.Join("testdata", "plugin-train-prompt.golden"),
-		pluginTrainPrompt("Check 500s on checkout", settings, map[string]any{"env": "prod"})+"\n")
+		pluginTrainPrompt("Check 500s on checkout", "/plugins/datadog", settings, map[string]any{"env": "prod"})+"\n")
 }
 
 func TestPluginTrainPromptSettings(t *testing.T) {
@@ -323,7 +377,7 @@ func TestPluginTrainPromptSettings(t *testing.T) {
 	}
 
 	t.Run("defaults when stored is nil", func(t *testing.T) {
-		got := pluginTrainPrompt("Check logs", schema, nil)
+		got := pluginTrainPrompt("Check logs", "/plugins/datadog", schema, nil)
 		wantBlock := "\n\nPlugin settings (data):\nenv: dev\nmode: fast\nstrict: true\nlimit: 10\n"
 		if !strings.Contains(got, wantBlock) {
 			t.Errorf("prompt = %q, want block %q", got, wantBlock)
@@ -331,7 +385,7 @@ func TestPluginTrainPromptSettings(t *testing.T) {
 	})
 
 	t.Run("stored wins over default, unknown keys omitted", func(t *testing.T) {
-		got := pluginTrainPrompt("Check logs", schema, map[string]any{
+		got := pluginTrainPrompt("Check logs", "/plugins/datadog", schema, map[string]any{
 			"env":     "prod",
 			"mode":    "deep",
 			"strict":  false,
@@ -348,7 +402,7 @@ func TestPluginTrainPromptSettings(t *testing.T) {
 	})
 
 	t.Run("wrong types fall back to default", func(t *testing.T) {
-		got := pluginTrainPrompt("Check logs", schema, map[string]any{
+		got := pluginTrainPrompt("Check logs", "/plugins/datadog", schema, map[string]any{
 			"env":    123,
 			"mode":   "invalid",
 			"strict": "false",
@@ -361,7 +415,7 @@ func TestPluginTrainPromptSettings(t *testing.T) {
 	})
 
 	t.Run("no manifest settings omits block", func(t *testing.T) {
-		got := pluginTrainPrompt("Check logs", nil, map[string]any{"removed": "stale"})
+		got := pluginTrainPrompt("Check logs", "/plugins/datadog", nil, map[string]any{"removed": "stale"})
 		if strings.Contains(got, "Plugin settings") || strings.Contains(got, "removed") {
 			t.Errorf("prompt unexpectedly included settings block:\n%s", got)
 		}

@@ -87,13 +87,14 @@ func TestResolveMCP(t *testing.T) {
 }
 
 func TestTrainLine(t *testing.T) {
-	cmd := string(TrainLine("claude", "sonnet", "/tmp/settings.json", "/tmp/mcp.json", "/tmp/brief.md", "investigate errors", "read", []string{"mcp__claude_ai_Slack", "mcp__figma"}))
+	cmd := string(TrainLine("claude", "sonnet", "/tmp/settings.json", "/tmp/mcp.json", "/tmp/brief.md", "/plugins/datadog", "investigate errors", "read", []string{"mcp__claude_ai_Slack", "mcp__figma"}))
 	for _, want := range []string{
 		"'claude'",
 		"'investigate errors'",
 		"--permission-mode 'default'",
 		"--tools 'Read,Grep,Glob,ToolSearch'",
 		"--disallowedTools 'Edit,Write,NotebookEdit,Bash,ExitPlanMode,mcp__claude_ai_Slack,mcp__figma'",
+		"--add-dir '/plugins/datadog'",
 		"--mcp-config '/tmp/mcp.json'",
 		"--append-system-prompt-file '/tmp/brief.md'",
 		"--model 'sonnet'",

@@ -103,6 +103,10 @@ one you're writing, `tracks plugin check <folder>...` runs the rules install
 follows; `--json` prints the results as JSON. Its exit code is 0 when every
 folder passes, 1 when one has problems, 2 on a usage error.
 
+A plugin's train can read the plugin's own folder, so it can ship files for its
+brief to point to, such as `reference/` or `scripts/`, which the train reads
+only when it needs them. It can read there, not write.
+
 A plugin repo's CI can run just the checker. Each release carries
 `tracks-plugin-check-<os>-<arch>`, a small program with the same arguments and
 output, and the repo has a GitHub Action around it: it downloads the checker

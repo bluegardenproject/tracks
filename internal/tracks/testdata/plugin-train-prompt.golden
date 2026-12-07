@@ -5,4 +5,6 @@ env: prod
 limit: 10
 
 
+Your plugin's files are in /plugins/datadog; your brief says which to read.
+
 When finished, send your report to track using the relay_send tool (to: "track", kind: "report"). After your report, stay: the track may send you follow-ups on the relay; answer each with a new report.
