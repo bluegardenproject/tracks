@@ -29,8 +29,9 @@ type Store interface {
 // Service applies the rules for plugins.
 type Service struct {
 	Store Store
-	// Dir holds the installed plugins: Dir/<name>/<commit>, or
-	// Dir/<name>/local, a link to a local plugin's folder.
+	// Dir holds the installed plugins: Dir/<name>/<commit>, the
+	// repository's clone, or Dir/<name>/local, a link to a local
+	// plugin's folder.
 	Dir string
 }
 
@@ -86,7 +87,11 @@ func (s Service) Add(ctx context.Context, src Source, approve func(Proposal) (bo
 	if err != nil {
 		return store.Plugin{}, err
 	}
-	m, warnings, err := plugin.Load(staging)
+	folder, err := locate(staging, src.Path)
+	if err != nil {
+		return store.Plugin{}, err
+	}
+	m, warnings, err := plugin.Load(folder)
 	if err != nil {
 		return store.Plugin{}, err
 	}
@@ -97,11 +102,12 @@ func (s Service) Add(ctx context.Context, src Source, approve func(Proposal) (bo
 	if ok, err := approve(Proposal{m, approval, warnings, src, commit}); err != nil || !ok {
 		return store.Plugin{}, declined(err)
 	}
-	dir, err := s.place(staging, m.Name, commit)
+	root, err := s.place(staging, m.Name, commit)
 	if err != nil {
 		return store.Plugin{}, err
 	}
-	p := store.Plugin{Name: m.Name, Source: src.URL, Ref: src.Ref, Pinned: commit, Dir: dir, Enabled: true}
+	p := store.Plugin{Name: m.Name, Source: src.URL, Ref: src.Ref, Pinned: commit, Subdir: src.Path,
+		Dir: filepath.Join(root, filepath.FromSlash(src.Path)), Enabled: true}
 	return s.record(ctx, p, approval)
 }
 
@@ -153,7 +159,7 @@ func (s Service) record(ctx context.Context, p store.Plugin, a plugin.Approval) 
 	p.Approved = string(approved)
 	added, err := s.Store.AddPlugin(ctx, p)
 	if err != nil {
-		_ = os.RemoveAll(p.Dir)
+		_ = os.RemoveAll(clonePath(p.Dir, p.Subdir))
 		if errors.Is(err, store.ErrNameTaken) {
 			return store.Plugin{}, fmt.Errorf("%s is installed already; run tracks plugin update %s", p.Name, p.Name)
 		}

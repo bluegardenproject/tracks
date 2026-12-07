@@ -15,7 +15,8 @@ type Plugin struct {
 	Local  bool   // linked from Source, never pinned
 	Ref    string // the branch, tag or commit asked for; "" for the remote's default
 	Pinned string // the commit installed; "" for a local plugin
-	Dir    string // where it's installed
+	Subdir string // the plugin's folder in the repository, slash-separated; "" for its root
+	Dir    string // where the plugin's folder is installed: in the repository's clone, under Subdir
 	// Enabled plugins are offered to tracks; disabled ones stay
 	// installed.
 	Enabled bool
@@ -28,7 +29,7 @@ type Plugin struct {
 	UpdatedAt   time.Time
 }
 
-const pluginColumns = "id, name, source, local, ref, pinned, dir, enabled, approved, settings, installed_at, updated_at"
+const pluginColumns = "id, name, source, local, ref, pinned, subdir, dir, enabled, approved, settings, installed_at, updated_at"
 
 // Plugins lists the installed plugins by name.
 func (s *Store) Plugins(ctx context.Context) ([]Plugin, error) {
@@ -62,8 +63,8 @@ func (s *Store) Plugin(ctx context.Context, name string) (Plugin, error) {
 func (s *Store) AddPlugin(ctx context.Context, p Plugin) (Plugin, error) {
 	now := time.Now().UnixMilli()
 	_, err := s.db.ExecContext(ctx,
-		"INSERT INTO plugins (name, source, local, ref, pinned, dir, enabled, approved, installed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		p.Name, p.Source, p.Local, p.Ref, p.Pinned, p.Dir, p.Enabled, p.Approved, now, now)
+		"INSERT INTO plugins (name, source, local, ref, pinned, subdir, dir, enabled, approved, installed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		p.Name, p.Source, p.Local, p.Ref, p.Pinned, p.Subdir, p.Dir, p.Enabled, p.Approved, now, now)
 	if err != nil {
 		return Plugin{}, constraint(err)
 	}
@@ -119,7 +120,7 @@ func affected(res sql.Result, err error) error {
 func scanPlugin(row scanner) (Plugin, error) {
 	var p Plugin
 	var installed, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.Source, &p.Local, &p.Ref, &p.Pinned, &p.Dir, &p.Enabled, &p.Approved, &p.Settings, &installed, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Source, &p.Local, &p.Ref, &p.Pinned, &p.Subdir, &p.Dir, &p.Enabled, &p.Approved, &p.Settings, &installed, &updated)
 	p.InstalledAt, p.UpdatedAt = time.UnixMilli(installed), time.UnixMilli(updated)
 	return p, err
 }

@@ -56,7 +56,7 @@ func (s Service) Update(ctx context.Context, name string, confirm func(Change) (
 		return Change{}, err
 	}
 	defer os.RemoveAll(staging)
-	commit, err := fetch(ctx, Source{URL: p.Source, Ref: p.Ref}, staging)
+	commit, err := fetch(ctx, Source{URL: p.Source, Ref: p.Ref, Path: p.Subdir}, staging)
 	if err != nil {
 		return Change{}, err
 	}
@@ -65,7 +65,11 @@ func (s Service) Update(ctx context.Context, name string, confirm func(Change) (
 		c.Current = true
 		return c, nil
 	}
-	m, warnings, err := plugin.Load(staging)
+	folder, err := locate(staging, p.Subdir)
+	if err != nil {
+		return Change{}, err
+	}
+	m, warnings, err := plugin.Load(folder)
 	if err != nil {
 		return Change{}, err
 	}
@@ -73,26 +77,28 @@ func (s Service) Update(ctx context.Context, name string, confirm func(Change) (
 		return Change{}, fmt.Errorf("the plugin is now called %s; remove %s and add it again", m.Name, name)
 	}
 	c.Warnings, c.Approval = warnings, plugin.ApprovalOf(m)
-	diff, changed, err := compare(ctx, staging, p.Dir, p.Pinned, commit)
+	oldRoot := clonePath(p.Dir, p.Subdir)
+	diff, changed, err := compare(ctx, staging, oldRoot, p.Subdir, p.Pinned, commit)
 	if err != nil {
 		c.Unknown = true
 	}
-	c.ManifestDiff, c.Code = diff, code(staging, changed, m, s.manifestAt(p.Dir))
+	c.ManifestDiff, c.Code = diff, code(folder, changed, m, s.manifestAt(p.Dir))
 	c.Widens = plugin.Widens(prev, c.Approval)
 	c.Ask = c.Unknown || len(c.Code) > 0 || !prev.Equal(c.Approval)
 	if ok, err := confirm(c); err != nil || !ok {
 		return c, declined(err)
 	}
-	dir, err := s.place(staging, name, commit)
+	root, err := s.place(staging, name, commit)
 	if err != nil {
 		return c, err
 	}
+	dir := filepath.Join(root, filepath.FromSlash(p.Subdir))
 	if err := s.save(ctx, p, commit, dir, c.Approval); err != nil {
-		_ = os.RemoveAll(dir)
+		_ = os.RemoveAll(root)
 		return c, err
 	}
-	if p.Dir != dir && filepath.Dir(p.Dir) == filepath.Dir(dir) {
-		_ = os.RemoveAll(p.Dir)
+	if oldRoot != root && filepath.Dir(oldRoot) == filepath.Dir(root) {
+		_ = os.RemoveAll(oldRoot)
 	}
 	return c, nil
 }

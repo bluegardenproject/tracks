@@ -49,16 +49,18 @@ func withPlugins(ctx context.Context, f func(plugins.Service) error) error {
 
 func newPluginAddCmd() *cobra.Command {
 	var yes bool
+	var folder string
 	cmd := &cobra.Command{
-		Use:   "add <git url>[@ref] | <local folder>",
+		Use:   "add <git url>[@ref] [--path <subfolder>] | <github tree url> | <local folder>",
 		Short: "install a plugin once you approve what it asks for",
 		Long: "Clones the repository, pins the commit its ref names (the default branch without one), checks its " +
 			"plugin.yaml and shows its components, permissions, hosts, MCP servers and the code it runs, then asks " +
-			"for a yes. A local folder, a path starting with /, ./, ../ or ~/, is linked instead: not pinned, its code " +
+			"for a yes. A repository that holds several plugins installs one from its subfolder: --path <subfolder>, or " +
+			"https://github.com/<owner>/<repo>/tree/<ref>/<subfolder>. A local folder, a path starting with /, ./, ../ or ~/, is linked instead: not pinned, its code " +
 			"runs as it is on disk. Without a terminal, --yes approves.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			src, err := plugins.ParseSource(args[0])
+			src, err := plugins.ParseSourcePath(args[0], folder)
 			if err != nil {
 				return err
 			}
@@ -82,6 +84,7 @@ func newPluginAddCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "approve without asking, once you've read what it asks for")
+	cmd.Flags().StringVar(&folder, "path", "", "the plugin's folder in the repository, for a repository of several plugins")
 	return cmd
 }
 
@@ -363,7 +366,7 @@ func describeProposal(p plugins.Proposal) string {
 	if p.Source.Local != "" {
 		fmt.Fprintf(&b, "%s, linked from %s: not pinned, its code runs as it is on disk.\n", p.Manifest.Name, p.Source.Local)
 	} else {
-		fmt.Fprintf(&b, "%s, from %s at %s.\n", p.Manifest.Name, refSource(p.Source.URL, p.Source.Ref), short(p.Commit))
+		fmt.Fprintf(&b, "%s, from %s at %s.\n", p.Manifest.Name, p.Source, short(p.Commit))
 	}
 	for _, w := range p.Warnings {
 		fmt.Fprintf(&b, "Warning: %s\n", w)
@@ -416,14 +419,7 @@ func pluginSource(p store.Plugin) string {
 	if p.Local {
 		return p.Source
 	}
-	return refSource(p.Source, p.Ref)
-}
-
-func refSource(url, ref string) string {
-	if ref == "" {
-		return url
-	}
-	return url + "@" + ref
+	return plugins.Source{URL: p.Source, Ref: p.Ref, Path: p.Subdir}.String()
 }
 
 func short(commit string) string {

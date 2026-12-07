@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/plugin"
+	"github.com/bluegardenproject/tracks/internal/plugins"
 	"github.com/bluegardenproject/tracks/internal/theme"
 	"github.com/bluegardenproject/tracks/internal/ui/source"
 	"github.com/bluegardenproject/tracks/internal/ui/widget"
@@ -37,7 +38,7 @@ func (m Model) pluginAddFormBody(width int) ([]string, []pluginHit) {
 		bracket = theme.BorderFocus
 	}
 	lines = append(lines, m.fg(theme.TextDefault).Render("Source"))
-	lines = append(lines, m.wrap(theme.TextMuted, "Git URL (url[@ref]) or local folder (~/…, ./…, /…).", width)...)
+	lines = append(lines, m.wrap(theme.TextMuted, "Git URL (url[@ref], with --path <folder> for a subfolder), a GitHub tree URL, or a local folder (~/…, ./…, /…).", width)...)
 	hits = append(hits, pluginHit{pctlSource, len(lines), 0, width})
 	lines = append(lines, widget.Input(m.palette, f.addInput, max(4, width-2), bracket))
 	if f.addErr != "" {
@@ -61,10 +62,7 @@ func (m Model) pluginApproveAddBody(width int) ([]string, []pluginHit) {
 		lines = append(lines, m.wrap(theme.TextDefault,
 			fmt.Sprintf("Linked from %s: not pinned, its code runs as it is on disk.", shortenHome(prop.Source.Local)), width)...)
 	} else {
-		src := prop.Source.URL
-		if prop.Source.Ref != "" {
-			src += "@" + prop.Source.Ref
-		}
+		src := prop.Source.String()
 		lines = append(lines, m.wrap(theme.TextDefault,
 			fmt.Sprintf("From %s at %s.", src, shortCommit(prop.Commit)), width)...)
 	}
@@ -161,10 +159,7 @@ func (m Model) pluginEntryBody(e source.PluginEntry, width, height int) ([]strin
 	if e.Local {
 		lines = append(lines, m.wrap(theme.TextMuted, "Local: "+shortenHome(e.Source)+" (not pinned)", width)...)
 	} else {
-		src := e.Source
-		if e.Ref != "" {
-			src += "@" + e.Ref
-		}
+		src := plugins.Source{URL: e.Source, Ref: e.Ref, Path: e.Subdir}.String()
 		lines = append(lines, m.wrap(theme.TextMuted, fmt.Sprintf("%s  (%s)", src, shortCommit(e.Pinned)), width)...)
 	}
 	if e.LoadErr != nil {

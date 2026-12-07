@@ -50,23 +50,29 @@ func checkout(ctx context.Context, dir, commit string) error {
 }
 
 // compare fetches old from the installed clone oldDir into dir, then
-// returns the manifest's diff and the files changed between the two.
-func compare(ctx context.Context, dir, oldDir, old, next string) (manifestDiff string, changed []string, err error) {
+// returns the manifest's diff and the files changed between the two, as
+// paths in the plugin's folder subdir ("" for the clone's root); files
+// outside it don't count.
+func compare(ctx context.Context, dir, oldDir, subdir, old, next string) (manifestDiff string, changed []string, err error) {
+	prefix, scope := "", ":(literal)."
+	if subdir != "" {
+		prefix, scope = subdir+"/", ":(literal)"+subdir
+	}
 	if _, err := run(ctx, dir, "fetch", "--quiet", "--no-tags", "--", oldDir, old); err != nil {
 		return "", nil, err
 	}
 	diff, _, err := git.ExecRunner{Dir: dir}.Run(ctx, append(append([]string{}, noHooks...),
-		"diff", "--no-color", "--no-ext-diff", "--no-textconv", old, next, "--", "plugin.yaml")...)
+		"diff", "--no-color", "--no-ext-diff", "--no-textconv", old, next, "--", ":(literal)"+prefix+"plugin.yaml")...)
 	if err != nil {
 		return "", nil, err
 	}
 	names, _, err := git.ExecRunner{Dir: dir}.Run(ctx, append(append([]string{}, noHooks...),
-		"diff", "--name-only", "-z", "--no-renames", old, next)...)
+		"diff", "--name-only", "-z", "--no-renames", old, next, "--", scope)...)
 	if err != nil {
 		return "", nil, err
 	}
 	for _, n := range strings.Split(names, "\x00") {
-		if n != "" {
+		if n = strings.TrimPrefix(n, prefix); n != "" {
 			changed = append(changed, n)
 		}
 	}
