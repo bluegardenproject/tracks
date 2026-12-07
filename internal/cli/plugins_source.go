@@ -45,7 +45,7 @@ func (p pluginsSource) List(ctx context.Context) ([]source.PluginEntry, error) {
 }
 
 func (p pluginsSource) StartAdd(ctx context.Context, rawSource string) (*source.PendingPluginAdd, error) {
-	src, err := plugins.ParseSource(rawSource)
+	src, err := plugins.ParseAddLine(rawSource)
 	if err != nil {
 		return nil, err
 	}

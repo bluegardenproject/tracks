@@ -123,6 +123,17 @@ Plugins tab says which are missing, for which engine.
 
 - `tracks plugin add <git url>[@ref]`, or a local path while developing
   one; pinned to a commit.
+- A repository that holds several plugins installs one from its
+  subfolder: `tracks plugin add <git url>[@ref] --path <subfolder>`, or
+  `https://github.com/<owner>/<repo>/tree/<ref>/<subfolder>` (the ref
+  can't contain a `/` there; use `--path`). The plugin loads from
+  `<subfolder>/plugin.yaml`; the subfolder is kept with the plugin, so
+  `tracks plugin update` fetches the repository again and reloads the
+  same one, and only changes inside it count. The subfolder must be a
+  real folder inside the repository: `..`, absolute paths and symlinks
+  that leave it or lead into it are refused. Plugins from different
+  subfolders of one repository install side by side. The Plugins tab's
+  field takes the same forms (`<url> --path <subfolder>`).
 - The approval screen: the components, their permissions and hosts, the
   code's entry points, the MCP servers it ships and requires.
 - `tracks plugin update` shows the manifest's and the code's diff; a
