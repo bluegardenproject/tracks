@@ -95,6 +95,39 @@ The agent can run these, and so can you in a track's terminal:
 Agents announce a pull request with a line `TRACKS_PR_URL=<url>`; Station
 follows each PR until it's merged or closed.
 
+### Plugins
+
+`tracks plugin add <git url>` installs a plugin: trains and track types from a
+repository, pinned to a commit, after you approve what it asks for. To check
+one you're writing, `tracks plugin check <folder>...` runs the rules install
+follows; `--json` prints the results as JSON. Its exit code is 0 when every
+folder passes, 1 when one has problems, 2 on a usage error.
+
+A plugin repo's CI can run just the checker. Each release carries
+`tracks-plugin-check-<os>-<arch>`, a small program with the same arguments and
+output, and the repo has a GitHub Action around it: it downloads the checker
+from the release you name, verifies it against that release's `SHA256SUMS`, and
+checks every folder with a `plugin.yaml` (or the one in `path`). A plugin
+without a `README.md` fails.
+
+```yaml
+name: Plugin check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: bluegardenproject/tracks/actions/plugin-check@v3.20.0
+        with:
+          version: v3.20.0
+```
+
+Name a release that includes the action, and the same tag twice: the action
+doesn't pick `version` from its own ref. Linux and macOS runners are supported.
+
 ### Closing and coming back
 
 Close Tracks from Quick Access, or with `tracks stop`. The tracks stay: the

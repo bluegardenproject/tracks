@@ -1,0 +1,85 @@
+name: Check Tracks plugin
+description: >-
+  Checks Tracks plugins with tracks-plugin-check, the checker `tracks plugin check`
+  runs, taken from a Tracks release and verified against that release's SHA256SUMS.
+  A plugin without a README.md fails.
+
+inputs:
+  version:
+    description: The Tracks release to take tracks-plugin-check from, a tag such as v3.20.0.
+    required: true
+  path:
+    description: The plugin folder to check. Without it, every folder with a plugin.yaml.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check plugins
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        PLUGIN_PATH: ${{ inputs.path }}
+      run: |
+        set -euo pipefail
+
+        fail() { echo "::error::$*"; exit 1; }
+
+        [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
+          fail "version must be a Tracks release tag such as v3.20.0, not '$VERSION'"
+
+        case "$RUNNER_OS" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          *) fail "tracks-plugin-check has no build for $RUNNER_OS" ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) fail "tracks-plugin-check has no build for $RUNNER_ARCH" ;;
+        esac
+
+        asset="tracks-plugin-check-${os}-${arch}"
+        base="https://github.com/bluegardenproject/tracks/releases/download/${VERSION}"
+        dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tracks-plugin-check.XXXXXX")"
+        trap 'rm -r "$dir"' EXIT
+        bin="$dir/$asset"
+
+        curl -fsSL --retry 3 -o "$bin" "$base/$asset" ||
+          fail "could not download $asset from release $VERSION"
+        curl -fsSL --retry 3 -o "$dir/SHA256SUMS" "$base/SHA256SUMS" ||
+          fail "could not download SHA256SUMS from release $VERSION"
+
+        expected="$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1; exit }' "$dir/SHA256SUMS")"
+        [ -n "$expected" ] || fail "SHA256SUMS of release $VERSION does not list $asset"
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual="$(sha256sum "$bin" | awk '{ print $1 }')"
+        else
+          actual="$(shasum -a 256 "$bin" | awk '{ print $1 }')"
+        fi
+        [ "$expected" = "$actual" ] ||
+          fail "$asset does not match SHA256SUMS of release $VERSION (expected $expected, got $actual)"
+        chmod +x "$bin"
+
+        folders=()
+        if [ -n "$PLUGIN_PATH" ]; then
+          folders+=("$PLUGIN_PATH")
+        else
+          while IFS= read -r folder; do
+            folders+=("$folder")
+          done < <(find . -name plugin.yaml -not -path '*/.git/*' -not -path '*/node_modules/*' -exec dirname {} \; | sort)
+        fi
+        [ "${#folders[@]}" -gt 0 ] || fail "no plugin.yaml found"
+
+        status=0
+        for folder in "${folders[@]}"; do
+          echo "::group::$folder"
+          "$bin" -- "$folder" || status=1
+          if [ ! -f "$folder/README.md" ]; then
+            echo "::error::$folder has no README.md"
+            status=1
+          fi
+          echo "::endgroup::"
+        done
+        exit "$status"

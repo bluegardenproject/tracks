@@ -72,6 +72,41 @@ func TestLatestFromPicksPlatformAsset(t *testing.T) {
 	}
 }
 
+func TestReleaseWithPluginCheckAssetsKeepsTheTracksAsset(t *testing.T) {
+	const prefix = "tracks-plugin-check-"
+	suffix := strings.TrimPrefix(AssetName(), "tracks-")
+	digest := strings.Repeat("a", 64)
+	body := `{
+	  "tag_name": "v1.2.3",
+	  "assets": [
+	    {"name": "` + prefix + suffix + `", "browser_download_url": "https://example.test/checker"},
+	    {"name": "` + AssetName() + `", "browser_download_url": "https://example.test/mine"},
+	    {"name": "` + ChecksumsName + `", "browser_download_url": "https://example.test/sums"}
+	  ]
+	}`
+	sums := strings.Repeat("b", 64) + "  " + prefix + suffix + "\n" + digest + "  " + AssetName() + "\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/sums" {
+			_, _ = w.Write([]byte(sums))
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	rel, err := latestFrom(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatalf("latestFrom: %v", err)
+	}
+	if rel.AssetURL != "https://example.test/mine" {
+		t.Errorf("asset URL = %q, want the tracks asset", rel.AssetURL)
+	}
+	got, err := expectedDigest(context.Background(), srv.URL+"/sums", AssetName())
+	if err != nil || got != digest {
+		t.Errorf("digest of %s = %q, %v; want %q", AssetName(), got, err, digest)
+	}
+}
+
 func TestLatestFromNoAssetForPlatform(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"tag_name":"v1.2.3","assets":[{"name":"tracks-plan9-mips","browser_download_url":"https://example.test/x"}]}`))

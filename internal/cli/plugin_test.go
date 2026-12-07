@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/bluegardenproject/tracks/internal/plugincheck"
 )
 
 func TestApproveNeedsATerminal(t *testing.T) {
@@ -165,7 +167,7 @@ func TestPluginCheckJSON(t *testing.T) {
 	out, _, err := runPluginCheck("--json", good, bad)
 	assertExitCode(t, err, 1)
 
-	var results []pluginCheckResult
+	var results []plugincheck.Result
 	if err := json.Unmarshal([]byte(out), &results); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, out)
 	}
@@ -202,4 +204,22 @@ func TestPluginCheckUsageErrors(t *testing.T) {
 		_, _, err := runPluginCheck("--bogus", ".")
 		assertExitCode(t, err, 2)
 	})
+}
+
+func TestPluginCheckMatchesTheProgram(t *testing.T) {
+	good := filepath.Join("..", "plugin", "testdata", "acme")
+	bad := filepath.Join("..", "plugin", "testdata", "bad")
+	for _, args := range [][]string{{good}, {bad}, {good, bad}, {"--json", good, bad}, {bad, "--json"}, {}, {"--bogus", good}} {
+		out, _, err := runPluginCheck(args...)
+		var progOut, progErr bytes.Buffer
+		code := plugincheck.Main("tracks plugin check", args, &progOut, &progErr)
+		var exitErr *ExitError
+		want := 0
+		if errors.As(err, &exitErr) {
+			want = exitErr.Code
+		}
+		if code != want || progOut.String() != out {
+			t.Errorf("%v: program exits %d with %q, tracks plugin check exits %d with %q", args, code, progOut.String(), want, out)
+		}
+	}
 }

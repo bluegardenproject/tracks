@@ -20,6 +20,10 @@ build-all:
 	@CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-linux-arm64 .
 	@CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-darwin-amd64 .
 	@CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-darwin-arm64 .
+	@CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-plugin-check-linux-amd64 ./cmd/tracks-plugin-check
+	@CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-plugin-check-linux-arm64 ./cmd/tracks-plugin-check
+	@CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-plugin-check-darwin-amd64 ./cmd/tracks-plugin-check
+	@CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o dist/$(BINARY_NAME)-plugin-check-darwin-arm64 ./cmd/tracks-plugin-check
 	@# `tracks update` refuses an asset SHA256SUMS doesn't vouch for, so a
 	@# release cut by hand from here needs the same file the workflow writes.
 	@cd dist && if command -v sha256sum >/dev/null 2>&1; then \
