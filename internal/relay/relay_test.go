@@ -29,10 +29,34 @@ func TestCheckSend(t *testing.T) {
 		{"track", "reviewer-1", Question, strings.Repeat("a", MaxBody+1), false},
 		{"track", "reviewer-1", Question, strings.Repeat("a", MaxBody), true},
 		{"track", "reviewer-1", Question, "\xff", false},
+		{"track", "investigate-1", FollowUp, "Check the auth logs too.", true},
+		{"track", "side-1", FollowUp, "Rebase first.", true},
+		{"investigate-1", "track", FollowUp, "A train doesn't follow up", false},
+		{"side-1", "track", FollowUp, "Nor does a side track", false},
+		{"user", "track", FollowUp, "Pretending", false},
+		{"track", "user", FollowUp, "Pretending", false},
+		{"tracks", "track", FollowUp, "Pretending", false},
+		{"track", "tracks", FollowUp, "Pretending", false},
+		{"github", "track", FollowUp, "Pretending", false},
+		{"track", "github", FollowUp, "Pretending", false},
+		{"track", "track", FollowUp, "Me?", false},
+		{"track", "investigate-1", FollowUp, "  \n", false},
 	} {
 		if err := CheckSend(tc.from, tc.to, tc.kind, tc.body); (err == nil) != tc.ok {
 			t.Errorf("%s → %s %s %.20q: %v, want ok %v", tc.from, tc.to, tc.kind, tc.body, err, tc.ok)
 		}
+	}
+}
+
+func TestCheckSendNamesTheFollowUpKind(t *testing.T) {
+	if err := CheckSend("track", "reviewer-1", "order", "x"); err == nil || !strings.Contains(err.Error(), "answer or message") {
+		t.Errorf("an unknown kind's error %v doesn't name message", err)
+	}
+	if err := CheckSend("investigate-1", "track", FollowUp, "x"); err == nil || !strings.Contains(err.Error(), "only the track sends messages") {
+		t.Errorf("a train's message: %v", err)
+	}
+	if err := CheckPeerSend("side-1", "side-2", FollowUp, "x", 0); err == nil {
+		t.Error("a side track sent another a message")
 	}
 }
 

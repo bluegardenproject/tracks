@@ -281,6 +281,8 @@ func (c *checker) train(field string, comp Component, engines []string) {
 			switch {
 			case k == "notice":
 				c.add(f, "notices are Tracks' own; use %s", orList(Sends))
+			case k == "message":
+				c.add(f, "messages are the track's own; use %s", orList(Sends))
 			case !slices.Contains(Sends, k):
 				c.add(f, "%q isn't a kind of message; use %s", k, orList(Sends))
 			}

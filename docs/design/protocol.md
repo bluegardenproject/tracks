@@ -215,6 +215,11 @@ fields Tracks acts on:
   "body": "CI failed on lint: …" }
 ```
 
+- Kinds are `report`, `event`, `question` and `answer`, which a train may
+  declare in `relay.sends`, and `message`, the track's follow-up to a train
+  or side track, which only `@track` sends. A one-shot train that reported
+  stays in its pane: a `message` wakes it, and it answers with a new
+  report.
 - `outcome` sets the badge: no more parsing `REVIEW OUTCOME:` lines.
 - `refs` link PRs and https URLs in the Relay Station, where a plain click
   opens them, and feed overlap detection.

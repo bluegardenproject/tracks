@@ -87,7 +87,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 		Description: "Send a train or side track a message: to takes its handle, or a prefix only one of them " +
 			"has, such as reviewer. In a side track or train, to track sends to its track, and another side track's " +
 			"handle asks it a question or answers one, at most " + strconv.Itoa(relay.PairLimit) +
-			" messages between the two. kind is question, answer, report or event. outcome gives the message a " +
+			" messages between the two. kind is question, answer, report, event or message; message is the track's follow-up to a train or side track. outcome gives the message a " +
 			"short status: pass, blocked, done or needs-input. refs say what it's about: a PR's URL, #123 for a " +
 			"PR of the track's repo, a file's path in the repo, or an https URL; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
 			"reply_to names the question an answer answers, by its number: one asked of this track, to whoever " +
@@ -96,7 +96,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"to":   map[string]any{"type": "string", "description": "a handle, or a prefix only one has; track for a train's or side track's track"},
-				"kind": map[string]any{"type": "string", "enum": []string{"question", "answer", "report", "event"}},
+				"kind": map[string]any{"type": "string", "enum": []string{"question", "answer", "report", "event", "message"}},
 				"body": map[string]any{"type": "string", "description": "the message"},
 				"outcome": map[string]any{"type": "string", "enum": relay.Outcomes,
 					"description": "pass, blocked, done or needs-input"},

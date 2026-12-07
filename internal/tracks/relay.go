@@ -81,6 +81,10 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 		handles = append(handles, st.Side)
 	}
 	handle, err := train.Resolve(to, handles)
+	if err != nil && kind == relay.FollowUp {
+		return relay.Message{}, Problem(err.Error() + ": tracks relay who lists who's on the relay. " +
+			"A train whose pane is gone can't take messages: start a new one with tracks train start.")
+	}
 	if err != nil {
 		return relay.Message{}, Problem(err.Error() + ": tracks relay who lists who's on the relay.")
 	}
@@ -97,6 +101,8 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 	}
 	for _, tr := range trains {
 		switch {
+		case tr.Handle == handle && tr.Agent != train.Reviewer && kind == relay.FollowUp && s.agentExited(id, handle):
+			return relay.Message{}, Problem("@" + handle + "'s agent has exited, so it can't take messages: start a new train with tracks train start.")
 		case tr.Handle != handle || tr.ReadsRelay || tr.Agent.ReadsRelay():
 		case tr.Agent == train.Reviewer && kind == relay.Question && (outcome != "" || !refs.Empty()):
 			return relay.Message{}, Problem("The reviewer reads the question alone: send it without --outcome and --ref.")
@@ -111,6 +117,13 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 	}
 	draft.From, draft.To = relay.TrackHandle, handle
 	return s.addMessage(ctx, id, draft)
+}
+
+// agentExited reports whether train handle of track id has an agent that
+// exited, its pane left.
+func (s *Service) agentExited(id, handle string) bool {
+	r, err := s.Reviewers.Reviewer(id, handle)
+	return err == nil && r.Exited
 }
 
 // addMessage adds m, from an agent, to relay id, once the question it

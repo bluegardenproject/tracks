@@ -45,7 +45,7 @@ func newRelaySendCmd() *cobra.Command {
 			"prefix only one of them has, such as reviewer. In a side track, --to track sends to its main track, and " +
 			"another side track's handle asks it a question or answers one, at most " + strconv.Itoa(relay.PairLimit) +
 			" messages between the two. " +
-			"--kind is question, answer, report or event. --outcome gives the message a short status: pass, blocked, " +
+			"--kind is question, answer, report, event or message; message is the track's follow-up to a train or side track. --outcome gives the message a short status: pass, blocked, " +
 			"done or needs-input. --ref, once per ref, says what it's about: a PR's URL, #123 for a PR of the track's " +
 			"repo, a file's path in the repo, or an https URL; at most " + strconv.Itoa(relay.MaxRefs) + ". --reply-to names the " +
 			"question an answer answers, by its number: one asked of this track, on the relay the answer goes on, " +
@@ -77,7 +77,7 @@ func newRelaySendCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&to, "to", "", "a handle, or a prefix only one has; track for a side track's main track")
-	cmd.Flags().StringVar(&kind, "kind", "", "question, answer, report or event")
+	cmd.Flags().StringVar(&kind, "kind", "", "question, answer, report, event or message")
 	cmd.Flags().StringVar(&outcome, "outcome", "", "pass, blocked, done or needs-input")
 	cmd.Flags().StringArrayVar(&refs, "ref", nil, "a PR's URL, #123, a file's path in the repo, or an https URL; repeatable")
 	cmd.Flags().StringVar(&replyTo, "reply-to", "", "the number of the question an answer answers")

@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -170,5 +172,50 @@ func TestRelayReplyTo(t *testing.T) {
 	log, err := s.RelayLog(ctx, "a")
 	if err != nil || len(log) != 2 || log[0].ReplyTo != 0 || log[1].ReplyTo != q.ID {
 		t.Errorf("the log %+v, %v", log, err)
+	}
+}
+
+// The kind message came with a rebuilt table: what was on a relay
+// before stays, and a message may be kept now.
+func TestRelayMessageKindMigration(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "tracks.db")
+	db := rawDB(t, path)
+	all, err := steps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(names, func(e fs.DirEntry) bool { return e.Name() == "0038_relay_message_kind.sql" })
+	if at < 0 {
+		t.Fatal("the migration isn't there")
+	}
+	if err := migrate(ctx, db, path, all[:at]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO tracks (id, kind, name, engine, model, session_id, prompt, created_at) VALUES ('a', 'work', 'a', 'claude', '', '', '', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO relay_messages (track_id, sender, recipient, kind, body, at, outcome, refs, reply_to) "+
+		"VALUES ('a', 'reviewer-1', 'track', 'report', 'Fine.', 5, 'pass', '[\"x\"]', 3)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO relay_messages (track_id, sender, recipient, kind, body, at) VALUES ('a', 'track', 'w', 'message', 'x', 1)"); err == nil {
+		t.Fatal("a message was kept before the migration")
+	}
+	if err := migrate(ctx, db, path, all[:at+1]); err != nil {
+		t.Fatal(err)
+	}
+	var kind, outcome, refs string
+	var reply int
+	if err := db.QueryRowContext(ctx, "SELECT kind, outcome, refs, reply_to FROM relay_messages WHERE track_id = 'a'").Scan(&kind, &outcome, &refs, &reply); err != nil ||
+		kind != "report" || outcome != "pass" || refs != `["x"]` || reply != 3 {
+		t.Errorf("after the migration %q %q %q %d, %v; want the report as it was", kind, outcome, refs, reply, err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO relay_messages (track_id, sender, recipient, kind, body, at) VALUES ('a', 'track', 'w', 'message', 'x', 1)"); err != nil {
+		t.Errorf("a message isn't kept after the migration: %v", err)
 	}
 }

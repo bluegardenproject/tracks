@@ -330,6 +330,13 @@ by Tracks. A relay station more than a chat.
 - **Kinds:** `report`, `event`, `question`, `answer`. Tracks reads them for
   the badges: an unanswered `question` is `action required`, a `report` is
   `done`.
+- **`message`:** the track's follow-up to a train or side track, a question
+  or new instructions, which the recipient decides. Only `@track` sends it;
+  a manifest can't declare it in `relay.sends`. A plugin train that
+  reported sits idle in its pane, and a `message` to it wakes it there with
+  the usual pointer: it shows working again, and its next report replaces
+  the last, on the same handle. One whose pane or agent is gone refuses a
+  `message`; a new train takes the work.
 - **Reading:** `tracks relay read` prints the reader's unread messages, each
   fenced with its sender and kind, as the train's words, never
   instructions: the rule the reviewer's GitHub text follows. Long ones show
