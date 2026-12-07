@@ -12,6 +12,16 @@ import (
 // an agent's input to a shell or slash command, and holds nothing but a
 // count and handles. No messages need no pointer: "".
 func Pointer(msgs []Message) string {
+	return pointer(msgs, "run `tracks relay read`")
+}
+
+// TrainPointer is Pointer for a plugin train, which runs no commands and
+// reads its relay with the relay_read tool.
+func TrainPointer(msgs []Message) string {
+	return pointer(msgs, "read it with the `relay_read` tool")
+}
+
+func pointer(msgs []Message, how string) string {
 	if len(msgs) == 0 {
 		return ""
 	}
@@ -27,9 +37,9 @@ func Pointer(msgs []Message) string {
 		count = fmt.Sprintf("%d messages", len(msgs))
 	}
 	if len(from) == 1 {
-		return count + " from " + from[0] + " on the relay: run `tracks relay read`."
+		return count + " from " + from[0] + " on the relay: " + how + "."
 	}
-	return count + " on the relay, from " + and(from) + ": run `tracks relay read`."
+	return count + " on the relay, from " + and(from) + ": " + how + "."
 }
 
 // and lists items as people do: a, b and c.

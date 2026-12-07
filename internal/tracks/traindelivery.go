@@ -125,7 +125,7 @@ func (s *Service) wakeTrain(ctx context.Context, id string, run reviewerRunState
 		return err
 	}
 	_ = os.Remove(outcomePath)
-	if err := s.Reviewers.TypeReviewer(r.Pane, relay.Pointer(due)); err != nil {
+	if err := s.Reviewers.TypeReviewer(r.Pane, relay.TrainPointer(due)); err != nil {
 		_ = writeWhole(reportPath, string(report))
 		if len(outcome) > 0 {
 			_ = writeWhole(outcomePath, string(outcome))
