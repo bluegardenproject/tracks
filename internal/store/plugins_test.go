@@ -61,3 +61,21 @@ func TestPluginsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginSubdir(t *testing.T) {
+	tests := []struct {
+		p    Plugin
+		want string
+	}{
+		{Plugin{Name: "acme", Pinned: "abc", Dir: "/s/plugins/acme/abc"}, ""},
+		{Plugin{Name: "acme", Pinned: "abc", Dir: "/s/plugins/acme/abc/plugins/acme"}, "plugins/acme"},
+		{Plugin{Name: "acme", Pinned: "abc", Dir: "/s/plugins/acme/abc/x"}, "x"},
+		{Plugin{Name: "acme", Pinned: "abc", Dir: "/s/plugins/acme/abcd"}, ""},
+		{Plugin{Name: "acme", Local: true, Dir: "/s/plugins/acme/local"}, ""},
+	}
+	for _, tt := range tests {
+		if got := tt.p.Subdir(); got != tt.want {
+			t.Errorf("%+v.Subdir() = %q, want %q", tt.p, got, tt.want)
+		}
+	}
+}

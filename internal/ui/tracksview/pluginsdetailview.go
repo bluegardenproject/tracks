@@ -159,7 +159,7 @@ func (m Model) pluginEntryBody(e source.PluginEntry, width, height int) ([]strin
 	if e.Local {
 		lines = append(lines, m.wrap(theme.TextMuted, "Local: "+shortenHome(e.Source)+" (not pinned)", width)...)
 	} else {
-		src := plugins.Source{URL: e.Source, Ref: e.Ref, Path: e.Subdir}.String()
+		src := plugins.Source{URL: e.Source, Ref: e.Ref, Path: e.Subdir()}.String()
 		lines = append(lines, m.wrap(theme.TextMuted, fmt.Sprintf("%s  (%s)", src, shortCommit(e.Pinned)), width)...)
 	}
 	if e.LoadErr != nil {
