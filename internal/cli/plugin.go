@@ -422,7 +422,7 @@ func pluginSource(p store.Plugin) string {
 	if p.Local {
 		return p.Source
 	}
-	return plugins.Source{URL: p.Source, Ref: p.Ref, Path: p.Subdir}.String()
+	return plugins.Source{URL: p.Source, Ref: p.Ref, Path: p.Subdir()}.String()
 }
 
 func short(commit string) string {

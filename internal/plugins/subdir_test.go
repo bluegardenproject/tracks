@@ -60,7 +60,7 @@ func TestAddFromSubfolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := filepath.Join(s.Dir, "acme-planning", head)
-	if p.Dir != filepath.Join(root, "plugins", "acme") || p.Subdir != "plugins/acme" || p.Pinned != head || p.Source != "file://"+r {
+	if p.Dir != filepath.Join(root, "plugins", "acme") || p.Subdir() != "plugins/acme" || p.Pinned != head || p.Source != "file://"+r {
 		t.Errorf("installed %+v", p)
 	}
 	if _, err := os.Stat(filepath.Join(p.Dir, "briefs", "research.md")); err != nil {
@@ -71,11 +71,11 @@ func TestAddFromSubfolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Name != "other-plugin" || o.Subdir != "tools/other" || o.Dir != filepath.Join(s.Dir, "other-plugin", head, "tools", "other") {
+	if o.Name != "other-plugin" || o.Subdir() != "tools/other" || o.Dir != filepath.Join(s.Dir, "other-plugin", head, "tools", "other") {
 		t.Errorf("second plugin %+v", o)
 	}
 	list, err := s.List(ctx)
-	if err != nil || len(list) != 2 || list[0].Subdir != "plugins/acme" || list[1].Subdir != "tools/other" {
+	if err != nil || len(list) != 2 || list[0].Subdir() != "plugins/acme" || list[1].Subdir() != "tools/other" {
 		t.Fatalf("list %+v, %v", list, err)
 	}
 
@@ -101,7 +101,7 @@ func TestAddFromSubfolderAtRef(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Pinned != first || p.Ref != first || p.Subdir != "tools/other" {
+	if p.Pinned != first || p.Ref != first || p.Subdir() != "tools/other" {
 		t.Errorf("installed %+v", p)
 	}
 }
@@ -126,7 +126,7 @@ func TestUpdateKeepsSubfolder(t *testing.T) {
 	if c.Ask || len(c.Code) > 0 || c.ManifestDiff != "" || c.To != elsewhere || got.Pinned != elsewhere {
 		t.Errorf("a change outside the subfolder: %+v, %+v", c, got)
 	}
-	if got.Subdir != "plugins/acme" || got.Dir != filepath.Join(s.Dir, "acme-planning", elsewhere, "plugins", "acme") {
+	if got.Subdir() != "plugins/acme" || got.Dir != filepath.Join(s.Dir, "acme-planning", elsewhere, "plugins", "acme") {
 		t.Errorf("after update %+v", got)
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir, "acme-planning", p.Pinned)); !errors.Is(err, fs.ErrNotExist) {
@@ -251,7 +251,7 @@ func TestAddNormalisesSubfolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Subdir != "plugins/acme" || filepath.Base(filepath.Dir(p.Dir)) != "plugins" {
+	if p.Subdir() != "plugins/acme" || filepath.Base(filepath.Dir(p.Dir)) != "plugins" {
 		t.Errorf("installed %+v", p)
 	}
 	if c, err := s.Update(ctx, "acme-planning", func(Change) (bool, error) { return true, nil }); err != nil || !c.Current {

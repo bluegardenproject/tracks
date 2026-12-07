@@ -110,7 +110,7 @@ func (s Service) Add(ctx context.Context, src Source, approve func(Proposal) (bo
 	if err != nil {
 		return store.Plugin{}, err
 	}
-	p := store.Plugin{Name: m.Name, Source: src.URL, Ref: src.Ref, Pinned: commit, Subdir: src.Path,
+	p := store.Plugin{Name: m.Name, Source: src.URL, Ref: src.Ref, Pinned: commit,
 		Dir: filepath.Join(root, filepath.FromSlash(src.Path)), Enabled: true}
 	return s.record(ctx, p, approval)
 }
@@ -163,7 +163,7 @@ func (s Service) record(ctx context.Context, p store.Plugin, a plugin.Approval) 
 	p.Approved = string(approved)
 	added, err := s.Store.AddPlugin(ctx, p)
 	if err != nil {
-		_ = os.RemoveAll(clonePath(p.Dir, p.Subdir))
+		_ = os.RemoveAll(clonePath(p.Dir, p.Subdir()))
 		if errors.Is(err, store.ErrNameTaken) {
 			return store.Plugin{}, fmt.Errorf("%s is installed already; run tracks plugin update %s", p.Name, p.Name)
 		}

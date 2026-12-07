@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -15,8 +17,7 @@ type Plugin struct {
 	Local  bool   // linked from Source, never pinned
 	Ref    string // the branch, tag or commit asked for; "" for the remote's default
 	Pinned string // the commit installed; "" for a local plugin
-	Subdir string // the plugin's folder in the repository, slash-separated; "" for its root
-	Dir    string // where the plugin's folder is installed: in the repository's clone, under Subdir
+	Dir    string // where the plugin's folder is installed: for a plugin in a repository's subfolder, in the clone's, <name>/<commit>/<subfolder>
 	// Enabled plugins are offered to tracks; disabled ones stay
 	// installed.
 	Enabled bool
@@ -29,7 +30,27 @@ type Plugin struct {
 	UpdatedAt   time.Time
 }
 
-const pluginColumns = "id, name, source, local, ref, pinned, subdir, dir, enabled, approved, settings, installed_at, updated_at"
+// Subdir is the plugin's folder in its repository, slash-separated, read
+// from where it's installed; "" for a plugin at the repository's root,
+// or a local one.
+func (p Plugin) Subdir() string {
+	if p.Local || p.Pinned == "" {
+		return ""
+	}
+	sep := string(filepath.Separator)
+	marker := sep + p.Name + sep + p.Pinned
+	i := strings.Index(p.Dir, marker)
+	if i < 0 {
+		return ""
+	}
+	rest := p.Dir[i+len(marker):]
+	if rest != "" && !strings.HasPrefix(rest, sep) {
+		return ""
+	}
+	return filepath.ToSlash(strings.TrimPrefix(rest, sep))
+}
+
+const pluginColumns = "id, name, source, local, ref, pinned, dir, enabled, approved, settings, installed_at, updated_at"
 
 // Plugins lists the installed plugins by name.
 func (s *Store) Plugins(ctx context.Context) ([]Plugin, error) {
@@ -63,8 +84,8 @@ func (s *Store) Plugin(ctx context.Context, name string) (Plugin, error) {
 func (s *Store) AddPlugin(ctx context.Context, p Plugin) (Plugin, error) {
 	now := time.Now().UnixMilli()
 	_, err := s.db.ExecContext(ctx,
-		"INSERT INTO plugins (name, source, local, ref, pinned, subdir, dir, enabled, approved, installed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		p.Name, p.Source, p.Local, p.Ref, p.Pinned, p.Subdir, p.Dir, p.Enabled, p.Approved, now, now)
+		"INSERT INTO plugins (name, source, local, ref, pinned, dir, enabled, approved, installed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		p.Name, p.Source, p.Local, p.Ref, p.Pinned, p.Dir, p.Enabled, p.Approved, now, now)
 	if err != nil {
 		return Plugin{}, constraint(err)
 	}
@@ -120,7 +141,7 @@ func affected(res sql.Result, err error) error {
 func scanPlugin(row scanner) (Plugin, error) {
 	var p Plugin
 	var installed, updated int64
-	err := row.Scan(&p.ID, &p.Name, &p.Source, &p.Local, &p.Ref, &p.Pinned, &p.Subdir, &p.Dir, &p.Enabled, &p.Approved, &p.Settings, &installed, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Source, &p.Local, &p.Ref, &p.Pinned, &p.Dir, &p.Enabled, &p.Approved, &p.Settings, &installed, &updated)
 	p.InstalledAt, p.UpdatedAt = time.UnixMilli(installed), time.UnixMilli(updated)
 	return p, err
 }
