@@ -114,6 +114,13 @@ A plugin's train can read the plugin's own folder, so it can ship files for its
 brief to point to, such as `reference/` or `scripts/`, which the train reads
 only when it needs them. It can read there, not write.
 
+A train's `requires_mcp` names the MCP servers it needs from you, by the name
+`claude mcp list` prints, such as `datadog` or a claude.ai connector like
+`Mixpanel EU MCP (For Agent Intent & Platform)`. The `claude.ai ` prefix is
+optional, case and repeated spaces don't matter, and two connectors of one
+product (Mixpanel US and EU) are told apart by their full names. The train gets
+only the servers it names.
+
 A plugin repo's CI can run just the checker. Each release carries
 `tracks-plugin-check-<os>-<arch>`, a small program with the same arguments and
 output, and the repo has a GitHub Action around it: it downloads the checker

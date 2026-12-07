@@ -344,9 +344,10 @@
           "$ref": "#/$defs/relay"
         },
         "requires_mcp": {
-          "description": "User-configured MCP servers this train requires.",
+          "description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists.",
           "items": {
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9]([A-Za-z0-9 ._()\u0026-]*[A-Za-z0-9._()\u0026-])?$",
             "type": "string"
           },
           "type": "array"

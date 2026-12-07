@@ -29,6 +29,9 @@ func TestCheck(t *testing.T) {
 		says   string
 	}{
 		{"valid", func(*Manifest) {}, "", ""},
+		{"requires_mcp connector", func(m *Manifest) {
+			m.Components[1].RequiresMCP = []string{"Mixpanel", "Mixpanel EU MCP (For Agent Intent & Platform)", "datadog", "my-server_1.x", strings.Repeat("a", 100)}
+		}, "", ""},
 		{"no protocol", func(m *Manifest) { m.Protocol = Version{} }, "protocol", "is missing"},
 		{"other major", func(m *Manifest) { m.Protocol = Version{Major: 2, Set: true} }, "protocol", "speaks protocol 1 only"},
 		{"no name", func(m *Manifest) { m.Name = "" }, "name", "is missing"},
@@ -85,7 +88,15 @@ func TestCheck(t *testing.T) {
 		{"host with scheme", func(m *Manifest) { m.Components[1].Hosts = []string{"https://x.com"} }, "components[1].hosts[0]", "isn't a host name"},
 		{"host wildcard inside", func(m *Manifest) { m.Components[1].Hosts = []string{"a.*.com"} }, "components[1].hosts[0]", "isn't a host name"},
 		{"mcp outside", func(m *Manifest) { m.Components[1].MCP = []string{"../srv"} }, "components[1].mcp[0]", "inside"},
-		{"requires_mcp", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"my server"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"my$server"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp quote", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"my 'server'"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp colon", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a: b"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp newline", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a\nb"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp tab", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a\tb"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp leading space", func(m *Manifest) { m.Components[1].RequiresMCP = []string{" a"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp trailing space", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a "} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp empty", func(m *Manifest) { m.Components[1].RequiresMCP = []string{""} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp long", func(m *Manifest) { m.Components[1].RequiresMCP = []string{strings.Repeat("a", 101)} }, "components[1].requires_mcp[0]", "longer than 100"},
 		{"sends notice", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"notice"} }, "components[1].relay.sends[0]", "Tracks' own"},
 		{"sends message", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"message"} }, "components[1].relay.sends[0]", "the track's own"},
 		{"sends unknown", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"shout"} }, "components[1].relay.sends[0]", "isn't a kind of message"},
