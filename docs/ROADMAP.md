@@ -9,34 +9,35 @@ the v2.0.0 release; git history keeps them.
 - **Backends and repo config** ([docs/design/backends.md](design/backends.md)):
   a checked-in `.tracks/config.yaml`, named ports, proxy groups, Scala, Python
   and TypeScript services next to frontends. Steps 0–9, one PR each.
-- **Reviews** ([docs/design/review.md](design/review.md)): steps 1–9 are
-  built: a reviewer on any engine and model in a train's session, a review packet
-  built by Tracks, code-owner scope, likelihood and confidence per finding.
-  Open: the verify pass (step 10) and calibration (step 11).
-- **Trains** ([docs/design/trains.md](design/trains.md)): read-only agents a
-  track hands tasks to, on the track's Platform, talking through Tracks'
-  relay. Steps 1–8 (the Platform, the overlay, Collect messages), 9a, 10
-  and 11 are built, 9b in review; v1 has the Reviewer as its only train.
-  Phase 2: side tracks, child
-  tracks a main track orchestrates to write code in parallel, on its
-  relay, grouped under it in the Station; the main track starts, lists and
-  ends them (`tracks side new|list|end`). Phase 3: autonomous side tracks,
-  handled by the main track alone; the user decides only what's theirs.
-  Steps 1 (side tracks' states wake the main track, `tracks side
-  restart`), 2 (ending a side track when its PR merges), 3 (a decision
-  inbox) and 5 (checks Tracks runs) are built, in 3.12.0. Step 4, merge
-  plans, is being built.
+- **Reviews** ([docs/design/review.md](design/review.md)): steps 1–9 and 12
+  are built. A new review starts a fresh reviewer; questions go to the
+  existing one (`tracks review --ask`). Open: the verify pass (step 10) and
+  calibration (step 11), which wait for testing and discussion.
+- **Trains** ([docs/design/trains.md](design/trains.md)): v1, the side
+  tracks (Phase 2) and Phase 3 are built: the Platform, the Relay Station,
+  GitHub's events on the relay, side tracks stacked and grouped under their
+  main track (folded in Station), the decision inbox, checks Tracks runs,
+  merge plans, models for side tracks, and attached PRs (`tracks pr attach`,
+  `tracks side new --pr`). What continues is in the Agent protocol below.
+  Maybe: the notifications endpoint to poll GitHub early, if a minute
+  proves slow.
 - **Agent protocol (v2)** ([docs/design/protocol.md](design/protocol.md)):
-  planning. Decided 2026-11-27: plugins as packages of `train` and `track`
-  components in a `tracks-plugins` repo, code in declared slots, a Plugins
-  tab, and Tracks' MCP server first, as the gateway to plugins' own MCP
-  servers. A spike showed Cursor takes it through its plugin folder.
-  Next: the server; the envelope and the plugin store alongside. The
-  order is in protocol.md, "Order".
-- **GitHub on the relay** (in [trains](design/trains.md), Phase 2):
-  `@github`'s events (merged, closed, conflicts, CI failed, new review
-  threads) wake the track's agent, from one GraphQL query a poll. Maybe:
-  the notifications endpoint to poll early, if a minute proves slow.
+  plugins as packages of `train` and `track` components, in a
+  `tracks-plugins` repo; Tracks' MCP server first. Built: the MCP server
+  (relay, proxy, panes, checks, merge plans, PRs), the envelope's `outcome`
+  and `refs`, the plugin store and manifest, the Plugins tab, settings with
+  descriptions, `tracks plugin check` and the manifest's JSON Schema, and
+  plugin trains: `train_start`, read-only, `requires_mcp`, Claude only.
+  The order is in protocol.md, "Order".
+  - **In progress:** plugin train follow-ups (a `message` relay kind wakes
+    an idle plugin train); passing an agent's first prompt through a file
+    instead of the command line; installing a plugin from a subfolder of a
+    repo; CI runs no longer cancelled by PR edits.
+  - **Next:** programmable messages (step 7: deferred delivery and leases
+    first, then the user's gates), design first; plugin track types (the
+    second half of step 4); the MCP gateway, context providers and event
+    handlers (step 5); the first plugins (step 6): an investigator exists
+    in `tracks-plugins`; a research agent and a watcher are left.
 - **Cursor with a model that's gone:** Cursor refuses an unknown `--model`
   and exits, where Claude Code falls back to the organisation's default and
   warns. Tracks no longer checks models itself, so a track on a gone Cursor
@@ -65,6 +66,11 @@ the v2.0.0 release; git history keeps them.
   release). An option: record applied migrations by name in a table,
   carrying over today's databases by their count; `0025` already exists
   twice. The cheaper alternative: number migrations when they merge.
+- **`tracks relay show` needs a message number**, and there's no way to
+  list the messages already read, so an old one is hard to find again.
+- **A plugin extending another** (reuse a public plugin's brief with a
+  private addition), only if copying hurts.
+- **A train's report with a small chart**, later.
 - **Sandboxing plugins' code and command-running trains** (discussion):
   dropped for v2's plugins; see protocol.md, "Not in scope, yet", with
   [Sandcat](https://sandcat.virtuslab.com/latest/index.html) as an option.
