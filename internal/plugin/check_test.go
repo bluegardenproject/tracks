@@ -115,9 +115,9 @@ func TestCheck(t *testing.T) {
 
 func TestCheckNewerMinorWarns(t *testing.T) {
 	m := valid()
-	m.Protocol = Version{Major: 1, Minor: 3, Set: true}
+	m.Protocol = Version{Major: 1, Minor: 4, Set: true}
 	warnings, problems := Check(m)
-	if len(problems) > 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "protocol 1.3") {
+	if len(problems) > 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "protocol 1.4") {
 		t.Errorf("warnings %q, problems %v", warnings, problems)
 	}
 }

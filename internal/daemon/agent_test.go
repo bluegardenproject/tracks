@@ -103,7 +103,7 @@ func TestTrainTokenRestrictions(t *testing.T) {
 	trainClient := rpc.Client{Socket: c.Paths.Socket, Token: trainToken}
 	var p tracks.Problem
 	// A train's token cannot start another train or ask the user.
-	if _, err := trainClient.TrainStart(ctx, "a", "datadog/investigate", "loop"); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
+	if _, err := trainClient.TrainStart(ctx, "a", "datadog/investigate", "loop", ""); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
 		t.Errorf("TrainStart with train token = %v; want refused", err)
 	}
 	if _, err := trainClient.Servers(ctx, "a"); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {

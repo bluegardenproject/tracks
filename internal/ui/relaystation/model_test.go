@@ -293,3 +293,27 @@ func TestShowsAttachedPRsAsWatching(t *testing.T) {
 		t.Errorf("expected (watching) in output:\n%s", out)
 	}
 }
+
+func TestAPluginTrainsLabelShowsBesideItsHandle(t *testing.T) {
+	log := Loaded{
+		Messages: []relay.Message{
+			{ID: 1, From: relay.TrackHandle, To: "daily-errors", Kind: relay.Question, Body: "Which service?", At: now},
+			{ID: 2, From: "daily-errors", To: relay.TrackHandle, Kind: relay.Report, Body: "checkout.", At: now},
+			{ID: 3, From: "reviewer-1", To: relay.TrackHandle, Kind: relay.Report, Body: "Fine.", At: now},
+		},
+		Labels: map[string]string{"daily-errors": "[Acme Logs] daily errors"},
+	}
+	out := plain(run(100, 30, log))
+	for _, want := range []string{
+		"@track → @daily-errors [Acme Logs] daily errors  question",
+		"@daily-errors [Acme Logs] daily errors → @track  report",
+		"@reviewer-1 → @track  report",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if without := plain(run(100, 30, Loaded{Messages: log.Messages})); strings.Contains(without, "Acme Logs") {
+		t.Errorf("a label shows without one given:\n%s", without)
+	}
+}

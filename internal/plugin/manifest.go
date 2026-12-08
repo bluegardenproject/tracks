@@ -21,7 +21,7 @@ const File = "plugin.yaml"
 // The protocol version this Tracks speaks.
 const (
 	ProtocolMajor = 1
-	ProtocolMinor = 2
+	ProtocolMinor = 3
 )
 
 // Engines a plugin may name; a manifest without engines is for all of
@@ -36,11 +36,24 @@ const (
 
 // Manifest is a plugin's plugin.yaml.
 type Manifest struct {
-	Protocol   Version     `yaml:"protocol"`
-	Name       string      `yaml:"name"`
-	Engines    []string    `yaml:"engines,omitempty"`
-	Settings   []Setting   `yaml:"settings,omitempty"`
-	Components []Component `yaml:"components"`
+	Protocol Version `yaml:"protocol"`
+	Name     string  `yaml:"name"`
+	// DisplayName is how people see the plugin: one line, up to
+	// MaxDisplayName characters, any case and spaces (protocol 1.3). Without
+	// it, the name.
+	DisplayName string      `yaml:"display_name,omitempty"`
+	Engines     []string    `yaml:"engines,omitempty"`
+	Settings    []Setting   `yaml:"settings,omitempty"`
+	Components  []Component `yaml:"components"`
+}
+
+// Label is the plugin as people see it: its display name, its name
+// without one.
+func (m Manifest) Label() string {
+	if d := strings.TrimSpace(m.DisplayName); d != "" {
+		return d
+	}
+	return m.Name
 }
 
 // Version is the protocol a manifest is written for, major.minor; a

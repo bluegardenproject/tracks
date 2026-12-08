@@ -45,6 +45,13 @@ const maxDescription = 200
 // description.
 const descriptionMinor = 2
 
+// MaxDisplayName is the longest display name, in characters.
+const MaxDisplayName = 32
+
+// displayNameMinor is the protocol minor that introduced the display
+// name.
+const displayNameMinor = 3
+
 // ValidName reports whether name can be a plugin's or a component's:
 // it names folders and relay handles.
 func ValidName(name string) bool { return len(name) <= maxName && nameRE.MatchString(name) }
@@ -64,6 +71,7 @@ func Check(m Manifest) ([]string, Problems) {
 	c := &checker{}
 	c.protocol(m.Protocol)
 	c.name("name", m.Name)
+	c.line("display_name", m.DisplayName, MaxDisplayName, displayNameMinor, m.Protocol)
 	c.engines(m.Engines)
 	c.settings(m.Settings, m.Protocol)
 	c.components(m)
@@ -135,6 +143,13 @@ func (c *checker) settings(settings []Setting, v Version) {
 // and only in a manifest written for protocol 1.2 or later, since older
 // Tracks refuse the field.
 func (c *checker) description(field, d string, v Version) {
+	c.line(field, d, maxDescription, descriptionMinor, v)
+}
+
+// line checks an optional field that is one line of plain text of up to
+// limit characters, and only in a manifest written for protocol 1.minor
+// or later, since older Tracks refuse the field.
+func (c *checker) line(field, d string, limit, minor int, v Version) {
 	switch {
 	case d == "":
 		return
@@ -142,11 +157,11 @@ func (c *checker) description(field, d string, v Version) {
 		c.add(field, "is blank; write a line of text or leave it out")
 	case strings.ContainsFunc(d, unicode.IsControl):
 		c.add(field, "should be one line of plain text, without line breaks or control characters")
-	case utf8.RuneCountInString(d) > maxDescription:
-		c.add(field, "is %d characters; keep it to %d or fewer", utf8.RuneCountInString(d), maxDescription)
+	case utf8.RuneCountInString(d) > limit:
+		c.add(field, "is %d characters; keep it to %d or fewer", utf8.RuneCountInString(d), limit)
 	}
-	if v.Set && v.Major == ProtocolMajor && v.Minor < descriptionMinor {
-		c.add(field, "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, descriptionMinor, v)
+	if v.Set && v.Major == ProtocolMajor && v.Minor < minor {
+		c.add(field, "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, minor, v)
 	}
 }
 

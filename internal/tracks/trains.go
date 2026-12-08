@@ -41,7 +41,11 @@ func (s *Service) Trains(ctx context.Context, id string) ([]train.Train, error) 
 	if err != nil {
 		return nil, err
 	}
-	return s.reviewerTrains(id, runs), nil
+	recs, err := s.trainRecords(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.reviewerTrains(id, runs, recs), nil
 }
 
 // reviewerRunState is what a train's pane and run say of it.
@@ -91,11 +95,14 @@ func (s *Service) reviewerRuns(id string, panes []ReviewerState) ([]reviewerRunS
 	return out, nil
 }
 
-// reviewerTrains are track id's trains from its trains' runs.
-func (s *Service) reviewerTrains(id string, runs []reviewerRunState) []train.Train {
+// reviewerTrains are track id's trains from its trains' runs, named from
+// their records recs by handle.
+func (s *Service) reviewerTrains(id string, runs []reviewerRunState, recs map[string]store.TrainRecord) []train.Train {
 	var out []train.Train
 	for _, run := range runs {
 		if tr, ok := s.reviewerTrain(id, run); ok {
+			rec := recs[tr.Handle]
+			tr.Plugin, tr.Title = rec.DisplayName, rec.Title
 			out = append(out, tr)
 		}
 	}

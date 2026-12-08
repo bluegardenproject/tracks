@@ -60,8 +60,9 @@ programmable messages are still ideas. Built on the relay and the trains of
 A plugin is a folder with a `plugin.yaml`:
 
 ```yaml
-protocol: 1.2                   # Tracks refuses another major, warns on a newer minor
+protocol: 1.3                   # Tracks refuses another major, warns on a newer minor
 name: acme-planning
+display_name: Acme Planning     # optional, protocol 1.3
 engines: [claude, cursor]       # for engine assets; omitted means both
 settings:                       # drawn in the Plugins tab
   - name: adr_dir
@@ -97,6 +98,13 @@ user only; trains never see it. A manifest that uses it must say `protocol:
 1.2` or later, because an older Tracks refuses fields it doesn't know. When
 a manifest is written for a newer minor than this Tracks speaks and holds
 a field it doesn't know, the error says the plugin needs a newer Tracks.
+
+The plugin's `display_name` (protocol 1.3) is how people see the plugin
+next to its trains: one line, up to 32 characters, any case and spaces
+(`Acme Logs`). Without it, the plugin's `name`. It is not part of
+what the user approves, so changing it asks for nothing again. A train's
+label is `[<display name>] <title>`; see "Handles and labels" in
+[trains.md](trains.md).
 
 ### Code in plugins
 
@@ -156,7 +164,8 @@ downloads it, checks it against the release's `SHA256SUMS`, runs it on each
 plugin and fails a plugin without a `README.md`.
 
 It also reports a setting's `description` that is blank, runs over
-200 characters, spans lines, or sits in a manifest older than protocol 1.2.
+200 characters, spans lines, or sits in a manifest older than protocol 1.2,
+and the same for `display_name` (32 characters, protocol 1.3).
 
 Exit codes: `0` when every folder passes, `1` when any has problems, `2`
 on usage errors.
@@ -181,13 +190,14 @@ The relay stays a star per track; plugins add no rules:
 
 | Part | On the relay as | Rules |
 |---|---|---|
-| A `train` component | An instance with its own handle (`research-123`), as the reviewer | Sends to its track, reads what's addressed to it; its identity comes from its MCP token |
+| A `train` component | An instance with its own handle (`daily-errors`, from the title its track gave it), as the reviewer | Sends to its track, reads what's addressed to it; its identity comes from its MCP token |
 | A `track` component | A track like any other, with its own relay | As work and plan tracks, side tracks included |
 | Code | Nothing of its own: a handler returns an envelope, which Tracks checks against the manifest and posts under the instance's handle | The kinds and recipients the manifest's `relay` declares |
 
 Messages to and from plugins are data: fenced for agents, plain JSON for
 code, never instructions. The Relay Station shows a plugin's messages as
-any other's, with the plugin's name beside the handle.
+any other's, with the train's label (`[Acme Logs] daily errors`) beside
+the handle.
 
 ### The first plugins
 
@@ -447,7 +457,9 @@ across its versions.
 4. On 3: a registry of train kinds and one of track types, in place of
    the hard-coded `train.Reviewer` and `track.Kinds`.
    - Built (train kinds): `defaults` on train components (protocol 1.1);
-     an optional `description` on settings (protocol 1.2);
+     an optional `description` on settings (protocol 1.2); an optional
+     `display_name` on the plugin (protocol 1.3), and a `title` on
+     `train_start`, for readable train labels and handles;
      `train.Registry` combining the built-in reviewer with enabled,
      approved plugins' `<plugin>/<train>` components; `tracks train start`
      and the `train_start` MCP tool (track agents only); Claude-only

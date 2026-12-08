@@ -59,7 +59,7 @@ func NewHandle(prefix string, taken func(string) bool) (string, error) {
 
 // Resolve is the handle among handles that name means: the one it is,
 // or the one whose prefix it is when only one has it, as `reviewer` for
-// reviewer-527192. A leading @, as messages show handles, is dropped.
+// reviewer-527192 and `investigate` for investigate-2. A leading @, as messages show handles, is dropped.
 func Resolve(name string, handles []string) (string, error) {
 	name = strings.TrimPrefix(name, "@")
 	if slices.Contains(handles, name) {
@@ -81,7 +81,7 @@ func Resolve(name string, handles []string) (string, error) {
 }
 
 func isNumber(s string) bool {
-	if len(s) != handleDigits {
+	if s == "" {
 		return false
 	}
 	for _, c := range s {

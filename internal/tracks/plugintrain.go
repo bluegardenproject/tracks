@@ -29,6 +29,8 @@ type TrainStartRequest struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	Task string `json:"task"`
+	// Title names what the train is for; "" for none.
+	Title string `json:"title,omitempty"`
 }
 
 // TrainStarted is the train StartTrain started.
@@ -128,6 +130,10 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if strings.TrimSpace(req.Task) == "" {
 		return TrainStarted{}, Problem("A train needs a task.")
 	}
+	title := strings.TrimSpace(req.Title)
+	if err := train.CheckTitle(title); err != nil {
+		return TrainStarted{}, Problem(err.Error() + ".")
+	}
 	kind, stored, err := s.lookupPluginTrain(ctx, req.Kind)
 	if err != nil {
 		return TrainStarted{}, err
@@ -160,21 +166,26 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 
 	s.reviewMu.Lock()
 	defer s.reviewMu.Unlock()
-	handle, err := s.newPluginTrainHandle(t.ID, kind.Prefix())
+	handle, err := s.newTitledHandle(ctx, t.ID, kind.Prefix(), title)
 	if err != nil {
 		return TrainStarted{}, err
 	}
-	dir := s.trainDir(t.ID, handle)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	rec := store.TrainRecord{Track: t.ID, Handle: handle, Kind: kind.Name, Title: title, DisplayName: kind.Display, At: s.now()}
+	if err := s.Store.AddTrain(ctx, rec); err != nil {
 		return TrainStarted{}, err
 	}
+	dir := s.trainDir(t.ID, handle)
 	opened := false
 	defer func() {
 		if !opened {
+			_ = s.Store.DropTrain(context.WithoutCancel(ctx), t.ID, handle)
 			_ = s.Store.DropTrainToken(context.WithoutCancel(ctx), t.ID, handle)
 			_ = os.RemoveAll(dir)
 		}
 	}()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return TrainStarted{}, err
+	}
 	run := newRun()
 	token := agents.NewToken()
 	if err := s.Store.SetTrainToken(ctx, t.ID, handle, agents.HashToken(token)); err != nil {
@@ -247,26 +258,6 @@ func (s *Service) listMCP(ctx context.Context, program string) ([]agents.MCPServ
 		return s.ListMCP(ctx, program)
 	}
 	return agents.ListMCP(ctx, program, filepath.Join(s.HooksDir, "mcp-probe"))
-}
-
-// newPluginTrainHandle allocates a handle for a new plugin train on
-// track id, avoiding handles currently in use or on disk. The caller
-// holds s.reviewMu.
-func (s *Service) newPluginTrainHandle(id, prefix string) (string, error) {
-	states, err := s.trainStates(id, "")
-	if err != nil {
-		return "", err
-	}
-	taken := map[string]bool{}
-	for _, st := range states {
-		taken[st.Handle] = true
-	}
-	if panes, err := s.Reviewers.Reviewers(); err == nil {
-		for _, r := range panes[id] {
-			taken[r.Handle] = true
-		}
-	}
-	return train.NewHandle(prefix, func(h string) bool { return taken[h] })
 }
 
 func trainWorkdir(t track.Track) string {

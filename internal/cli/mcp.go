@@ -64,6 +64,9 @@ type mcpEnv struct {
 	Reviewer            bool
 }
 
+// trainTitleHelp describes train_start's title to the agent.
+const trainTitleHelp = `a short name for what this train is for, with the ticket key when there is one, such as "daily errors" or "LIVE-12345 bug report"; give one each time`
+
 // mcpTools are the tools for env's agent, which reach the daemon on
 // socket and the track's window on tmuxSocket: none without a token,
 // nor for a reviewer, which has no relay of its own to write to. A
@@ -170,23 +173,24 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			Name: "train_start",
 			Description: "Start a plugin train on this track, in a hidden tmux session of its own. kind names an " +
 				"enabled plugin's train as <plugin>/<train> (e.g. datadog/investigate). task is what the train should " +
-				"do; its report arrives on the relay. Only a track's agent may start trains.",
+				"do; its report arrives on the relay. Only a track's agent may start trains. Give each train a title.",
 			Schema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"kind": map[string]any{"type": "string", "description": "plugin train kind as <plugin>/<train>"},
-					"task": map[string]any{"type": "string", "description": "the task for the train"},
+					"kind":  map[string]any{"type": "string", "description": "plugin train kind as <plugin>/<train>"},
+					"task":  map[string]any{"type": "string", "description": "the task for the train"},
+					"title": map[string]any{"type": "string", "description": trainTitleHelp},
 				},
 				"required": []string{"kind", "task"},
 			},
 			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
 				var a struct {
-					Kind, Task string
+					Kind, Task, Title string
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return "", err
 				}
-				started, err := client.TrainStart(ctx, id, a.Kind, a.Task)
+				started, err := client.TrainStart(ctx, id, a.Kind, a.Task, a.Title)
 				if err != nil {
 					return "", err
 				}

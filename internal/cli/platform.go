@@ -76,7 +76,7 @@ func platformEntries(trains []rpc.Train, err error) ([]uiplatform.Entry, error) 
 	}
 	out := make([]uiplatform.Entry, len(trains))
 	for i, t := range trains {
-		out[i] = uiplatform.Entry{Handle: t.Handle, Status: train.StatusOf(t.StatusID), Outcome: train.StatusOf(t.OutcomeID), Held: t.Held}
+		out[i] = uiplatform.Entry{Handle: t.Handle, Label: t.Label, Status: train.StatusOf(t.StatusID), Outcome: train.StatusOf(t.OutcomeID), Held: t.Held}
 	}
 	return out, nil
 }

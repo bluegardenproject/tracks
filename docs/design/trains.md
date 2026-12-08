@@ -303,8 +303,11 @@ by Tracks. A relay station more than a chat.
     starts: `reviewer-527192`. A new review is a new handle, so the Relay
     Station keeps an old reviewer's messages apart. The prefix is set per
     agent in Settings → Trains (agents), its agent's name by default.
+  - A plugin train's handle is made from its title, not random digits;
+    see "Handles and labels" below.
   - `--to` and `tracks train end` take a handle, or a prefix only one of
-    the track's trains has (`reviewer`); with two, Tracks names both.
+    the track's trains has (`reviewer`, or `investigate` for
+    `investigate-2`); with two, Tracks names both.
   - Notices come from **`tracks`**, Tracks itself.
 - **Tracks stamps the sender.** In v1 the only sender running commands is
   the track's agent, named by `$TRACKS_ID`; Tracks posts for the reviewer,
@@ -318,6 +321,35 @@ by Tracks. A relay station more than a chat.
 - **Who's on the platform.** `tracks relay who` lists the track's handles:
   each one's agent, the first line of its task and its status. Each train's
   brief says other trains may be there and how to list them.
+- **Handles and labels.** A plugin train has a handle, which agents
+  address it by, and a label, which people read.
+  - **Display name:** the plugin's optional `display_name` (protocol
+    1.3, up to 32 characters), else its `name`; kept with the train when
+    it starts.
+  - **Title:** `train_start` and `tracks train start --title` take an
+    optional one-line title of up to 60 characters, "a short name for
+    what this train is for, with the ticket key when there is one", such
+    as `daily errors` or `ABC-123 bug report`. The tool's description
+    asks for one each time.
+  - **Label:** `[<display name>] <title>`, or `[<display name>] <handle>`
+    without a title, wherever people see a train: the Platform, the
+    Relay Station, `tracks relay who` and `tracks train list`. Relay
+    messages keep showing the handle (`@…`), which agents address trains
+    by, with the label beside it in the Relay Station.
+  - **Handle:** the title in lower case, every run of characters other
+    than `a-z` and `0-9` a hyphen, trimmed, cut to 32 at a hyphen where
+    it can: `ABC-123 bug report` → `abc-123-bug-report`. One that
+    doesn't start with a letter gets the train's prefix in front
+    (`12345 bug` → `investigate-12345-bug`). One that is taken or
+    reserved (`track`, `tracks`, `github`, `user`) gets `-2`, `-3`, ….
+    Without a title, or with nothing usable left of it, the handle is
+    `<prefix>-<n>` with the smallest `n` from 1 that is unused.
+  - **Never reused:** "taken" is every handle the track ever gave, ended
+    trains too, so a late message can't reach a newer train. A table of
+    the track's plugin trains keeps each one's handle, title and display
+    name after it ends, and the relay's history (senders, recipients and
+    "joined" notices) covers trains from before it.
+  - The reviewer and side tracks are unchanged: prefix and six digits.
 - **Join notices.** When a train starts, Tracks adds a notice for the
   track's other trains and the track: "@watch-ci joined: Watcher, <first
   line of its task>". It sends no pointer: a notice wakes no one, and comes
@@ -1137,6 +1169,13 @@ needed the user for:
 
 ## Open
 
+- Decided (2026-12-07): plugin trains get names people can read: the
+  plugin's display name (`display_name`, protocol 1.3), a title from
+  the track (`train_start`'s `title`) and a handle made from the title
+  instead of random digits, never reused on a track. A title that
+  doesn't start with a letter gets the train's prefix in front. The
+  reviewer's and the side tracks' handles are unchanged. Rules under
+  "Handles and labels" in The relay.
 - Claude on a machine without managed settings: the train switches its
   sandbox on and auto-allows it itself, through `--settings`; to confirm
   with the first plugins that run commands (v2).

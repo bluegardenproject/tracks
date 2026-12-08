@@ -19,6 +19,13 @@ func described(protocol, description string) string {
 		"\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"
 }
 
+// named is a manifest written for the given protocol whose display name
+// is displayName.
+func named(protocol, displayName string) string {
+	return "protocol: " + protocol + "\nname: p\ndisplay_name: " + strconv.Quote(displayName) +
+		"\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"
+}
+
 func TestParse(t *testing.T) {
 	tests := []struct {
 		name, yaml string
@@ -43,7 +50,16 @@ func TestParse(t *testing.T) {
 		{"description too long", described("1.2", strings.Repeat("x", 201)), "settings[0].description: is 201 characters; keep it to 200 or fewer"},
 		{"description at the limit", described("1.2", strings.Repeat("é", 200)), ""},
 		{"description blank", described("1.2", "   "), "settings[0].description: is blank"},
-		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.2"},
+		{"display name", named("1.3", "Acme Logs"), ""},
+		{"display name with spaces and capitals", named("1.3", "Datadog for Ledger"), ""},
+		{"display name at the limit", named("1.3", strings.Repeat("é", 32)), ""},
+		{"display name too long", named("1.3", strings.Repeat("x", 33)), "display_name: is 33 characters; keep it to 32 or fewer"},
+		{"display name blank", named("1.3", "  "), "display_name: is blank"},
+		{"display name with a line break", named("1.3", "a\nb"), "display_name: should be one line of plain text"},
+		{"display name below 1.3", named("1.2", "Datadog"), "display_name: needs protocol 1.3; this manifest says protocol 1.2"},
+		{"display name at bare 1", named("1", "Datadog"), "display_name: needs protocol 1.3; this manifest says protocol 1.0"},
+		{"display name not text", "protocol: 1.3\nname: p\ndisplay_name: [a]\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n", "should be text"},
+		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.3"},
 		{"newer minor still names the field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "line 4: unknown field flair"},
 		{"several problems", "protocol: 1\nname: P\ncomponents: []\n", "has 2 problems"},
 	}
@@ -67,8 +83,21 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestLabel(t *testing.T) {
+	for _, tt := range []struct{ display, want string }{
+		{"Acme Logs", "Acme Logs"},
+		{"  Datadog for Ledger ", "Datadog for Ledger"},
+		{"", "p"},
+		{"   ", "p"},
+	} {
+		if got := (Manifest{Name: "p", DisplayName: tt.display}).Label(); got != tt.want {
+			t.Errorf("Label with %q = %q, want %q", tt.display, got, tt.want)
+		}
+	}
+}
+
 func TestNewerTracksOnlyForNewerMinor(t *testing.T) {
-	for _, proto := range []string{"1", "1.2"} {
+	for _, proto := range []string{"1", "1.3"} {
 		_, _, err := Parse([]byte("protocol: " + proto + "\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n"))
 		if err == nil || strings.Contains(err.Error(), "newer Tracks") || !strings.Contains(err.Error(), "unknown field flair") {
 			t.Errorf("protocol %s: %v", proto, err)

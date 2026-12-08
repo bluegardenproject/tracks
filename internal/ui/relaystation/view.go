@@ -87,17 +87,26 @@ func (m Model) layout() layout {
 	return l
 }
 
+// who is handle as a message shows it, in style: @handle, then a plugin
+// train's label, muted.
+func (m Model) who(handle string, style lipgloss.Style) string {
+	out := style.Render("@" + handle)
+	if label := m.labels[handle]; label != "" {
+		out += " " + m.fg(theme.TextMuted).Render(clean(label))
+	}
+	return out
+}
+
 // head is a message's first line: when, from whom to whom, its kind,
 // its outcome, and whether it waits for its pointer.
 func (m Model) head(msg relay.Message) string {
-	to := "everyone"
+	to := m.fg(theme.TextDefault).Render("everyone")
 	if msg.To != "" {
-		to = "@" + msg.To
+		to = m.who(msg.To, m.fg(theme.TextDefault))
 	}
 	parts := []string{
 		m.fg(theme.TextFaint).Render(m.when(msg.At)),
-		m.fg(theme.TextDefault).Bold(true).Render("@"+msg.From) + m.fg(theme.TextMuted).Render(" → ") +
-			m.fg(theme.TextDefault).Render(to),
+		m.who(msg.From, m.fg(theme.TextDefault).Bold(true)) + m.fg(theme.TextMuted).Render(" → ") + to,
 		widget.Badge(m.palette, kindStatus(msg.Kind)),
 	}
 	if msg.Outcome != "" {

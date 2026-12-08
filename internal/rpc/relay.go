@@ -56,6 +56,9 @@ type RelayStationResult struct {
 	Messages []relay.Message `json:"messages"`
 	Waiting  []int64         `json:"waiting,omitempty"`
 	Attached []string        `json:"attached,omitempty"`
+	// Labels are the labels of the plugin trains that ever ran on the
+	// track, ended ones too, by handle.
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // RelayNewResult counts the messages the user hasn't seen.
@@ -66,7 +69,9 @@ type RelayNewResult struct {
 // Member is one of those on a track's relay; Status and Outcome are
 // badge labels.
 type Member struct {
-	Handle  string `json:"handle"`
+	Handle string `json:"handle"`
+	// Label is a plugin train's [plugin] title; "" for any other.
+	Label   string `json:"label,omitempty"`
 	Agent   string `json:"agent"`
 	Engine  string `json:"engine,omitempty"`
 	Status  string `json:"status"`

@@ -15,6 +15,7 @@ type Kind struct {
 	Name          string
 	BuiltIn       bool
 	Plugin        string
+	Display       string // the plugin's display name; its name without one
 	Component     string
 	Dir           string // plugin folder, "" for built-in
 	Lifecycle     string // "one-shot" or "long-running"
@@ -65,6 +66,7 @@ func KindsFromPlugin(dir string, m plugin.Manifest) []Kind {
 		k := Kind{
 			Name:        KindName(m.Name, c.Name),
 			Plugin:      m.Name,
+			Display:     m.Label(),
 			Component:   c.Name,
 			Dir:         dir,
 			Lifecycle:   c.Lifecycle,

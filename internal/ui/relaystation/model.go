@@ -34,7 +34,10 @@ type Loaded struct {
 	Decisions []decision.Decision
 	// Plans are the track's merge plans, oldest first; active ones show.
 	Plans []mergeplan.Plan
-	Err   error
+	// Labels are the labels of the plugin trains that ever ran on the
+	// track, by handle: the Station shows one beside its handle.
+	Labels map[string]string
+	Err    error
 }
 
 // wheelStep is how many lines a turn of the mouse wheel scrolls.
@@ -46,6 +49,7 @@ type Model struct {
 	now      func() time.Time
 	msgs     []relay.Message
 	waiting  map[int64]bool
+	labels   map[string]string
 	attached map[string]bool
 	open     map[int64]bool // messages unfolded
 	selected int            // in msgs; -1 for none
@@ -180,6 +184,7 @@ func (m Model) load(l Loaded) Model {
 	for _, id := range l.Waiting {
 		m.waiting[id] = true
 	}
+	m.labels = l.Labels
 	m.attached = map[string]bool{}
 	for _, url := range l.Attached {
 		m.attached[url] = true

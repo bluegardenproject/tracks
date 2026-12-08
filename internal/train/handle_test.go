@@ -43,7 +43,7 @@ func TestNewHandle(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	handles := []string{"reviewer-527192", "watch-000001", "watch-000002", "reviewer-x"}
+	handles := []string{"reviewer-527192", "watch-000001", "watch-000002", "reviewer-x", "investigate-2", "daily", "daily-2", "daily-errors"}
 	for _, tc := range []struct{ name, want string }{
 		{"reviewer-527192", "reviewer-527192"},
 		{"reviewer", "reviewer-527192"},
@@ -53,6 +53,10 @@ func TestResolve(t *testing.T) {
 		{"watch", ""},
 		{"detective", ""},
 		{"review", ""},
+		{"investigate", "investigate-2"},
+		{"daily", "daily"},
+		{"daily-errors", "daily-errors"},
+		{"daily-err", ""},
 	} {
 		got, err := Resolve(tc.name, handles)
 		if got != tc.want || (err == nil) != (tc.want != "") {

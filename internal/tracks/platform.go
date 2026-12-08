@@ -10,6 +10,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/actions"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/shellx"
+	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/trackwin"
 	"github.com/bluegardenproject/tracks/internal/train"
@@ -90,7 +91,14 @@ func (s *Service) SyncTrains(ctx context.Context) error {
 		}
 		// A track whose agent exited is still synced: its window and its
 		// trains run on, and the Platform types nothing into the agent.
-		trains := s.reviewerTrains(in.Track, runs[in.Track])
+		var recs map[string]store.TrainRecord
+		if len(runs[in.Track]) > 0 {
+			var err error
+			if recs, err = s.trainRecords(ctx, in.Track); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		trains := s.reviewerTrains(in.Track, runs[in.Track], recs)
 		s.mu.Lock()
 		prs := prSignals(tracks[in.Track], s.comments[in.Track])
 		s.mu.Unlock()
@@ -177,7 +185,7 @@ func (s *Service) Signals(ctx context.Context, id string) (Signals, error) {
 func trainsKey(trains []train.Train) string {
 	var b strings.Builder
 	for _, t := range trains {
-		fmt.Fprintf(&b, "%s %s %s %s %s %v|", t.Handle, t.Engine, t.Target, t.Status.ID, t.Outcome.ID, t.Held)
+		fmt.Fprintf(&b, "%s %s %s %s %s %v %s|", t.Handle, t.Engine, t.Target, t.Status.ID, t.Outcome.ID, t.Held, t.Label())
 	}
 	return b.String()
 }

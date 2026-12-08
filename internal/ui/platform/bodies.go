@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -77,7 +78,7 @@ func (m Model) trainsBody() ([]block, []string) {
 			badges += " " + widget.Badge(m.palette, t.Outcome)
 		}
 		bl := block{
-			lines: []string{m.item(cutTo(t.Handle, inner)), " " + badges},
+			lines: []string{m.item(cutTo(cmp.Or(t.Label, t.Handle), inner)), " " + badges},
 			items: []item{{row: 0, kind: targetTrain, index: i, whole: true}, {row: 1, kind: targetTrain, index: i, whole: true}},
 		}
 		if t.Held {

@@ -72,6 +72,27 @@ type Train struct {
 	Asking bool
 	// ReadsRelay says this train reads relay messages addressed to it.
 	ReadsRelay bool
+	// Plugin is the display name of the plugin it came from when it
+	// started, and Title what its track called it; "" for none. The
+	// reviewer and a train from before titles have neither.
+	Plugin, Title string
+}
+
+// Label is how people see tr: [plugin] title, with its handle for a
+// title it hasn't; its handle alone without a plugin.
+func (tr Train) Label() string { return Label(tr.Plugin, tr.Title, tr.Handle) }
+
+// Label is how people see a train with handle, from plugin's display
+// name and title: "[plugin] title", "[plugin] handle" without a title,
+// and handle alone without a plugin. Relay messages show the handle.
+func Label(plugin, title, handle string) string {
+	if plugin == "" {
+		return handle
+	}
+	if title == "" {
+		title = handle
+	}
+	return "[" + plugin + "] " + title
 }
 
 // PRsSettled reports whether prs are all merged or closed, with at

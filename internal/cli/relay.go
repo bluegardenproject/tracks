@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -209,7 +211,12 @@ func readMessage(r io.Reader) (string, error) {
 // printMembers writes who's on a relay as a table.
 func printMembers(w io.Writer, members []rpc.Member) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "HANDLE\tAGENT\tON\tSTATUS")
+	labels := slices.ContainsFunc(members, func(m rpc.Member) bool { return m.Label != "" })
+	head := "HANDLE\tAGENT\tON\tSTATUS"
+	if labels {
+		head += "\tLABEL"
+	}
+	fmt.Fprintln(tw, head)
 	for _, m := range members {
 		status := m.Status
 		if m.Outcome != "" {
@@ -219,7 +226,11 @@ func printMembers(w io.Writer, members []rpc.Member) error {
 		if on == "" {
 			on = "-"
 		}
-		fmt.Fprintf(tw, "@%s\t%s\t%s\t%s\n", m.Handle, m.Agent, on, status)
+		line := fmt.Sprintf("@%s\t%s\t%s\t%s", m.Handle, m.Agent, on, status)
+		if labels {
+			line += "\t" + cmp.Or(m.Label, "-")
+		}
+		fmt.Fprintln(tw, line)
 	}
 	return tw.Flush()
 }

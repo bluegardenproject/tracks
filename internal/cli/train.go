@@ -32,7 +32,7 @@ func newTrainCmd() *cobra.Command {
 }
 
 func newTrainStartCmd() *cobra.Command {
-	var task, taskFile string
+	var task, taskFile, title string
 	cmd := &cobra.Command{
 		Use:   "start <plugin>/<train>",
 		Short: "start a plugin train on this track",
@@ -50,7 +50,7 @@ func newTrainStartCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			started, err := client.TrainStart(c.Context(), id, args[0], body)
+			started, err := client.TrainStart(c.Context(), id, args[0], body, title)
 			if err != nil {
 				return err
 			}
@@ -60,6 +60,7 @@ func newTrainStartCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&task, "task", "", "the train's task")
 	cmd.Flags().StringVar(&taskFile, "task-file", "", "read the task from a file, - for stdin")
+	cmd.Flags().StringVar(&title, "title", "", "a short name for what this train is for, with the ticket key when there is one (up to 60 characters); the train's handle is made from it")
 	return cmd
 }
 
@@ -130,6 +131,15 @@ func newTrainEndCmd() *cobra.Command {
 	}
 }
 
+// labelOf is t's label when it has one of its own, "" when it would only
+// repeat its handle.
+func labelOf(t rpc.Train) string {
+	if t.Label == t.Handle {
+		return ""
+	}
+	return t.Label
+}
+
 // printTrains writes trains as a table: name, agent, what it runs on,
 // status and outcome, and the checkout a reviewer reviews.
 func printTrains(w io.Writer, trains []rpc.Train) error {
@@ -139,9 +149,13 @@ func printTrains(w io.Writer, trains []rpc.Train) error {
 	}
 	targets := slices.ContainsFunc(trains, func(t rpc.Train) bool { return t.Target != "" })
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	labels := slices.ContainsFunc(trains, func(t rpc.Train) bool { return labelOf(t) != "" })
 	head := "NAME\tAGENT\tON\tSTATUS"
 	if targets {
 		head += "\tREVIEWS"
+	}
+	if labels {
+		head += "\tLABEL"
 	}
 	fmt.Fprintln(tw, head)
 	for _, t := range trains {
@@ -156,6 +170,9 @@ func printTrains(w io.Writer, trains []rpc.Train) error {
 		line := t.Handle + "\t" + t.Agent + "\t" + on + "\t" + status
 		if targets {
 			line += "\t" + cmp.Or(t.Target, "-")
+		}
+		if labels {
+			line += "\t" + cmp.Or(labelOf(t), "-")
 		}
 		fmt.Fprintln(tw, line)
 	}

@@ -77,3 +77,13 @@ func TestPlatformEntriesListsEveryTrain(t *testing.T) {
 		t.Error("the daemon's error is dropped")
 	}
 }
+
+func TestPlatformEntriesCarryTheLabel(t *testing.T) {
+	entries, err := platformEntries([]rpc.Train{
+		{Handle: "daily-errors", Label: "[Acme Logs] daily errors", StatusID: "active"},
+		{Handle: "reviewer-1", StatusID: "active"},
+	}, nil)
+	if err != nil || len(entries) != 2 || entries[0].Handle != "daily-errors" || entries[0].Label != "[Acme Logs] daily errors" || entries[1].Label != "" {
+		t.Errorf("platformEntries = %+v, %v", entries, err)
+	}
+}

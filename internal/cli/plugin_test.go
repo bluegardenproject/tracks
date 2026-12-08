@@ -119,6 +119,24 @@ func TestPluginCheckGoodAndBad(t *testing.T) {
 		}
 	})
 
+	t.Run("display name at protocol 1.3", func(t *testing.T) {
+		dir := filepath.Join("..", "plugin", "testdata", "named")
+		out, _, err := runPluginCheck(dir)
+		assertExitCode(t, err, 0)
+		if want := "ok " + dir + " (named, protocol 1.3)\n"; out != want {
+			t.Errorf("stdout = %q, want %q", out, want)
+		}
+	})
+
+	t.Run("display name below protocol 1.3", func(t *testing.T) {
+		dir := filepath.Join("..", "plugin", "testdata", "named-old")
+		out, _, err := runPluginCheck(dir)
+		assertExitCode(t, err, 1)
+		if want := filepath.Join(dir, "plugin.yaml") + ": display_name: needs protocol 1.3"; !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
+	})
+
 	t.Run("mixed folders checks all", func(t *testing.T) {
 		out, _, err := runPluginCheck(good, bad)
 		assertExitCode(t, err, 1)
