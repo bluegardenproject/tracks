@@ -61,6 +61,10 @@ func TestParse(t *testing.T) {
 		{"display name not text", "protocol: 1.3\nname: p\ndisplay_name: [a]\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n", "should be text"},
 		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.3"},
 		{"newer minor still names the field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "line 4: unknown field flair"},
+		{"requires_mcp as names and mappings", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Datadog\n      - server: Mixpanel\n        tools: [Run-Query, Get-Events]\n", ""},
+		{"requires_mcp mapping typo", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tool: [Run-Query]}\n", "unknown field tool"},
+		{"requires_mcp tools not a list", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: Run-Query}\n", "should be a list"},
+		{"requires_mcp a list inside", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - [Mixpanel]\n", "its name, or a mapping of server and tools"},
 		{"several problems", "protocol: 1\nname: P\ncomponents: []\n", "has 2 problems"},
 	}
 	for _, tt := range tests {

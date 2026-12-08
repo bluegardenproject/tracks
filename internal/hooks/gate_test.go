@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,6 +69,70 @@ func TestGateDecide(t *testing.T) {
 	}
 	if !strings.Contains(g.DenyUnreadable(), `"permissionDecision":"deny"`) {
 		t.Errorf("DenyUnreadable = %q", g.DenyUnreadable())
+	}
+}
+
+func TestGateLimits(t *testing.T) {
+	const eu = "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform"
+	g := MCPGate{
+		Allow:    []string{"mcp__claude_ai_Datadog", "mcp__claude_ai_Mixpanel", eu},
+		Requires: []string{"datadog", "Mixpanel", "Mixpanel EU MCP (For Agent Intent & Platform)"},
+		Limits:   map[string][]string{"mcp__claude_ai_Mixpanel": {"Run-Query", "Get-Events"}},
+	}
+	tests := []struct {
+		tool string
+		want bool
+	}{
+		{"mcp__claude_ai_Mixpanel__Run-Query", true},
+		{"mcp__claude_ai_Mixpanel__Get-Events", true},
+		{"mcp__claude_ai_Mixpanel__Delete-Dashboard", false},
+		{"mcp__claude_ai_Mixpanel__run-query", false},
+		{"mcp__claude_ai_Mixpanel__Run-Query-More", false},
+		{"mcp__claude_ai_Mixpanel__", false},
+		{eu + "__Delete-Dashboard", true},
+		{"mcp__claude_ai_Datadog__search_datadog_logs", true},
+		{"mcp__tracks__relay_send", true},
+		{"mcp__figma__x", false},
+	}
+	for _, tt := range tests {
+		if got := g.allows(tt.tool); got != tt.want {
+			t.Errorf("allows(%q) = %v, want %v", tt.tool, got, tt.want)
+		}
+	}
+	wantRules := []string{"mcp__claude_ai_Datadog", "mcp__claude_ai_Mixpanel__Run-Query", "mcp__claude_ai_Mixpanel__Get-Events", eu}
+	if got := g.allowRules(); !slices.Equal(got, wantRules) {
+		t.Errorf("allowRules = %v, want %v", got, wantRules)
+	}
+	if got := g.Decide(Payload{Tool: "mcp__claude_ai_Mixpanel__Run-Query"}); got != "" {
+		t.Errorf("an allowed tool: %q", got)
+	}
+	reply := g.Decide(Payload{Tool: "mcp__claude_ai_Mixpanel__Delete-Dashboard"})
+	for _, want := range []string{`"permissionDecision":"deny"`, "mcp__claude_ai_Mixpanel__Delete-Dashboard", "doesn't allow that tool of claude_ai_Mixpanel", "Run-Query, Get-Events"} {
+		if !strings.Contains(reply, want) {
+			t.Errorf("denial %q lacks %q", reply, want)
+		}
+	}
+	if got := g.Decide(Payload{Tool: "mcp__figma__x"}); !strings.Contains(got, "requires_mcp") {
+		t.Errorf("a foreign server's denial: %q", got)
+	}
+
+	dir := t.TempDir()
+	settings, _, err := InstallTrain(dir, "claude", "", "", "/bin/tracks", &g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}
+	readJSON(t, settings, &st)
+	if want := append([]string{"mcp__tracks"}, wantRules...); !slices.Equal(st.Permissions.Allow, want) {
+		t.Errorf("allow = %v, want %v", st.Permissions.Allow, want)
+	}
+	got, err := LoadMCPGate(filepath.Join(dir, "mcp-gate.json"))
+	if err != nil || !slices.Equal(got.Limits["mcp__claude_ai_Mixpanel"], []string{"Run-Query", "Get-Events"}) {
+		t.Errorf("gate file = %+v, %v", got, err)
 	}
 }
 

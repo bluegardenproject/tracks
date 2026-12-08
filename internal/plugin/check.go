@@ -35,8 +35,16 @@ var (
 	serverRE  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9 ._()&-]*[A-Za-z0-9._()&-])?$`)
 )
 
-// maxServerName is the longest requires_mcp entry, in characters.
+// maxServerName is the longest requires_mcp entry or tool name, in
+// characters.
 const maxServerName = 100
+
+// toolsMinor is the protocol minor that introduced requires_mcp's tools.
+const toolsMinor = 3
+
+// toolRE is a tool name as an MCP server lists it, which Claude Code
+// carries into the tool's name unchanged.
+var toolRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
 
 // maxName is the longest plugin or component name.
 const maxName = 40
@@ -231,11 +239,51 @@ func (c *checker) components(m Manifest) {
 		case Track:
 			c.track(field, comp, trains, m.Engines)
 		case Train:
-			c.train(field, comp, m.Engines)
+			c.train(field, comp, m.Engines, m.Protocol)
 		case "":
 			c.add(field+".kind", "is missing; use train or track")
 		default:
 			c.add(field+".kind", "%q isn't a kind; use train or track", comp.Kind)
+		}
+	}
+}
+
+func (c *checker) requiresMCP(field string, reqs []MCPRequirement, v Version) {
+	seen := map[string]bool{}
+	for i, r := range reqs {
+		f := fmt.Sprintf("%s.requires_mcp[%d]", field, i)
+		switch {
+		case utf8.RuneCountInString(r.Server) > maxServerName:
+			c.add(f, "%q is longer than %d characters", r.Server, maxServerName)
+		case !serverRE.MatchString(r.Server):
+			c.add(f, "%q isn't an MCP server's or connector's name: start with a letter or digit, then letters, digits, spaces and . _ - ( ) &, with no trailing space", r.Server)
+		}
+		key := strings.ToLower(strings.Join(strings.Fields(r.Server), " "))
+		if key != "" && seen[key] {
+			c.add(f, "%q is listed twice", r.Server)
+		}
+		seen[key] = true
+		if r.Tools == nil {
+			continue
+		}
+		if len(r.Tools) == 0 {
+			c.add(f+".tools", "is empty; list the tools the train may use, or leave tools out for all of them")
+		}
+		if v.Set && v.Major == ProtocolMajor && v.Minor < toolsMinor {
+			c.add(f+".tools", "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, toolsMinor, v)
+		}
+		tools := map[string]bool{}
+		for j, t := range r.Tools {
+			tf := fmt.Sprintf("%s.tools[%d]", f, j)
+			switch {
+			case utf8.RuneCountInString(t) > maxServerName:
+				c.add(tf, "%q is longer than %d characters", t, maxServerName)
+			case !toolRE.MatchString(t):
+				c.add(tf, "%q isn't a tool's name as the server lists it: letters, digits, _ and -, no wildcards", t)
+			case tools[t]:
+				c.add(tf, "%q is listed twice", t)
+			}
+			tools[t] = true
 		}
 	}
 }
@@ -278,7 +326,7 @@ func (c *checker) defaults(field string, d *Defaults, engines []string) {
 	}
 }
 
-func (c *checker) train(field string, comp Component, engines []string) {
+func (c *checker) train(field string, comp Component, engines []string, v Version) {
 	c.oneOf(field+".lifecycle", comp.Lifecycle, Lifecycles)
 	c.oneOf(field+".permissions", comp.Permissions, Permissions)
 	for i, h := range comp.Hosts {
@@ -287,15 +335,7 @@ func (c *checker) train(field string, comp Component, engines []string) {
 		}
 	}
 	c.paths(field+".mcp", comp.MCP)
-	for i, s := range comp.RequiresMCP {
-		f := fmt.Sprintf("%s.requires_mcp[%d]", field, i)
-		switch {
-		case len(s) > maxServerName:
-			c.add(f, "%q is longer than %d characters", s, maxServerName)
-		case !serverRE.MatchString(s):
-			c.add(f, "%q isn't an MCP server's or connector's name: letters, digits, spaces and . _ - ( ) & only, no leading or trailing space", s)
-		}
-	}
+	c.requiresMCP(field, comp.RequiresMCP, v)
 	c.defaults(field, comp.Defaults, engines)
 	if r := comp.Relay; r != nil {
 		for i, k := range r.Sends {

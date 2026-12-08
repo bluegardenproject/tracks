@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+func reqs(names ...string) []MCPRequirement {
+	out := make([]MCPRequirement, len(names))
+	for i, n := range names {
+		out[i] = MCPRequirement{Server: n}
+	}
+	return out
+}
+
 func valid() Manifest {
 	return Manifest{
 		Protocol: Version{Major: 1, Set: true},
@@ -15,7 +23,7 @@ func valid() Manifest {
 			{Kind: Track, Name: "custom-planner", Base: "plan", Brief: "briefs/planner.md", Trains: []string{"research", "reviewer"}},
 			{Kind: Train, Name: "research", Lifecycle: "one-shot", Permissions: "read", Brief: "briefs/research.md",
 				Hosts: []string{"*.atlassian.net", "api.example.com:8443"}, MCP: []string{"servers/jira"},
-				RequiresMCP: []string{"datadog"},
+				RequiresMCP: reqs("datadog"),
 				Relay:       &Relay{Sends: []string{"report"}, Subscribes: []string{"github.ci_failed"}}},
 		},
 	}
@@ -30,7 +38,11 @@ func TestCheck(t *testing.T) {
 	}{
 		{"valid", func(*Manifest) {}, "", ""},
 		{"requires_mcp connector", func(m *Manifest) {
-			m.Components[1].RequiresMCP = []string{"Mixpanel", "Mixpanel EU MCP (For Agent Intent & Platform)", "datadog", "my-server_1.x", strings.Repeat("a", 100)}
+			m.Components[1].RequiresMCP = reqs("Mixpanel", "Mixpanel EU MCP (For Agent Intent & Platform)", "datadog", "my-server_1.x", strings.Repeat("a", 100))
+		}, "", ""},
+		{"requires_mcp tools", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 3, Set: true}
+			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"Run-Query", "Get_Events"}}, {Server: "datadog"}}
 		}, "", ""},
 		{"no protocol", func(m *Manifest) { m.Protocol = Version{} }, "protocol", "is missing"},
 		{"other major", func(m *Manifest) { m.Protocol = Version{Major: 2, Set: true} }, "protocol", "speaks protocol 1 only"},
@@ -88,15 +100,33 @@ func TestCheck(t *testing.T) {
 		{"host with scheme", func(m *Manifest) { m.Components[1].Hosts = []string{"https://x.com"} }, "components[1].hosts[0]", "isn't a host name"},
 		{"host wildcard inside", func(m *Manifest) { m.Components[1].Hosts = []string{"a.*.com"} }, "components[1].hosts[0]", "isn't a host name"},
 		{"mcp outside", func(m *Manifest) { m.Components[1].MCP = []string{"../srv"} }, "components[1].mcp[0]", "inside"},
-		{"requires_mcp", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"my$server"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp quote", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"my 'server'"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp colon", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a: b"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp newline", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a\nb"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp tab", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a\tb"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp leading space", func(m *Manifest) { m.Components[1].RequiresMCP = []string{" a"} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp trailing space", func(m *Manifest) { m.Components[1].RequiresMCP = []string{"a "} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp empty", func(m *Manifest) { m.Components[1].RequiresMCP = []string{""} }, "components[1].requires_mcp[0]", "isn't an MCP server"},
-		{"requires_mcp long", func(m *Manifest) { m.Components[1].RequiresMCP = []string{strings.Repeat("a", 101)} }, "components[1].requires_mcp[0]", "longer than 100"},
+		{"requires_mcp", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("my$server") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp quote", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("my 'server'") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp colon", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("a: b") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp newline", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("a\nb") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp tab", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("a\tb") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp leading space", func(m *Manifest) { m.Components[1].RequiresMCP = reqs(" a") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp trailing space", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("a ") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp empty", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp twice", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("Mixpanel EU", "mixpanel   eu") }, "components[1].requires_mcp[1]", "listed twice"},
+		{"requires_mcp tools below 1.3", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 2, Set: true}
+			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"Run-Query"}}}
+		}, "components[1].requires_mcp[0].tools", "needs protocol 1.3"},
+		{"requires_mcp no tools", func(m *Manifest) {
+			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{}}}
+		}, "components[1].requires_mcp[0].tools", "is empty"},
+		{"requires_mcp tool glob", func(m *Manifest) {
+			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"Get-*"}}}
+		}, "components[1].requires_mcp[0].tools[0]", "no wildcards"},
+		{"requires_mcp tool with a space", func(m *Manifest) {
+			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"Run Query"}}}
+		}, "components[1].requires_mcp[0].tools[0]", "isn't a tool's name"},
+		{"requires_mcp tool twice", func(m *Manifest) {
+			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"a", "a"}}}
+		}, "components[1].requires_mcp[0].tools[1]", "listed twice"},
+		{"requires_mcp non-ASCII long", func(m *Manifest) { m.Components[1].RequiresMCP = reqs(strings.Repeat("é", 60)) }, "components[1].requires_mcp[0]", "isn't an MCP server"},
+		{"requires_mcp long", func(m *Manifest) { m.Components[1].RequiresMCP = reqs(strings.Repeat("a", 101)) }, "components[1].requires_mcp[0]", "longer than 100"},
 		{"sends notice", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"notice"} }, "components[1].relay.sends[0]", "Tracks' own"},
 		{"sends message", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"message"} }, "components[1].relay.sends[0]", "the track's own"},
 		{"sends unknown", func(m *Manifest) { m.Components[1].Relay.Sends = []string{"shout"} }, "components[1].relay.sends[0]", "isn't a kind of message"},

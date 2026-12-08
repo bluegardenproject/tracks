@@ -110,12 +110,79 @@ type Component struct {
 	Actions []string `yaml:"actions,omitempty"`
 
 	// A train's.
-	Lifecycle   string   `yaml:"lifecycle,omitempty"`
-	Permissions string   `yaml:"permissions,omitempty"`
-	Hosts       []string `yaml:"hosts,omitempty"`
-	MCP         []string `yaml:"mcp,omitempty"` // MCP servers it ships, code
-	RequiresMCP []string `yaml:"requires_mcp,omitempty"`
-	Relay       *Relay   `yaml:"relay,omitempty"`
+	Lifecycle   string           `yaml:"lifecycle,omitempty"`
+	Permissions string           `yaml:"permissions,omitempty"`
+	Hosts       []string         `yaml:"hosts,omitempty"`
+	MCP         []string         `yaml:"mcp,omitempty"` // MCP servers it ships, code
+	RequiresMCP []MCPRequirement `yaml:"requires_mcp,omitempty"`
+	Relay       *Relay           `yaml:"relay,omitempty"`
+}
+
+// MCPRequirement is an MCP server or claude.ai connector a train needs
+// from the user, by the name `claude mcp list` prints. Tools limits the
+// train to those tools of it, by the names the server lists; none means
+// all of them. In plugin.yaml it is a plain name, or server and tools
+// (protocol 1.3).
+type MCPRequirement struct {
+	Server string
+	Tools  []string
+}
+
+// Servers are the names of the servers reqs require.
+func Servers(reqs []MCPRequirement) []string {
+	out := make([]string, len(reqs))
+	for i, r := range reqs {
+		out[i] = r.Server
+	}
+	return out
+}
+
+// ToolLimits maps each required server that names tools to them.
+func ToolLimits(reqs []MCPRequirement) map[string][]string {
+	var out map[string][]string
+	for _, r := range reqs {
+		if r.Tools == nil {
+			continue
+		}
+		if out == nil {
+			out = map[string][]string{}
+		}
+		out[r.Server] = slices.Clone(r.Tools)
+	}
+	return out
+}
+
+// UnmarshalYAML reads a name, or a mapping of server and tools.
+func (r *MCPRequirement) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		return n.Decode(&r.Server)
+	case yaml.MappingNode:
+		var errs []string
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, val := n.Content[i], n.Content[i+1]
+			var err error
+			switch key.Value {
+			case "server":
+				err = val.Decode(&r.Server)
+			case "tools":
+				err = val.Decode(&r.Tools)
+			default:
+				errs = append(errs, fmt.Sprintf("line %d: field %s not found in type plugin.MCPRequirement", key.Line, key.Value))
+			}
+			var te *yaml.TypeError
+			if errors.As(err, &te) {
+				errs = append(errs, te.Errors...)
+			} else if err != nil {
+				return err
+			}
+		}
+		if len(errs) > 0 {
+			return &yaml.TypeError{Errors: errs}
+		}
+		return nil
+	}
+	return &yaml.TypeError{Errors: []string{fmt.Sprintf("line %d: a required MCP server is its name, or a mapping of server and tools", n.Line)}}
 }
 
 // Defaults are a component's default engine and model.

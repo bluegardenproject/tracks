@@ -153,7 +153,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err != nil {
 		return TrainStarted{}, fmt.Errorf("check %s's MCP servers: %w", e.Name, err)
 	}
-	allowedMCP, disallowedMCP, err := claude.ResolveMCP(kind.RequiresMCP, servers)
+	allowedMCP, disallowedMCP, err := claude.ResolveMCP(plugin.Servers(kind.RequiresMCP), servers)
 	if err != nil {
 		return TrainStarted{}, Problem(err.Error() + ".")
 	}
@@ -214,7 +214,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err := sess.save(dir); err != nil {
 		return TrainStarted{}, err
 	}
-	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: kind.RequiresMCP})
+	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: plugin.Servers(kind.RequiresMCP), Limits: claude.MCPToolLimits(plugin.ToolLimits(kind.RequiresMCP), servers)})
 	if err != nil {
 		return TrainStarted{}, err
 	}

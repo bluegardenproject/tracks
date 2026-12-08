@@ -24,7 +24,7 @@ type Kind struct {
 	Engines       []string
 	DefaultEngine string
 	DefaultModel  string
-	RequiresMCP   []string
+	RequiresMCP   []plugin.MCPRequirement
 	Settings      []plugin.Setting
 	Relay         *plugin.Relay
 }
@@ -73,7 +73,7 @@ func KindsFromPlugin(dir string, m plugin.Manifest) []Kind {
 			Permissions: c.Permissions,
 			Brief:       c.Brief,
 			Engines:     slices.Clone(m.Engines),
-			RequiresMCP: slices.Clone(c.RequiresMCP),
+			RequiresMCP: cloneRequirements(c.RequiresMCP),
 			Settings:    slices.Clone(m.Settings),
 			Relay:       c.Relay,
 		}
@@ -163,4 +163,12 @@ func (r Registry) Lookup(name string) (Kind, bool) {
 		}
 	}
 	return Kind{}, false
+}
+
+func cloneRequirements(reqs []plugin.MCPRequirement) []plugin.MCPRequirement {
+	out := slices.Clone(reqs)
+	for i := range out {
+		out[i].Tools = slices.Clone(out[i].Tools)
+	}
+	return out
 }
