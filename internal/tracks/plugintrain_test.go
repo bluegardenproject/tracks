@@ -129,7 +129,7 @@ func TestTrainKindsRegistry(t *testing.T) {
 func TestStartPluginTrainLimitsConnectorTools(t *testing.T) {
 	ctx := context.Background()
 	f, panes, _, _ := twoTargets(t, "claude")
-	manifest := strings.Replace(datadogManifestYAML, "protocol: 1\n", "protocol: 1.3\n", 1)
+	manifest := strings.Replace(datadogManifestYAML, "protocol: 1\n", "protocol: 1.4\n", 1)
 	manifest = strings.Replace(manifest, "    requires_mcp: [datadog]\n", `    requires_mcp:
       - Mixpanel
       - server: Mixpanel EU MCP (For Agent Intent & Platform)

@@ -120,7 +120,7 @@ A train's `requires_mcp` names the MCP servers it needs from you, by the name
 optional, case and repeated spaces don't matter, and two connectors of one
 product (Mixpanel US and EU) are told apart by their full names. The train gets
 only the servers it names. To limit it to some of a server's tools, write
-`- server: Mixpanel` and `tools: [Run-Query, Get-Events]` (protocol 1.3); you
+`- server: Mixpanel` and `tools: [Run-Query, Get-Events]` (protocol 1.4); you
 approve the list, and the train's other calls to that server are refused,
 though the model still sees those tools.
 

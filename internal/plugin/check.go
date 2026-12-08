@@ -40,7 +40,7 @@ var (
 const maxServerName = 100
 
 // toolsMinor is the protocol minor that introduced requires_mcp's tools.
-const toolsMinor = 3
+const toolsMinor = 4
 
 // toolRE is a tool name as an MCP server lists it, which Claude Code
 // carries into the tool's name unchanged.

@@ -60,7 +60,7 @@ programmable messages are still ideas. Built on the relay and the trains of
 A plugin is a folder with a `plugin.yaml`:
 
 ```yaml
-protocol: 1.3                   # Tracks refuses another major, warns on a newer minor
+protocol: 1.4                   # Tracks refuses another major, warns on a newer minor
 name: acme-planning
 display_name: Acme Planning     # optional, protocol 1.3
 engines: [claude, cursor]       # for engine assets; omitted means both
@@ -87,7 +87,7 @@ components:
     mcp: [servers/jira]         # its own MCP servers, through the gateway
     requires_mcp:               # servers the user has set up, with their credentials
       - datadog
-      - server: Mixpanel        # protocol 1.3: only these of its tools
+      - server: Mixpanel        # protocol 1.4: only these of its tools
         tools: [Run-Query, Get-Events]
     relay:
       sends: [report, event, question]
@@ -143,7 +143,7 @@ Code's own: every other character becomes `_`, and a connector's runs of
 `_` collapse to one with none at either end
 (`mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform`).
 
-An entry may also be `server:` and `tools:` (protocol 1.3), which limits
+An entry may also be `server:` and `tools:` (protocol 1.4), which limits
 the train to those tools of the server, named as the server lists them
 (`Run-Query`): explicit names, letters, digits, `_` and `-`, no wildcards,
 listed once. Without `tools` a train may use all of the server's tools.
