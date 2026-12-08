@@ -122,7 +122,7 @@ type Component struct {
 // from the user, by the name `claude mcp list` prints. Tools limits the
 // train to those tools of it, by the names the server lists; none means
 // all of them. In plugin.yaml it is a plain name, or server and tools
-// (protocol 1.3).
+// (protocol 1.4).
 type MCPRequirement struct {
 	Server string
 	Tools  []string
