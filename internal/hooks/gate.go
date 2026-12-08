@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,27 @@ type MCPGate struct {
 	Allow []string `json:"allow"`
 	// Requires names the plugin's requires_mcp, for the denial's reason.
 	Requires []string `json:"requires"`
+	// Limits restricts an Allow prefix to these of its server's tools,
+	// by the names the server lists ("Run-Query"); a prefix without an
+	// entry may use all of them.
+	Limits map[string][]string `json:"limits,omitempty"`
+}
+
+// allowRules are the tool permissions Claude is given up front: a
+// server's prefix, or each tool it may use when Limits narrows it.
+func (g MCPGate) allowRules() []string {
+	var out []string
+	for _, prefix := range g.Allow {
+		tools, limited := g.Limits[prefix]
+		if !limited {
+			out = append(out, prefix)
+			continue
+		}
+		for _, t := range tools {
+			out = append(out, prefix+"__"+t)
+		}
+	}
+	return out
 }
 
 const gateFile = "mcp-gate.json"
@@ -55,18 +77,38 @@ func WaitCommand(program string, seconds int) string {
 // MCPAllowed reports whether tool may be called: a tool that isn't an
 // MCP tool, one of Tracks' own, or one of an allowed server's.
 func MCPAllowed(tool string, allow []string) bool {
+	return MCPGate{Allow: allow}.allows(tool)
+}
+
+func (g MCPGate) allows(tool string) bool {
 	if !strings.HasPrefix(tool, "mcp__") {
 		return true
 	}
 	if strings.HasPrefix(tool, "mcp__"+MCPServer+"__") {
 		return true
 	}
-	for _, prefix := range allow {
-		if strings.HasPrefix(tool, prefix+"__") {
-			return true
+	for _, prefix := range g.Allow {
+		name, ok := strings.CutPrefix(tool, prefix+"__")
+		if !ok {
+			continue
 		}
+		if tools, limited := g.Limits[prefix]; limited {
+			return slices.Contains(tools, name)
+		}
+		return true
 	}
 	return false
+}
+
+// limitedServer is the prefix of the server whose tool this is, when
+// Limits narrows it, and the tools it may use.
+func (g MCPGate) limitedServer(tool string) (prefix string, tools []string, ok bool) {
+	for prefix, tools := range g.Limits {
+		if strings.HasPrefix(tool, prefix+"__") && slices.Contains(g.Allow, prefix) {
+			return prefix, tools, true
+		}
+	}
+	return "", nil, false
 }
 
 // GateCommand is the hook command that enforces the gate in the file
@@ -83,8 +125,12 @@ func (g MCPGate) Decide(p Payload) string {
 	if p.Tool == "" {
 		return g.DenyUnreadable()
 	}
-	if MCPAllowed(p.Tool, g.Allow) {
+	if g.allows(p.Tool) {
 		return ""
+	}
+	if prefix, tools, ok := g.limitedServer(p.Tool); ok {
+		return denyReply(fmt.Sprintf("%s is denied: this plugin doesn't allow that tool of %s; it allows only %s. Use one of those, or say what you can't do.",
+			p.Tool, strings.TrimPrefix(prefix, "mcp__"), strings.Join(tools, ", ")))
 	}
 	return g.deny(p.Tool)
 }
@@ -97,7 +143,10 @@ func (g MCPGate) deny(tool string) string {
 	if tool == "" {
 		tool = "this tool"
 	}
-	reason := fmt.Sprintf("%s is denied: this train may only call the MCP tools of its plugin's requires_mcp (%s).", tool, allowed)
+	return denyReply(fmt.Sprintf("%s is denied: this train may only call the MCP tools of its plugin's requires_mcp (%s).", tool, allowed))
+}
+
+func denyReply(reason string) string {
 	b, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName":            "PreToolUse",
 		"permissionDecision":       "deny",

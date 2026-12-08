@@ -65,15 +65,7 @@ func normalizeMCPName(s string) string {
 func ResolveMCP(required []string, servers []agents.MCPServer) (allowed, disallowed []string, err error) {
 	kept := make([]bool, len(servers))
 	for _, req := range required {
-		matchIdx := -1
-		for i, srv := range servers {
-			if !MatchMCPServer(req, srv) {
-				continue
-			}
-			if matchIdx < 0 || (servers[matchIdx].State != agents.MCPReady && srv.State == agents.MCPReady) {
-				matchIdx = i
-			}
-		}
+		matchIdx := matchServer(req, servers)
 		if matchIdx < 0 {
 			return nil, nil, fmt.Errorf("MCP server %q is required by this train, but isn't configured in Claude Code", req)
 		}
@@ -106,6 +98,39 @@ func ResolveMCP(required []string, servers []agents.MCPServer) (allowed, disallo
 	slices.Sort(allowed)
 	slices.Sort(disallowed)
 	return allowed, disallowed, nil
+}
+
+// matchServer is the index of the server that satisfies req, preferring
+// one that is ready, or -1.
+func matchServer(req string, servers []agents.MCPServer) int {
+	idx := -1
+	for i, srv := range servers {
+		if !MatchMCPServer(req, srv) {
+			continue
+		}
+		if idx < 0 || (servers[idx].State != agents.MCPReady && srv.State == agents.MCPReady) {
+			idx = i
+		}
+	}
+	return idx
+}
+
+// MCPToolLimits maps the tool-name prefix of each server that tools
+// limits to the tools it may use. limits is keyed by requires_mcp
+// entry; an entry no server matches is left out, as ResolveMCP refuses it.
+func MCPToolLimits(limits map[string][]string, servers []agents.MCPServer) map[string][]string {
+	var out map[string][]string
+	for req, tools := range limits {
+		i := matchServer(req, servers)
+		if i < 0 {
+			continue
+		}
+		if out == nil {
+			out = map[string][]string{}
+		}
+		out[MCPToolPrefix(servers[i].Name)] = slices.Clone(tools)
+	}
+	return out
 }
 
 // TrainLine builds the Claude Code command line for a plugin train.

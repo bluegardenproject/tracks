@@ -85,7 +85,10 @@ components:
     hosts: ["*.atlassian.net"]
     brief: briefs/research.md
     mcp: [servers/jira]         # its own MCP servers, through the gateway
-    requires_mcp: [datadog]     # servers the user has set up, with their credentials
+    requires_mcp:               # servers the user has set up, with their credentials
+      - datadog
+      - server: Mixpanel        # protocol 1.3: only these of its tools
+        tools: [Run-Query, Get-Events]
     relay:
       sends: [report, event, question]
       reads: true
@@ -139,6 +142,28 @@ plugin that needs both lists both. The train's tool prefix follows Claude
 Code's own: every other character becomes `_`, and a connector's runs of
 `_` collapse to one with none at either end
 (`mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform`).
+
+An entry may also be `server:` and `tools:` (protocol 1.3), which limits
+the train to those tools of the server, named as the server lists them
+(`Run-Query`): explicit names, letters, digits, `_` and `-`, no wildcards,
+listed once. Without `tools` a train may use all of the server's tools.
+The tool list is part of what the user approves: it's shown on the
+approval screen, and a changed list needs approving again (a lifted
+limit or an added tool is reported as widening).
+
+Tracks enforces it in the train's PreToolUse gate, the same one that
+refuses every server the plugin doesn't require. A call to another tool
+of the server is denied before it runs, with a reason saying the plugin
+doesn't allow that tool and which it does, so a headless train never
+prompts or hangs and the model moves on. The other tools **still appear
+in the model's tool list but are refused**: Claude Code hides a tool only
+by its exact name (`--disallowedTools mcp__<server>__<tool>`), a deny
+rule on the server beats any allow rule, and a connector's tool list is
+only known once it's connected, so Tracks can't build the list of tools
+to hide. Checked with a real `claude -p` run against a throwaway MCP
+server: the refused tool never reached it. Tracks doesn't check that a
+listed tool exists: it can't know a connector's tools offline, so a
+misspelt name is a tool the train can't call.
 
 ### Install, update, trust
 
@@ -472,7 +497,9 @@ across its versions.
    - Built (train kinds): `defaults` on train components (protocol 1.1);
      an optional `description` on settings (protocol 1.2); an optional
      `display_name` on the plugin (protocol 1.3), and a `title` on
-     `train_start`, for readable train labels and handles;
+     `train_start`, for readable train labels and handles; `requires_mcp`
+     entries by connector name, and `server` and `tools` to limit a train
+     to some of a server's tools (protocol 1.4);
      `train.Registry` combining the built-in reviewer with enabled,
      approved plugins' `<plugin>/<train>` components; `tracks train start`
      and the `train_start` MCP tool (track agents only); Claude-only

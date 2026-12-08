@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -130,6 +131,28 @@ func TestResolveMCPTwoConnectorsOfOneProduct(t *testing.T) {
 	}
 	if _, _, err := ResolveMCP([]string{"Mixpanel EU"}, servers); err == nil {
 		t.Error("a name that is only part of the connector's matched it")
+	}
+}
+
+func TestMCPToolLimits(t *testing.T) {
+	servers := []agents.MCPServer{
+		{Name: "claude.ai Mixpanel", State: agents.MCPReady},
+		{Name: "claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)", State: agents.MCPReady},
+	}
+	got := MCPToolLimits(map[string][]string{
+		"Mixpanel": {"Run-Query"},
+		eu:         {"Get-Events", "Run-Query"},
+		"missing":  {"x"},
+	}, servers)
+	want := map[string][]string{
+		"mcp__claude_ai_Mixpanel":                                  {"Run-Query"},
+		"mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform": {"Get-Events", "Run-Query"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("MCPToolLimits = %v, want %v", got, want)
+	}
+	if got := MCPToolLimits(nil, servers); got != nil {
+		t.Errorf("no limits = %v", got)
 	}
 }
 

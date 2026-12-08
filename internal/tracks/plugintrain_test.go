@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,6 +123,54 @@ func TestTrainKindsRegistry(t *testing.T) {
 	}
 	if _, ok := reg.Lookup("datadog/investigate"); ok {
 		t.Error("unapproved manifest change should not be in registry")
+	}
+}
+
+func TestStartPluginTrainLimitsConnectorTools(t *testing.T) {
+	ctx := context.Background()
+	f, panes, _, _ := twoTargets(t, "claude")
+	manifest := strings.Replace(datadogManifestYAML, "protocol: 1\n", "protocol: 1.3\n", 1)
+	manifest = strings.Replace(manifest, "    requires_mcp: [datadog]\n", `    requires_mcp:
+      - Mixpanel
+      - server: Mixpanel EU MCP (For Agent Intent & Platform)
+        tools: [Run-Query, Get-Events]
+`, 1)
+	installTestPlugin(t, f, manifest, "Brief.", true)
+	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+		return []agents.MCPServer{
+			{Name: "claude.ai Mixpanel", Status: "✔ Connected", State: agents.MCPReady},
+			{Name: "claude.ai Mixpanel EU MCP (For Agent Intent &  Platform)", Status: "✔ Connected", State: agents.MCPReady},
+			{Name: "claude.ai Slack", Status: "✔ Connected", State: agents.MCPReady},
+		}, nil
+	}
+	started, err := f.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "Check funnels"})
+	if err != nil {
+		t.Fatalf("StartTrain: %v", err)
+	}
+	const eu = "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform"
+	hooksDir := filepath.Join(f.svc.trainDir("r", started.Handle), "hooks")
+	gate, err := hooks.LoadMCPGate(filepath.Join(hooksDir, "mcp-gate.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(gate.Allow, []string{"mcp__claude_ai_Mixpanel", eu}) || len(gate.Limits) != 1 || !slices.Equal(gate.Limits[eu], []string{"Run-Query", "Get-Events"}) {
+		t.Errorf("gate = %+v, want both Mixpanel connectors, the EU one limited to two tools", gate)
+	}
+	settings, err := os.ReadFile(filepath.Join(hooksDir, "claude-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"mcp__claude_ai_Mixpanel"`, `"` + eu + `__Run-Query"`, `"` + eu + `__Get-Events"`} {
+		if !strings.Contains(string(settings), want) {
+			t.Errorf("settings lack %s:\n%s", want, settings)
+		}
+	}
+	if strings.Contains(string(settings), `"`+eu+`"`) {
+		t.Errorf("settings allow the whole limited server:\n%s", settings)
+	}
+	cmd := panes.specs[0].Process.Command
+	if !strings.Contains(cmd, "mcp__claude_ai_Slack") || strings.Contains(cmd, "mcp__claude_ai_Mixpanel") {
+		t.Errorf("only Slack should be disallowed:\n%s", cmd)
 	}
 }
 

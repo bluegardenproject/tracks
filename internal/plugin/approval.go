@@ -3,6 +3,7 @@ package plugin
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -25,9 +26,12 @@ type Grant struct {
 	Hosts       []string `json:"hosts,omitempty"`
 	MCP         []string `json:"mcp,omitempty"`
 	RequiresMCP []string `json:"requires_mcp,omitempty"`
-	Sends       []string `json:"sends,omitempty"`
-	Reads       bool     `json:"reads,omitempty"`
-	Subscribes  []string `json:"subscribes,omitempty"`
+	// MCPTools limits a required server to these of its tools; a server
+	// without an entry may use all of them.
+	MCPTools   map[string][]string `json:"requires_mcp_tools,omitempty"`
+	Sends      []string            `json:"sends,omitempty"`
+	Reads      bool                `json:"reads,omitempty"`
+	Subscribes []string            `json:"subscribes,omitempty"`
 }
 
 // Code is an entry point Tracks runs as the user.
@@ -43,7 +47,15 @@ func ApprovalOf(m Manifest) Approval {
 	var a Approval
 	for _, c := range m.Components {
 		g := Grant{Kind: c.Kind, Name: c.Name, Base: c.Base, Lifecycle: c.Lifecycle, Permissions: c.Permissions,
-			Hosts: sorted(c.Hosts), MCP: sorted(c.MCP), RequiresMCP: sorted(c.RequiresMCP)}
+			Hosts: sorted(c.Hosts), MCP: sorted(c.MCP), RequiresMCP: sorted(Servers(c.RequiresMCP))}
+		for _, r := range c.RequiresMCP {
+			if r.Tools != nil {
+				if g.MCPTools == nil {
+					g.MCPTools = map[string][]string{}
+				}
+				g.MCPTools[r.Server] = sorted(r.Tools)
+			}
+		}
 		if c.Relay != nil {
 			g.Sends, g.Reads, g.Subscribes = sorted(c.Relay.Sends), c.Relay.Reads, sorted(c.Relay.Subscribes)
 		}
@@ -74,6 +86,7 @@ func (g Grant) equal(o Grant) bool {
 	return g.Kind == o.Kind && g.Name == o.Name && g.Base == o.Base && g.Lifecycle == o.Lifecycle &&
 		g.Permissions == o.Permissions && g.Reads == o.Reads && slices.Equal(g.Hosts, o.Hosts) &&
 		slices.Equal(g.MCP, o.MCP) && slices.Equal(g.RequiresMCP, o.RequiresMCP) &&
+		maps.EqualFunc(g.MCPTools, o.MCPTools, slices.Equal) &&
 		slices.Equal(g.Sends, o.Sends) && slices.Equal(g.Subscribes, o.Subscribes)
 }
 
@@ -95,6 +108,21 @@ func Widens(prev, next Approval) []string {
 		}
 		if g.Reads && !p.Reads {
 			out = append(out, g.Name+": reads the relay")
+		}
+		for _, server := range g.RequiresMCP {
+			if _, was := slices.BinarySearch(p.RequiresMCP, server); !was {
+				continue
+			}
+			next, limited := g.MCPTools[server]
+			prev, wasLimited := p.MCPTools[server]
+			switch {
+			case wasLimited && !limited:
+				out = append(out, fmt.Sprintf("%s: all tools of %s, were only %s", g.Name, server, strings.Join(prev, ", ")))
+			case wasLimited:
+				if added := missing(next, prev); len(added) > 0 {
+					out = append(out, fmt.Sprintf("%s: tools of %s %s", g.Name, server, strings.Join(added, ", ")))
+				}
+			}
 		}
 		for _, d := range []struct {
 			what       string
@@ -162,6 +190,11 @@ func (a Approval) Describe() string {
 		line(&b, "hosts", g.Hosts)
 		line(&b, "MCP servers shipped", g.MCP)
 		line(&b, "MCP servers required", g.RequiresMCP)
+		for _, server := range g.RequiresMCP {
+			if tools, ok := g.MCPTools[server]; ok {
+				fmt.Fprintf(&b, "      %s: only the tools %s\n", server, strings.Join(tools, ", "))
+			}
+		}
 		if g.Kind == Train {
 			fmt.Fprintf(&b, "    relay: %s\n", relayWords(g))
 		}

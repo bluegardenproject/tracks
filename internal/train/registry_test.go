@@ -22,7 +22,7 @@ func TestRegistry(t *testing.T) {
 				Lifecycle:   "one-shot",
 				Permissions: "read",
 				Brief:       "briefs/investigate.md",
-				RequiresMCP: []string{"datadog"},
+				RequiresMCP: []plugin.MCPRequirement{{Server: "datadog"}},
 				Defaults:    &plugin.Defaults{Engine: "claude", Model: "sonnet"},
 				Relay:       &plugin.Relay{Sends: []string{"report", "question"}, Reads: true},
 			},

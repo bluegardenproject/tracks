@@ -25,7 +25,7 @@ func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate) (
 	allow := []string{"mcp__" + MCPServer}
 	var extra trainHooks
 	if gate != nil && engine == "claude" {
-		allow = append(allow, gate.Allow...)
+		allow = append(allow, gate.allowRules()...)
 		if err = writeJSON(filepath.Join(dir, gateFile), gate); err != nil {
 			return "", "", err
 		}

@@ -71,6 +71,51 @@ func TestWidens(t *testing.T) {
 	}
 }
 
+func TestApprovalMCPTools(t *testing.T) {
+	limited := func(tools ...string) Manifest {
+		m := valid()
+		m.Components[1].RequiresMCP = []MCPRequirement{{Server: "datadog", Tools: tools}, {Server: "Mixpanel"}}
+		if tools == nil {
+			m.Components[1].RequiresMCP[0].Tools = nil
+		}
+		return m
+	}
+	a := ApprovalOf(limited("Run-Query", "Get-Events"))
+	for _, s := range []string{"MCP servers required: Mixpanel, datadog", "datadog: only the tools Get-Events, Run-Query"} {
+		if d := a.Describe(); !strings.Contains(d, s) {
+			t.Errorf("description doesn't say %q:\n%s", s, d)
+		}
+	}
+	if strings.Contains(a.Describe(), "Mixpanel: only") {
+		t.Error("an unlimited server is described as limited")
+	}
+	if !a.Equal(ApprovalOf(limited("Get-Events", "Run-Query"))) {
+		t.Error("the same tools in another order differ")
+	}
+	for _, other := range []Manifest{limited("Run-Query"), limited("Run-Query", "Get-Events", "Run-Other"), limited()} {
+		if a.Equal(ApprovalOf(other)) {
+			t.Errorf("a changed tool list is equal: %v", other.Components[1].RequiresMCP)
+		}
+	}
+	tests := []struct {
+		name       string
+		prev, next Manifest
+		want       []string
+	}{
+		{"fewer tools", limited("Run-Query", "Get-Events"), limited("Run-Query"), nil},
+		{"more tools", limited("Run-Query"), limited("Run-Query", "Get-Events"), []string{"research: tools of datadog Get-Events"}},
+		{"limit lifted", limited("Run-Query"), limited(), []string{"research: all tools of datadog, were only Run-Query"}},
+		{"limit added", limited(), limited("Run-Query"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Widens(ApprovalOf(tt.prev), ApprovalOf(tt.next)); !slices.Equal(got, tt.want) {
+				t.Errorf("widens %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestApprovalEqual(t *testing.T) {
 	a := ApprovalOf(valid())
 	m := valid()

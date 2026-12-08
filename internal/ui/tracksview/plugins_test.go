@@ -116,7 +116,7 @@ func samplePluginEntry() source.PluginEntry {
 			{Kind: plugin.Track, Name: "custom-planner", Base: "plan", Brief: "briefs/planner.md", Context: []string{"ctx/adrs"}},
 			{Kind: plugin.Train, Name: "research", Lifecycle: "one-shot", Permissions: "read",
 				Hosts: []string{"*.atlassian.net"}, Brief: "briefs/research.md",
-				MCP: []string{"servers/jira"}, RequiresMCP: []string{"datadog"},
+				MCP: []string{"servers/jira"}, RequiresMCP: []plugin.MCPRequirement{{Server: "datadog"}},
 				Relay: &plugin.Relay{Sends: []string{"report"}, Reads: true}},
 		},
 	}
@@ -194,7 +194,7 @@ func TestPluginMissingConnectorsByName(t *testing.T) {
 			Name: "growth",
 			Components: []plugin.Component{
 				{Kind: plugin.Train, Name: "analyst", Lifecycle: "one-shot", Permissions: "read", Brief: "briefs/a.md",
-					RequiresMCP: []string{"Mixpanel", eu}},
+					RequiresMCP: []plugin.MCPRequirement{{Server: "Mixpanel"}, {Server: eu}}},
 			},
 		}),
 	}

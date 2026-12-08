@@ -21,7 +21,7 @@ func Schema() ([]byte, error) {
 		"description": "Schema for a Tracks plugin's plugin.yaml manifest. " +
 			"Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express " +
 			"(referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, " +
-			"a setting's description needs protocol 1.2 or later and a display_name 1.3 or later, neither is blank, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
+			"a setting's description needs protocol 1.2 or later and a display_name 1.3 or later, neither is blank, requires_mcp's server and tools form needs protocol 1.4 or later and a server is listed once, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []string{"protocol", "name", "components"},
@@ -292,12 +292,39 @@ func Schema() ([]byte, error) {
 						"items":       map[string]any{"$ref": "#/$defs/relativePath"},
 					},
 					"requires_mcp": map[string]any{
-						"description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists.",
+						"description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists. An entry is the name, or the name with the tools of it the train may use (protocol 1.3 or later); the server's other tools are refused.",
 						"type":        "array",
 						"items": map[string]any{
-							"type":      "string",
-							"maxLength": maxServerName,
-							"pattern":   serverRE.String(),
+							"oneOf": []any{
+								map[string]any{
+									"type":      "string",
+									"maxLength": maxServerName,
+									"pattern":   serverRE.String(),
+								},
+								map[string]any{
+									"type":                 "object",
+									"additionalProperties": false,
+									"required":             []string{"server"},
+									"properties": map[string]any{
+										"server": map[string]any{
+											"type":      "string",
+											"maxLength": maxServerName,
+											"pattern":   serverRE.String(),
+										},
+										"tools": map[string]any{
+											"description": "The tools of the server the train may use, as the server lists them; no wildcards.",
+											"type":        "array",
+											"minItems":    1,
+											"uniqueItems": true,
+											"items": map[string]any{
+												"type":      "string",
+												"maxLength": maxServerName,
+												"pattern":   toolRE.String(),
+											},
+										},
+									},
+								},
+							},
 						},
 					},
 					"relay":    map[string]any{"$ref": "#/$defs/relay"},
