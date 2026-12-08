@@ -74,6 +74,15 @@ the v2.0.0 release; git history keeps them.
 - **Sandboxing plugins' code and command-running trains** (discussion):
   dropped for v2's plugins; see protocol.md, "Not in scope, yet", with
   [Sandcat](https://sandcat.virtuslab.com/latest/index.html) as an option.
+- **Sandboxing a whole track** and **per-stack sandbox allowances** (Go caches
+  and hosts the agent's sandbox blocks): findings, risks and a spike plan in
+  [docs/design/sandbox.md](design/sandbox.md).
+- **Install and update progress**: `scripts/install.sh` and `tracks update` show nothing
+  for the few seconds they take (a progress bar for the download, a byte counter in
+  `tracks update`).
+- **Internal logs**, for crashes: a log per process (`slog`) with a panic recover and
+  rotation, `tracks logs --bundle` with secrets redacted, and a "Download logs" button in
+  Settings → About.
 - Renaming a repo that tracks use.
 - The model a track actually ran, including what Cursor's "auto" picked.
 - The folder trust prompt for Ask and Plan tracks without repos.
