@@ -125,6 +125,9 @@ func (m Model) signalsBody() ([]block, []string) {
 		station.items = append(station.items, item{row: len(station.lines), width: b.Width(), kind: targetCollectSignals})
 		station.lines = append(station.lines, " "+b.View(m.palette))
 	}
+	if len(m.signals.PRs) > 0 || len(m.signals.Watching) > 0 {
+		station.lines = append(station.lines, "") // sets the PRs apart
+	}
 	blocks := append(decisions, station)
 	for i, pr := range m.signals.PRs {
 		name, w := m.prLink(pr.PR, pr.URL, inner)
