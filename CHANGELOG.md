@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.22.0](https://github.com/bluegardenproject/tracks/compare/v3.21.0...v3.22.0) (2026-12-08)
+
+
+### Features
+
+* **plugins:** limit a required MCP server to some of its tools ([6581062](https://github.com/bluegardenproject/tracks/commit/6581062f64b78d4b0e96926f5968ab5c76b255b0))
+* **plugins:** protocol 1.4 for the requires_mcp tools limit ([9fc4fae](https://github.com/bluegardenproject/tracks/commit/9fc4fae8eb5cc36c311e1dff7215c39239accba7))
+* **plugins:** readable names for plugin trains: display name, title, handle from the title ([fe939f4](https://github.com/bluegardenproject/tracks/commit/fe939f4efa04eb01456faab4088bbba711313dd9))
+* **plugins:** requires_mcp accepts claude.ai connector names ([52397ac](https://github.com/bluegardenproject/tracks/commit/52397acdbc837613b378234bcdbe96159676f4d7))
+
+
+### Bug Fixes
+
+* **agents:** keep the start-command test off the real tmux ([eaa0f59](https://github.com/bluegardenproject/tracks/commit/eaa0f5983623bd6f6291da3b94502b1f07b4157b))
+* **plugins:** close gaps in the requires_mcp tools limit ([261da38](https://github.com/bluegardenproject/tracks/commit/261da38e700f388e6b417dd873140dafc1a8ff3e))
+* **ui:** leave a gap under Relay Station in Signals ([c5edbcc](https://github.com/bluegardenproject/tracks/commit/c5edbcc63d34f826dd72386fe664869f805d2e46))
+
+
+### Documentation
+
+* write down sandboxing, install progress and internal logs ([07438a4](https://github.com/bluegardenproject/tracks/commit/07438a4f4d083694d0e46b45b8e484480ece0ccd))
+
 ## [3.21.0](https://github.com/bluegardenproject/tracks/compare/v3.20.0...v3.21.0) (2026-12-07)
 
 
