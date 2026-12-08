@@ -17,6 +17,8 @@ type TrainStartParams struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	Task string `json:"task"`
+	// Title names what the train is for; "" for none.
+	Title string `json:"title,omitempty"`
 }
 
 // TrainStartResult is the train TrainStart started.
@@ -34,7 +36,10 @@ type TrainListParams struct {
 // Train is one of a track's trains, as tracks train list shows it.
 type Train struct {
 	Handle string `json:"handle"`
-	Agent  string `json:"agent"`
+	// Label is how people see it: [plugin] title, its handle for a
+	// train from no plugin.
+	Label string `json:"label,omitempty"`
+	Agent string `json:"agent"`
 	// Engine is the agent CLI and model it runs on, "" when unknown.
 	Engine string `json:"engine,omitempty"`
 	// Target is the checkout a reviewer reviews, "" for another train.
@@ -61,10 +66,11 @@ type TrainEndParams struct {
 	Handle string `json:"handle"`
 }
 
-// TrainStart starts a plugin train of kind with task on track id.
-func (c Client) TrainStart(ctx context.Context, id, kind, task string) (TrainStartResult, error) {
+// TrainStart starts a plugin train of kind with task on track id, titled
+// title when that isn't "".
+func (c Client) TrainStart(ctx context.Context, id, kind, task, title string) (TrainStartResult, error) {
 	var r TrainStartResult
-	return r, c.Call(ctx, TrainStart, TrainStartParams{ID: id, Kind: kind, Task: task}, &r, nil)
+	return r, c.Call(ctx, TrainStart, TrainStartParams{ID: id, Kind: kind, Task: task, Title: title}, &r, nil)
 }
 
 // TrainList is track id's trains.

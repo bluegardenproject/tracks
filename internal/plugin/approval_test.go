@@ -83,3 +83,12 @@ func TestApprovalEqual(t *testing.T) {
 		t.Error("fewer hosts are equal")
 	}
 }
+
+func TestDisplayNameIsNotApproved(t *testing.T) {
+	m := valid()
+	before := ApprovalOf(m)
+	m.DisplayName = "Acme Logs"
+	if !ApprovalOf(m).Equal(before) {
+		t.Error("a changed display name asks for approval again")
+	}
+}

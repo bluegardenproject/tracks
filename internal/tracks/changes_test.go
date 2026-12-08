@@ -173,7 +173,7 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		"ClaimPorts": true, "SavePRHealth": true, "SavePRThreads": true,
 		"AddInstruction": true, "WaitingInstructions": true, "InstructionTyped": true, "DropInstructions": true, "InstructionWaiting": true, "SetBase": true, "DropInstruction": true,
 		"SetAgentToken": true, "SetTrainToken": true, "DropTrainToken": true, "DropAgentTokens": true, "AgentToken": true, "AgentIdentity": true,
-		"Plugins": true, "Plugin": true,
+		"Plugins": true, "Plugin": true, "AddTrain": true, "DropTrain": true, "Trains": true,
 		"Decision": true, "TrackDecisions": true, "OpenDecisions": true, "MarkReminded": true,
 		"MergePlan": true, "MergePlanByDecision": true, "TrackMergePlans": true, "ActiveMergePlans": true}
 	methods := reflect.TypeFor[Store]()

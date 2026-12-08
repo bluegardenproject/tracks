@@ -13,6 +13,9 @@ type RelayLog struct {
 	Waiting []int64
 	// Attached are the URLs of PRs attached to (watched by) the track.
 	Attached []string
+	// Labels are the labels of the plugin trains that ever ran on the
+	// track, ended ones too, by handle.
+	Labels map[string]string
 }
 
 // RelayStation is track id's whole relay, oldest first, and which of
@@ -33,6 +36,10 @@ func (s *Service) RelayStation(ctx context.Context, id string) (RelayLog, error)
 	if err != nil || len(msgs) == 0 {
 		return RelayLog{Attached: attached}, err
 	}
+	labels, err := s.TrainLabels(ctx, id)
+	if err != nil {
+		return RelayLog{}, err
+	}
 	unread, err := s.Store.RelayUnread(ctx, id, relay.TrackHandle)
 	if err != nil {
 		return RelayLog{}, err
@@ -43,7 +50,7 @@ func (s *Service) RelayStation(ctx context.Context, id string) (RelayLog, error)
 	if _, err := s.Store.MarkRelayRead(ctx, id, relay.UserHandle, msgs[len(msgs)-1].ID); err != nil {
 		return RelayLog{}, err
 	}
-	return RelayLog{Messages: msgs, Waiting: relay.Waiting(unread, pointed), Attached: attached}, nil
+	return RelayLog{Messages: msgs, Waiting: relay.Waiting(unread, pointed), Attached: attached, Labels: labels}, nil
 }
 
 // RelayNew counts the messages on track id's relay the user hasn't

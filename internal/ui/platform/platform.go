@@ -27,10 +27,12 @@ const (
 	themeEvery     = 3 * time.Second
 )
 
-// Entry is a train as the Platform shows it: its handle, its status
-// and an outcome, none for none.
+// Entry is a train as the Platform shows it: its handle, its label, its
+// status and an outcome, none for none.
 type Entry struct {
-	Handle          string
+	Handle string
+	// Label is how people see it, [plugin] title; "" shows its handle.
+	Label           string
 	Status, Outcome track.Status
 	// Held says a message of its waits for the track's pointer, held
 	// back: Collect messages sends it now.

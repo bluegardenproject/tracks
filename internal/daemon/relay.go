@@ -92,7 +92,7 @@ func (c Config) relayWho(ctx context.Context, call *rpc.Call) (any, error) {
 	}
 	out := rpc.RelayWhoResult{Members: []rpc.Member{}}
 	for _, m := range members {
-		out.Members = append(out.Members, rpc.Member{Handle: m.Handle, Agent: m.Agent, Engine: m.Engine,
+		out.Members = append(out.Members, rpc.Member{Handle: m.Handle, Label: m.Label, Agent: m.Agent, Engine: m.Engine,
 			Status: m.Status.Label, Outcome: m.Outcome.Label})
 	}
 	return out, nil
@@ -107,7 +107,7 @@ func (c Config) relayStation(ctx context.Context, call *rpc.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return rpc.RelayStationResult{Messages: log.Messages, Waiting: log.Waiting, Attached: log.Attached}, nil
+	return rpc.RelayStationResult{Messages: log.Messages, Waiting: log.Waiting, Attached: log.Attached, Labels: log.Labels}, nil
 }
 
 func (c Config) relayNew(ctx context.Context, call *rpc.Call) (any, error) {

@@ -76,6 +76,7 @@ func TestSchemaValidation(t *testing.T) {
 		{"train with defaults", "protocol: 1.1\nname: p\nengines: [claude]\ncomponents:\n  - {kind: train, name: helper, lifecycle: one-shot, permissions: read, brief: b.md, defaults: {engine: claude, model: sonnet}}\n"},
 		{"int setting", "protocol: 1\nname: p\nsettings:\n  - {name: max_runs, type: int, default: 3}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"string setting with values", "protocol: 1\nname: p\nsettings:\n  - {name: mode, type: string, values: [fast, slow], default: fast}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
+		{"display name", "protocol: 1.3\nname: p\ndisplay_name: Datadog for Ledger\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"setting with a description", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"Env tags, comma-separated.\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 	}
 	for _, tc := range validCases {
@@ -111,6 +112,9 @@ func TestSchemaValidation(t *testing.T) {
 		{"empty action", "protocol: 1\nname: p\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md, actions: [\"   \"]}\n"},
 		{"absolute brief", "protocol: 1\nname: p\ncomponents:\n  - {kind: track, name: t, base: ask, brief: /etc/passwd}\n"},
 		{"parent brief", "protocol: 1\nname: p\ncomponents:\n  - {kind: track, name: t, base: ask, brief: ../x.md}\n"},
+		{"display name too long", "protocol: 1.3\nname: p\ndisplay_name: \"" + strings.Repeat("x", 33) + "\"\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
+		{"display name with a line break", "protocol: 1.3\nname: p\ndisplay_name: \"a\\nb\"\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
+		{"display name not text", "protocol: 1.3\nname: p\ndisplay_name: 3\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"description too long", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"" + strings.Repeat("x", 201) + "\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"description with a line break", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"a\\nb\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"description not text", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: 3}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},

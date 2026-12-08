@@ -1,0 +1,8 @@
+protocol: 1.2
+name: named-old
+display_name: Acme Logs
+components:
+  - kind: track
+    name: inspector
+    base: ask
+    brief: briefs/main.md

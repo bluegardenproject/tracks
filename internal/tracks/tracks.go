@@ -94,6 +94,9 @@ type Store interface {
 	SetTrainToken(ctx context.Context, id, holder, hash string) error
 	DropTrainToken(ctx context.Context, id, holder string) error
 	DropAgentTokens(ctx context.Context, id string) error
+	AddTrain(ctx context.Context, r store.TrainRecord) error
+	DropTrain(ctx context.Context, id, handle string) error
+	Trains(ctx context.Context, id string) ([]store.TrainRecord, error)
 	AgentToken(ctx context.Context, hash string) (string, error)
 	AgentIdentity(ctx context.Context, hash string) (string, string, error)
 	Plugins(ctx context.Context) ([]store.Plugin, error)

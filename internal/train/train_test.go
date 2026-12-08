@@ -128,3 +128,20 @@ func TestEndOnSettled(t *testing.T) {
 		}
 	}
 }
+
+func TestLabel(t *testing.T) {
+	for _, tc := range []struct{ plugin, title, handle, want string }{
+		{"Acme Logs", "daily errors", "daily-errors", "[Acme Logs] daily errors"},
+		{"Acme Logs", "ABC-123 bug report", "abc-123-bug-report", "[Acme Logs] ABC-123 bug report"},
+		{"Acme Logs", "", "investigate-1", "[Acme Logs] investigate-1"},
+		{"", "", "reviewer-527192", "reviewer-527192"},
+		{"", "orphan title", "x", "x"},
+	} {
+		if got := Label(tc.plugin, tc.title, tc.handle); got != tc.want {
+			t.Errorf("Label(%q, %q, %q) = %q, want %q", tc.plugin, tc.title, tc.handle, got, tc.want)
+		}
+		if got := (Train{Handle: tc.handle, Plugin: tc.plugin, Title: tc.title}).Label(); got != tc.want {
+			t.Errorf("Train.Label = %q, want %q", got, tc.want)
+		}
+	}
+}

@@ -21,7 +21,9 @@ import (
 // trains or one of its side tracks.
 type Member struct {
 	Handle, Agent, Engine string
-	Status, Outcome       track.Status
+	// Label is a plugin train's [plugin] title; "" for any other.
+	Label           string
+	Status, Outcome track.Status
 }
 
 // relayPoll is how often RelayWait looks for messages.
@@ -335,7 +337,11 @@ func (s *Service) RelayWho(ctx context.Context, id string) ([]Member, error) {
 		out = append(out, trackMember(relay.TrackHandle, "Track", t))
 	}
 	for _, tr := range trains {
-		out = append(out, Member{Handle: tr.Handle, Agent: tr.Agent.Name(), Engine: tr.Engine, Status: tr.Status, Outcome: tr.Outcome})
+		m := Member{Handle: tr.Handle, Agent: tr.Agent.Name(), Engine: tr.Engine, Status: tr.Status, Outcome: tr.Outcome}
+		if tr.Plugin != "" {
+			m.Label = tr.Label()
+		}
+		out = append(out, m)
 	}
 	sides, err := s.sideTracksOn(ctx, t)
 	if err != nil {

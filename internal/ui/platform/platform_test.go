@@ -431,3 +431,23 @@ func TestSignalsShowsWatchedPRs(t *testing.T) {
 		t.Errorf("Platform Signals should show watched PR with watching:\n%s", v)
 	}
 }
+
+func TestATrainShowsItsLabel(t *testing.T) {
+	m := update(t, New(Config{Theme: theme.Default()}), tea.WindowSizeMsg{Width: 40, Height: 32}, loadedMsg{trains: []Entry{
+		{Handle: "daily-errors", Label: "[Acme Logs] daily errors", Status: track.Active},
+		{Handle: "reviewer-527192", Status: track.Done},
+	}})
+	v := view(m)
+	for _, want := range []string{"[Acme Logs] daily errors", "reviewer-527192"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("missing %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "daily-errors") {
+		t.Errorf("a labelled train shows its handle:\n%s", v)
+	}
+	narrow := update(t, m, size)
+	if !strings.Contains(view(narrow), "[Acme Logs] daily err…") {
+		t.Errorf("a long label:\n%s", view(narrow))
+	}
+}

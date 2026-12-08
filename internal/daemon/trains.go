@@ -13,7 +13,7 @@ func (c Config) trainStart(ctx context.Context, call *rpc.Call) (any, error) {
 	if err := call.Decode(&p); err != nil {
 		return nil, err
 	}
-	started, err := c.Tracks.StartTrain(ctx, tracks.TrainStartRequest{ID: p.ID, Kind: p.Kind, Task: p.Task})
+	started, err := c.Tracks.StartTrain(ctx, tracks.TrainStartRequest{ID: p.ID, Kind: p.Kind, Task: p.Task, Title: p.Title})
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (c Config) trainList(ctx context.Context, call *rpc.Call) (any, error) {
 	}
 	out := rpc.TrainListResult{Trains: []rpc.Train{}}
 	for _, t := range trains {
-		out.Trains = append(out.Trains, rpc.Train{Handle: t.Handle, Agent: t.Agent.Name(), Engine: t.Engine, Target: t.Target,
+		out.Trains = append(out.Trains, rpc.Train{Handle: t.Handle, Label: t.Label(), Agent: t.Agent.Name(), Engine: t.Engine, Target: t.Target,
 			Status: t.Status.Label, Outcome: t.Outcome.Label, StatusID: t.Status.ID, OutcomeID: t.Outcome.ID, Held: t.Held})
 	}
 	return out, nil

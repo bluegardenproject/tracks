@@ -21,7 +21,7 @@ func Schema() ([]byte, error) {
 		"description": "Schema for a Tracks plugin's plugin.yaml manifest. " +
 			"Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express " +
 			"(referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, " +
-			"a setting's description needs protocol 1.2 or later and is not blank, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
+			"a setting's description needs protocol 1.2 or later and a display_name 1.3 or later, neither is blank, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []string{"protocol", "name", "components"},
@@ -46,6 +46,12 @@ func Schema() ([]byte, error) {
 				"minLength":   1,
 				"maxLength":   maxName,
 				"pattern":     nameRE.String(),
+			},
+			"display_name": map[string]any{
+				"description": fmt.Sprintf("How people see the plugin, one line of plain text (protocol %d.%d or later); up to %d characters, any case and spaces, no line breaks or control characters. Without it, the name.", ProtocolMajor, displayNameMinor, MaxDisplayName),
+				"type":        "string",
+				"maxLength":   MaxDisplayName,
+				"pattern":     `^[^\x00-\x1f\x7f-\x9f]*$`,
 			},
 			"engines": map[string]any{
 				"description": "Engines this plugin supports; omitted means all supported engines.",

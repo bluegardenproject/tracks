@@ -124,7 +124,7 @@ func runRelayStation(ctx context.Context, version, id string) error {
 				if err == nil {
 					plans, err = client.MergePlanList(ctx, id)
 				}
-				p.Send(relaystation.Loaded{Messages: r.Messages, Waiting: r.Waiting, Attached: r.Attached, Decisions: ds, Plans: plans, Err: err})
+				p.Send(relaystation.Loaded{Messages: r.Messages, Waiting: r.Waiting, Attached: r.Attached, Decisions: ds, Plans: plans, Labels: r.Labels, Err: err})
 			})
 			if ctx.Err() != nil {
 				return

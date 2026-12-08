@@ -103,6 +103,13 @@ one you're writing, `tracks plugin check <folder>...` runs the rules install
 follows; `--json` prints the results as JSON. Its exit code is 0 when every
 folder passes, 1 when one has problems, 2 on a usage error.
 
+A plugin can set a `display_name` (up to 32 characters, protocol 1.3), and the
+track that starts one of its trains gives it a short `title`, such as
+`ABC-123 bug report`. The Platform, the Relay Station and `tracks relay who`
+show the train as `[Acme Logs] ABC-123 bug report`; its handle, which
+messages and `tracks train end` use, is made from the title
+(`abc-123-bug-report`), not random digits.
+
 A plugin's train can read the plugin's own folder, so it can ship files for its
 brief to point to, such as `reference/` or `scripts/`, which the train reads
 only when it needs them. It can read there, not write.
