@@ -13,6 +13,30 @@ import (
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
+// offTmux is the test's environment with extra added, cut off from any
+// tmux server: the start command's wrapper saves the agent's exit code
+// in "$TMUX_PANE"'s window, and run from a track's pane that would mark
+// the track's own agent as exited. TMUX and TMUX_PANE go, and a tmux
+// that does nothing comes first in PATH.
+func offTmux(t *testing.T, extra ...string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var env []string
+	for _, kv := range os.Environ() {
+		switch {
+		case strings.HasPrefix(kv, "TMUX="), strings.HasPrefix(kv, "TMUX_PANE="):
+		case strings.HasPrefix(kv, "PATH="):
+			env = append(env, "PATH="+dir+string(os.PathListSeparator)+strings.TrimPrefix(kv, "PATH="))
+		default:
+			env = append(env, kv)
+		}
+	}
+	return append(env, extra...)
+}
+
 // echoArg is a program that writes its first argument, exactly, to out.
 func echoArg(t *testing.T) (program, out string) {
 	t.Helper()
@@ -115,7 +139,7 @@ func TestLongTaskKeepsTheCommandShort(t *testing.T) {
 				t.Errorf("%s %s: the file holds %d bytes, %v; want the prompt", e.name, kind, len(saved), err)
 			}
 			cmd := exec.Command("sh", "-c", start.Command)
-			cmd.Env = append(os.Environ(), "SHELL=/usr/bin/true")
+			cmd.Env = offTmux(t, "SHELL=/usr/bin/true")
 			cmd.Dir = t.TempDir()
 			if outb, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("%s %s: %v: %s", e.name, kind, err, outb)
