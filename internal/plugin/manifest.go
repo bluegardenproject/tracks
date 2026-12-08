@@ -21,7 +21,7 @@ const File = "plugin.yaml"
 // The protocol version this Tracks speaks.
 const (
 	ProtocolMajor = 1
-	ProtocolMinor = 3
+	ProtocolMinor = 4
 )
 
 // Engines a plugin may name; a manifest without engines is for all of

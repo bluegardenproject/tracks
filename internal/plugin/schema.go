@@ -292,7 +292,7 @@ func Schema() ([]byte, error) {
 						"items":       map[string]any{"$ref": "#/$defs/relativePath"},
 					},
 					"requires_mcp": map[string]any{
-						"description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists. An entry is the name, or the name with the tools of it the train may use (protocol 1.3 or later); the server's other tools are refused.",
+						"description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists. An entry is the name, or the name with the tools of it the train may use (protocol 1.4 or later); the server's other tools are refused.",
 						"type":        "array",
 						"items": map[string]any{
 							"oneOf": []any{

@@ -344,7 +344,7 @@
           "$ref": "#/$defs/relay"
         },
         "requires_mcp": {
-          "description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists. An entry is the name, or the name with the tools of it the train may use (protocol 1.3 or later); the server's other tools are refused.",
+          "description": "User-configured MCP servers or claude.ai connectors this train requires, by the name Claude Code lists. An entry is the name, or the name with the tools of it the train may use (protocol 1.4 or later); the server's other tools are refused.",
           "items": {
             "oneOf": [
               {
@@ -395,7 +395,7 @@
   "$id": "https://raw.githubusercontent.com/bluegardenproject/tracks/main/docs/plugin.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Schema for a Tracks plugin's plugin.yaml manifest. Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express (referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, a setting's description needs protocol 1.2 or later and is not blank, requires_mcp's server and tools form needs protocol 1.3 or later and a server is listed once, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
+  "description": "Schema for a Tracks plugin's plugin.yaml manifest. Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express (referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, a setting's description needs protocol 1.2 or later and a display_name 1.3 or later, neither is blank, requires_mcp's server and tools form needs protocol 1.4 or later and a server is listed once, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
   "properties": {
     "components": {
       "description": "Trains and track types this plugin provides.",
@@ -404,6 +404,12 @@
       },
       "minItems": 1,
       "type": "array"
+    },
+    "display_name": {
+      "description": "How people see the plugin, one line of plain text (protocol 1.3 or later); up to 32 characters, any case and spaces, no line breaks or control characters. Without it, the name.",
+      "maxLength": 32,
+      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$",
+      "type": "string"
     },
     "engines": {
       "description": "Engines this plugin supports; omitted means all supported engines.",

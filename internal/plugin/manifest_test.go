@@ -59,18 +59,18 @@ func TestParse(t *testing.T) {
 		{"display name below 1.3", named("1.2", "Datadog"), "display_name: needs protocol 1.3; this manifest says protocol 1.2"},
 		{"display name at bare 1", named("1", "Datadog"), "display_name: needs protocol 1.3; this manifest says protocol 1.0"},
 		{"display name not text", "protocol: 1.3\nname: p\ndisplay_name: [a]\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n", "should be text"},
-		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.3"},
+		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.4"},
 		{"newer minor still names the field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "line 4: unknown field flair"},
-		{"requires_mcp as names and mappings", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Datadog\n      - server: Mixpanel\n        tools: [Run-Query, Get-Events]\n", ""},
-		{"requires_mcp mapping typo", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tool: [Run-Query]}\n", "unknown field tool"},
-		{"requires_mcp tools not a list", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: Run-Query}\n", "should be a list"},
-		{"requires_mcp a list inside", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - [Mixpanel]\n", "its name, or a mapping of server and tools"},
-		{"requires_mcp tools null", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: null}\n", "tools: is empty"},
-		{"requires_mcp tools left empty", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - server: Mixpanel\n        tools:\n", "tools: is empty"},
-		{"requires_mcp tools empty list", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: []}\n", "tools: is empty"},
-		{"requires_mcp server mapping below 1.3", "protocol: 1.2\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel}\n", "needs protocol 1.3"},
-		{"requires_mcp server mapping at 1.3", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel}\n", ""},
-		{"requires_mcp connector listed twice", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Mixpanel\n      - claude.ai Mixpanel\n", "listed twice"},
+		{"requires_mcp as names and mappings", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Datadog\n      - server: Mixpanel\n        tools: [Run-Query, Get-Events]\n", ""},
+		{"requires_mcp mapping typo", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tool: [Run-Query]}\n", "unknown field tool"},
+		{"requires_mcp tools not a list", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: Run-Query}\n", "should be a list"},
+		{"requires_mcp a list inside", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - [Mixpanel]\n", "its name, or a mapping of server and tools"},
+		{"requires_mcp tools null", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: null}\n", "tools: is empty"},
+		{"requires_mcp tools left empty", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - server: Mixpanel\n        tools:\n", "tools: is empty"},
+		{"requires_mcp tools empty list", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: []}\n", "tools: is empty"},
+		{"requires_mcp server mapping below 1.4", "protocol: 1.2\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel}\n", "needs protocol 1.4"},
+		{"requires_mcp server mapping at 1.4", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel}\n", ""},
+		{"requires_mcp connector listed twice", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Mixpanel\n      - claude.ai Mixpanel\n", "listed twice"},
 		{"several problems", "protocol: 1\nname: P\ncomponents: []\n", "has 2 problems"},
 	}
 	for _, tt := range tests {
@@ -107,7 +107,7 @@ func TestLabel(t *testing.T) {
 }
 
 func TestNewerTracksOnlyForNewerMinor(t *testing.T) {
-	for _, proto := range []string{"1", "1.3"} {
+	for _, proto := range []string{"1", "1.4"} {
 		_, _, err := Parse([]byte("protocol: " + proto + "\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n"))
 		if err == nil || strings.Contains(err.Error(), "newer Tracks") || !strings.Contains(err.Error(), "unknown field flair") {
 			t.Errorf("protocol %s: %v", proto, err)

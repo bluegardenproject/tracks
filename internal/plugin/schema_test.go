@@ -78,7 +78,7 @@ func TestSchemaValidation(t *testing.T) {
 		{"string setting with values", "protocol: 1\nname: p\nsettings:\n  - {name: mode, type: string, values: [fast, slow], default: fast}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"display name", "protocol: 1.3\nname: p\ndisplay_name: Datadog for Ledger\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 		{"requires connector names", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [Mixpanel, \"Mixpanel EU MCP (For Agent Intent & Platform)\"]}\n"},
-		{"requires server and tools", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [Datadog, {server: Mixpanel, tools: [Run-Query, Get-Events]}]\n"},
+		{"requires server and tools", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [Datadog, {server: Mixpanel, tools: [Run-Query, Get-Events]}]\n"},
 		{"setting with a description", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: \"Env tags, comma-separated.\"}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 	}
 	for _, tc := range validCases {
@@ -122,11 +122,11 @@ func TestSchemaValidation(t *testing.T) {
 		{"requires name with a quote", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [\"my 'server'\"]}\n"},
 		{"requires name with a trailing space", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [\"a \"]}\n"},
 		{"requires name too long", "protocol: 1.1\nname: p\ncomponents:\n  - {kind: train, name: t, lifecycle: one-shot, permissions: read, brief: b.md, requires_mcp: [" + strings.Repeat("a", 101) + "]}\n"},
-		{"requires tools without a server", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{tools: [a]}]\n"},
-		{"requires tools empty", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tools: []}]\n"},
-		{"requires tools twice", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tools: [a, a]}]\n"},
-		{"requires tool glob", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tools: [\"Get-*\"]}]\n"},
-		{"requires mapping typo", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tool: [a]}]\n"},
+		{"requires tools without a server", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{tools: [a]}]\n"},
+		{"requires tools empty", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tools: []}]\n"},
+		{"requires tools twice", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tools: [a, a]}]\n"},
+		{"requires tool glob", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tools: [\"Get-*\"]}]\n"},
+		{"requires mapping typo", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp: [{server: Mixpanel, tool: [a]}]\n"},
 		{"description not text", "protocol: 1.2\nname: p\nsettings:\n  - {name: x, type: string, description: 3}\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n"},
 	}
 	for _, tc := range invalidCases {
