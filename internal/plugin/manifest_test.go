@@ -65,6 +65,12 @@ func TestParse(t *testing.T) {
 		{"requires_mcp mapping typo", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tool: [Run-Query]}\n", "unknown field tool"},
 		{"requires_mcp tools not a list", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: Run-Query}\n", "should be a list"},
 		{"requires_mcp a list inside", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - [Mixpanel]\n", "its name, or a mapping of server and tools"},
+		{"requires_mcp tools null", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: null}\n", "tools: is empty"},
+		{"requires_mcp tools left empty", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - server: Mixpanel\n        tools:\n", "tools: is empty"},
+		{"requires_mcp tools empty list", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tools: []}\n", "tools: is empty"},
+		{"requires_mcp server mapping below 1.3", "protocol: 1.2\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel}\n", "needs protocol 1.3"},
+		{"requires_mcp server mapping at 1.3", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel}\n", ""},
+		{"requires_mcp connector listed twice", "protocol: 1.3\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Mixpanel\n      - claude.ai Mixpanel\n", "listed twice"},
 		{"several problems", "protocol: 1\nname: P\ncomponents: []\n", "has 2 problems"},
 	}
 	for _, tt := range tests {

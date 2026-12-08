@@ -258,19 +258,19 @@ func (c *checker) requiresMCP(field string, reqs []MCPRequirement, v Version) {
 		case !serverRE.MatchString(r.Server):
 			c.add(f, "%q isn't an MCP server's or connector's name: start with a letter or digit, then letters, digits, spaces and . _ - ( ) &, with no trailing space", r.Server)
 		}
-		key := strings.ToLower(strings.Join(strings.Fields(r.Server), " "))
+		key := strings.TrimPrefix(strings.ToLower(strings.Join(strings.Fields(r.Server), " ")), "claude.ai ")
 		if key != "" && seen[key] {
 			c.add(f, "%q is listed twice", r.Server)
 		}
 		seen[key] = true
-		if r.Tools == nil {
+		if r.Tools == nil && !r.mapped {
 			continue
 		}
-		if len(r.Tools) == 0 {
-			c.add(f+".tools", "is empty; list the tools the train may use, or leave tools out for all of them")
-		}
 		if v.Set && v.Major == ProtocolMajor && v.Minor < toolsMinor {
-			c.add(f+".tools", "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, toolsMinor, v)
+			c.add(f, "written as server and tools, which needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, toolsMinor, v)
+		}
+		if r.Tools != nil && len(r.Tools) == 0 {
+			c.add(f+".tools", "is empty; list the tools the train may use, or leave tools out for all of them")
 		}
 		tools := map[string]bool{}
 		for j, t := range r.Tools {

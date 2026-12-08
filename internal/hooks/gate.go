@@ -87,28 +87,37 @@ func (g MCPGate) allows(tool string) bool {
 	if strings.HasPrefix(tool, "mcp__"+MCPServer+"__") {
 		return true
 	}
-	for _, prefix := range g.Allow {
-		name, ok := strings.CutPrefix(tool, prefix+"__")
-		if !ok {
-			continue
-		}
-		if tools, limited := g.Limits[prefix]; limited {
-			return slices.Contains(tools, name)
-		}
-		return true
+	prefix, ok := g.serverOf(tool)
+	if !ok {
+		return false
 	}
-	return false
+	if tools, limited := g.Limits[prefix]; limited {
+		return slices.Contains(tools, strings.TrimPrefix(tool, prefix+"__"))
+	}
+	return true
+}
+
+// serverOf is the allowed server a tool belongs to: the longest
+// prefix, since one server's prefix can start another's.
+func (g MCPGate) serverOf(tool string) (string, bool) {
+	best, found := "", false
+	for _, prefix := range g.Allow {
+		if strings.HasPrefix(tool, prefix+"__") && (!found || len(prefix) > len(best)) {
+			best, found = prefix, true
+		}
+	}
+	return best, found
 }
 
 // limitedServer is the prefix of the server whose tool this is, when
 // Limits narrows it, and the tools it may use.
 func (g MCPGate) limitedServer(tool string) (prefix string, tools []string, ok bool) {
-	for prefix, tools := range g.Limits {
-		if strings.HasPrefix(tool, prefix+"__") && slices.Contains(g.Allow, prefix) {
-			return prefix, tools, true
-		}
+	prefix, found := g.serverOf(tool)
+	if !found {
+		return "", nil, false
 	}
-	return "", nil, false
+	tools, ok = g.Limits[prefix]
+	return prefix, tools, ok
 }
 
 // GateCommand is the hook command that enforces the gate in the file

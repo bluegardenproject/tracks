@@ -126,6 +126,9 @@ type Component struct {
 type MCPRequirement struct {
 	Server string
 	Tools  []string
+
+	// mapped is set when plugin.yaml wrote the entry as a mapping.
+	mapped bool
 }
 
 // Servers are the names of the servers reqs require.
@@ -158,6 +161,7 @@ func (r *MCPRequirement) UnmarshalYAML(n *yaml.Node) error {
 	case yaml.ScalarNode:
 		return n.Decode(&r.Server)
 	case yaml.MappingNode:
+		r.mapped = true
 		var errs []string
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, val := n.Content[i], n.Content[i+1]
@@ -167,6 +171,9 @@ func (r *MCPRequirement) UnmarshalYAML(n *yaml.Node) error {
 				err = val.Decode(&r.Server)
 			case "tools":
 				err = val.Decode(&r.Tools)
+				if err == nil && r.Tools == nil {
+					r.Tools = []string{} // "tools:" with nothing is no tools, never all
+				}
 			default:
 				errs = append(errs, fmt.Sprintf("line %d: field %s not found in type plugin.MCPRequirement", key.Line, key.Value))
 			}

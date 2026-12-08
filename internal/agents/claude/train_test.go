@@ -151,6 +151,10 @@ func TestMCPToolLimits(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("MCPToolLimits = %v, want %v", got, want)
 	}
+	both := MCPToolLimits(map[string][]string{"Mixpanel": {"a", "b"}, "claude.ai Mixpanel": {"b", "c"}}, servers)
+	if fmt.Sprint(both) != "map[mcp__claude_ai_Mixpanel:[b]]" {
+		t.Errorf("two limits on one server = %v, want their overlap", both)
+	}
 	if got := MCPToolLimits(nil, servers); got != nil {
 		t.Errorf("no limits = %v", got)
 	}

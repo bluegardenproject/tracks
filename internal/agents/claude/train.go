@@ -2,6 +2,7 @@ package claude
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -120,7 +121,7 @@ func matchServer(req string, servers []agents.MCPServer) int {
 // entry; an entry no server matches is left out, as ResolveMCP refuses it.
 func MCPToolLimits(limits map[string][]string, servers []agents.MCPServer) map[string][]string {
 	var out map[string][]string
-	for req, tools := range limits {
+	for _, req := range slices.Sorted(maps.Keys(limits)) {
 		i := matchServer(req, servers)
 		if i < 0 {
 			continue
@@ -128,7 +129,12 @@ func MCPToolLimits(limits map[string][]string, servers []agents.MCPServer) map[s
 		if out == nil {
 			out = map[string][]string{}
 		}
-		out[MCPToolPrefix(servers[i].Name)] = slices.Clone(tools)
+		prefix := MCPToolPrefix(servers[i].Name)
+		if prev, ok := out[prefix]; ok {
+			out[prefix] = slices.DeleteFunc(prev, func(t string) bool { return !slices.Contains(limits[req], t) })
+			continue
+		}
+		out[prefix] = slices.Clone(limits[req])
 	}
 	return out
 }

@@ -112,7 +112,7 @@ func TestCheck(t *testing.T) {
 		{"requires_mcp tools below 1.3", func(m *Manifest) {
 			m.Protocol = Version{Major: 1, Minor: 2, Set: true}
 			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"Run-Query"}}}
-		}, "components[1].requires_mcp[0].tools", "needs protocol 1.3"},
+		}, "components[1].requires_mcp[0]", "needs protocol 1.3"},
 		{"requires_mcp no tools", func(m *Manifest) {
 			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{}}}
 		}, "components[1].requires_mcp[0].tools", "is empty"},

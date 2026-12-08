@@ -136,6 +136,33 @@ func TestGateLimits(t *testing.T) {
 	}
 }
 
+func TestGateLongestPrefix(t *testing.T) {
+	g := MCPGate{
+		Allow:  []string{"mcp__foo", "mcp__foo__eu_"},
+		Limits: map[string][]string{"mcp__foo": {"a"}},
+	}
+	for tool, want := range map[string]bool{
+		"mcp__foo__a":          true,
+		"mcp__foo__b":          false,
+		"mcp__foo__eu___query": true,
+		"mcp__foo__eu___a":     true,
+	} {
+		if got := g.allows(tool); got != want {
+			t.Errorf("allows(%q) = %v, want %v", tool, got, want)
+		}
+	}
+	g.Limits = map[string][]string{"mcp__foo__eu_": {"query"}}
+	for tool, want := range map[string]bool{
+		"mcp__foo__anything":   true,
+		"mcp__foo__eu___query": true,
+		"mcp__foo__eu___other": false,
+	} {
+		if got := g.allows(tool); got != want {
+			t.Errorf("limited eu: allows(%q) = %v, want %v", tool, got, want)
+		}
+	}
+}
+
 func TestMCPWait(t *testing.T) {
 	tests := []struct {
 		allow []string
