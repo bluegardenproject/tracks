@@ -142,19 +142,25 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 	folder := pf.svc.trainDir("r", started.Handle)
 	code := filepath.Join(folder, "code", "widgets")
 
-	// It runs in an empty folder of its own: not the checkout (what the
+	// It runs in the one empty folder all such trains share: not the checkout (what the
 	// pull request holds, .claude and CLAUDE.md, never loads) and not the
 	// track's repo (whose .env a pull request's text could ask for).
 	tr, err := pf.store.Track(ctx, "r")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cwd := filepath.Join(folder, "cwd")
+	cwd := filepath.Join(pf.svc.HooksDir, "empty-cwd")
 	if len(pf.panes.specs) != 1 || pf.panes.specs[0].Dir != cwd {
 		t.Fatalf("specs %+v; want one in %s", pf.panes.specs, cwd)
 	}
 	if entries, err := os.ReadDir(cwd); err != nil || len(entries) != 0 {
 		t.Errorf("its working directory holds %v, %v", entries, err)
+	}
+	if fi, err := os.Stat(cwd); err != nil || fi.Mode().Perm() != 0o500 {
+		t.Errorf("its working directory's mode: %v, %v; want read-only", fi, err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, "x"), nil, 0o600); err == nil && os.Geteuid() != 0 {
+		t.Error("its working directory can be written to")
 	}
 	if cwd == trainWorkdir(tr) {
 		t.Fatal("test proves nothing: the track's repo is the train's folder")
@@ -243,6 +249,12 @@ func TestTrainPRWorktreeGoesWithTheTrack(t *testing.T) {
 	if one.Handle == two.Handle || strings.Count(pf.worktrees(t), "worktree ") != 3 {
 		t.Fatalf("handles %s, %s; worktrees:\n%s", one.Handle, two.Handle, pf.worktrees(t))
 	}
+	// Both run in the same empty folder, which a track's end leaves: it is
+	// shared, so Claude Code's trust question for it is asked once.
+	cwd := filepath.Join(pf.svc.HooksDir, "empty-cwd")
+	if len(pf.panes.specs) != 2 || pf.panes.specs[0].Dir != cwd || pf.panes.specs[1].Dir != cwd {
+		t.Errorf("the trains' directories are %q and %q, want both %s", pf.panes.specs[0].Dir, pf.panes.specs[1].Dir, cwd)
+	}
 	pol, err := hooks.LoadGitPolicy(filepath.Join(pf.svc.trainDir("r", one.Handle), "hooks", "git-gate.json"))
 	if err != nil || pol.Level != "read" {
 		t.Errorf("policy = %+v, %v", pol, err)
@@ -255,6 +267,33 @@ func TestTrainPRWorktreeGoesWithTheTrack(t *testing.T) {
 	}
 	if got := pf.worktrees(t); strings.Count(got, "worktree ") != 1 {
 		t.Errorf("worktrees after the track ended:\n%s", got)
+	}
+	if entries, err := os.ReadDir(cwd); err != nil || len(entries) != 0 {
+		t.Errorf("the shared folder after the track ended: %v, %v", entries, err)
+	}
+}
+
+func TestEmptyCwdRefusesAFolderThatHoldsSomething(t *testing.T) {
+	pf := newPRFixture(t, "read")
+	dir, err := pf.svc.emptyCwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := pf.svc.emptyCwd(); err != nil || again != dir {
+		t.Fatalf("second call: %q, %v", again, err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := os.WriteFile(filepath.Join(dir, "stray.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pf.svc.StartTrain(context.Background(), TrainStartRequest{ID: "r", Kind: "reviewing/inspect", Task: "x", PR: prLink}); err == nil || !strings.Contains(err.Error(), "should be empty") {
+		t.Errorf("err = %v", err)
+	}
+	if got := pf.trainFolders(t); len(got) != 0 {
+		t.Errorf("folders %v", got)
 	}
 }
 

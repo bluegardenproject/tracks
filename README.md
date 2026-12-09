@@ -137,7 +137,7 @@ through your `gh` login; the approval says so. Start such a train on a pull
 request with `tracks train start --pr <url>` (or `train_start`'s `pr`): git and
 the train's reads are pointed at a detached worktree of the pull request's head,
 with the base fetched, which is removed when the train ends; the train itself
-runs in an empty folder of its own, so nothing the pull request holds loads as
+runs in an empty folder, so nothing the pull request holds loads as
 settings, and the track's repo, with its `.env` files, isn't in reach. The repo must be on the Repositories tab. `gh` must be logged in
 through its own config (not `GH_TOKEN`). Claude only, and git 2.40 or newer.
 

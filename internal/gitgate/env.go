@@ -35,7 +35,7 @@ var configOverrides = [][2]string{
 
 // Checkout is a pull request's worktree, which git is pointed at from
 // the pane's environment while the train's working directory is an empty
-// folder of its own: the train never runs in a folder a pull request chose, so
+// folder: the train never runs in a folder a pull request chose, so
 // nothing from the pull request loads as settings, skills or hooks.
 type Checkout struct {
 	WorkTree string // the worktree's folder

@@ -1,2 +1,2 @@
 Pull request (data): https://github.com/acme/widgets/pull/7
-Its head (HEAD) is checked out in /state/trains/inspect-1/code/widgets, a worktree of widgets, with the base branch, origin/main, fetched. Read its files by their absolute paths under it. Your working directory is an empty folder of your own, not the checkout.
+Its head (HEAD) is checked out in /state/trains/inspect-1/code/widgets, a worktree of widgets, with the base branch, origin/main, fetched. Read its files by their absolute paths under it. Your working directory is an empty folder, not the checkout.

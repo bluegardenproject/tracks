@@ -34,7 +34,7 @@ type TrainStartRequest struct {
 	Title string `json:"title,omitempty"`
 	// PR is a pull request link: a checkout of its head, whoever's it is,
 	// is what the train's git and reads point at, and it runs in an empty
-	// folder of its own. "" works in its track's first repo.
+	// folder. "" works in its track's first repo.
 	PR string `json:"pr,omitempty"`
 }
 
@@ -239,10 +239,10 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 			return TrainStarted{}, err
 		}
 		// Not the track's repo, whose files (a copied .env) a pull
-		// request's text could talk the train into reading: an empty
-		// folder of the train's own.
-		workdir = filepath.Join(dir, "cwd")
-		if err := os.MkdirAll(workdir, 0o700); err != nil {
+		// request's text could talk the train into reading: a folder
+		// that is always empty, the same one for every such train, so
+		// Claude Code's trust question is asked once.
+		if workdir, err = s.emptyCwd(); err != nil {
 			return TrainStarted{}, err
 		}
 		codeRules, err := codeReadRules(codeDir)
