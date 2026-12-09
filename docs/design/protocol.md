@@ -240,7 +240,8 @@ read exactly as the shell would.
     `--first-parent`, `-S`, `-G`, `-L`, …). blame, grep, ls-files, ls-tree,
     cat-file, rev-parse, merge-base and status each have a short list of
     their own (the lists are in `internal/gitgate/git.go`).
-  - A `--format=` or `--pretty=` value with `%G` is refused: the signature
+  - A `--format=` or `--pretty=` value with `%G` is refused, with the
+    modifiers a placeholder takes (`%+GG`, `%-GG`, `% GG`): the signature
     placeholders (`%GG`, `%G?`, `%GS`, `%GK`) run gpg on the commit's
     signature header, which a pull request chooses, and the program is the
     repo config's `gpg.program`. The environment sets those programs to
@@ -335,8 +336,12 @@ read exactly as the shell would.
     config folder (`gh auth login`); a login that lives only in `GH_TOKEN`
     doesn't work for the train. A proxy address with a password in it is
     kept, so it can be read: don't. `GH_HOST` is not kept: github.com only.
-    The refusal of `env` in a jq program is the second layer, for a shell
-    whose startup file puts another gh or PATH first.
+    The PATH is not what the gate relies on, since a login shell's startup
+    files can reorder it: the gate hands the call back with its first word,
+    `gh`, replaced by the wrapper's absolute path (`updatedInput`, as for
+    the git flags), so the wrapper runs whatever the PATH says. The
+    PATH entry and the refusal of `env` in a jq program are the other
+    layers.
   So `status` and `blame` stay on the list: with the above, nothing
   configured in the repo runs for them.
 - A call with `dangerouslyDisableSandbox` set is refused. The MCP gate is
@@ -358,7 +363,8 @@ link, as `tracks side new --pr` takes. With one, Tracks:
    `origin/<base>` and `git diff origin/<base>...HEAD` is the pull
    request's change, whoever's it is: fork pull requests too, whose head
    lives on the base repo's origin;
-3. does not run the train there (below): it runs where it does today, git
+3. does not run the train there (below): it runs in an empty folder of
+   its own, `trains/<handle>/cwd`, git
    is pointed at the worktree by the pane's environment (`GIT_DIR` its
    git directory, `GIT_WORK_TREE` the worktree, so a plain `git diff`
    reads it from any working directory, and `gh`, which asks git for the
@@ -386,18 +392,28 @@ fetch fails (no access, no such PR), with git's reason.
 else's files. Claude Code loads, from its working directory, the
 project's `.claude/settings.json` (hooks are arbitrary commands, `env`
 can set `GIT_CONFIG_COUNT` or `GIT_EXTERNAL_DIFF` over the pane's
-environment), `.mcp.json`, skills and `CLAUDE.md`, once the folder is
-trusted, and a new folder asks for that trust, which would also stall
-every such train in a hidden pane. So the working directory is where it
-always was, and what the pull request holds is only ever read as data.
+environment), `.mcp.json`, skills and `CLAUDE.md`, as soon as the folder's
+trust question is answered, and a train has to be answered. So the
+working directory is not the checkout, and what the pull request holds
+is only ever read as data. It isn't the track's repo either: Tracks
+copies `.env` files into a work track's worktrees, and Read of the working
+directory needs no permission, so a prompt injection in a stranger's pull
+request could have the train read one and quote it in its report. It is an
+empty folder in the train's own folder (a train without a pull request runs
+where it did before). Claude Code may ask whether to trust that new
+folder, shown as `asks to trust the worktree` like any train's question;
+it is answered once per train, and the folder holds nothing.
 Plugin trains also start with `--setting-sources user`, so a repo's own
 project and local settings don't load in any train; the hooks and the MCP
 config of a train come through `--settings` and `--mcp-config`, which
 that doesn't touch. (Claude Code applying the two as described is from its
-documentation, not from a live run.) A symlink in a pull request that
-points out of the worktree is not covered by the read rule, so reading it
-asks, and a hidden pane waits: the train stalls, it doesn't read the
-target.
+documentation, not from a live run.) A symlink committed in a pull request is
+not left to the read rule either (whether Claude Code checks a link's
+target is not something to depend on): the worktree is made with
+`git -c core.symlinks=false worktree add`, so a link lands as a plain file
+holding its target's text, and the pane's `core.symlinks=false` makes git
+read it that way, so it isn't a change. Reading `leak -> ~/.ssh/id_rsa`
+shows the text `/home/…/.ssh/id_rsa`, not the key.
 
 **Claude only**, as plugin trains are today: a train on another engine
 doesn't start, `git` or not.

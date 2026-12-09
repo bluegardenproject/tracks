@@ -114,6 +114,24 @@ func (c *PrimaryRepoClient) AddWorktreeDetached(ctx context.Context, path, start
 	return err
 }
 
+// AddWorktreeDetachedPlain is AddWorktreeDetached for code that isn't the
+// user's: symlinks are checked out as plain files holding their target
+// text (core.symlinks=false), so a link committed to point at a file
+// outside the worktree can't be followed when something reads the
+// worktree. It runs:
+//
+//	git -c core.symlinks=false worktree add --detach -- <path> <start>
+func (c *PrimaryRepoClient) AddWorktreeDetachedPlain(ctx context.Context, path, start string) error {
+	if path == "" || start == "" {
+		return errors.New("AddWorktreeDetachedPlain: path/start required")
+	}
+	if strings.HasPrefix(start, "-") {
+		return fmt.Errorf("AddWorktreeDetachedPlain: invalid start %q", start)
+	}
+	_, _, err := c.Runner.Run(ctx, "-c", "core.symlinks=false", "worktree", "add", "--detach", "--", path, start)
+	return err
+}
+
 // CheckoutWorktree adds a worktree at path on an existing local branch.
 // Use when re-attaching a branch that already exists (e.g. resuming a
 // finished track whose worktree was removed by Done). Unlike AddWorktree it

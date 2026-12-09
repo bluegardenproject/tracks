@@ -10,7 +10,7 @@ import (
 
 // AddPRCheckout adds a detached worktree of the repo at repoPath, at dest,
 // at the head of its pull request number, with the PR's base branch
-// fetched: HEAD is the PR's head, origin/<base> its base, so
+// fetched, and its symlinks as plain files holding their target: HEAD is the PR's head, origin/<base> its base, so
 // `git diff origin/<base>...HEAD` is the change, a fork's pull request
 // included (its head lives on the base repo's origin as pull/<n>/head).
 // It shares the primary checkout's lock with Add, since both read
@@ -36,7 +36,7 @@ func AddPRCheckout(ctx context.Context, repoPath, dest string, number int, base 
 		return fmt.Errorf("fetch %s: %w", ref, err)
 	}
 	progress("Checking out " + ref + "…")
-	if err := primary.AddWorktreeDetached(ctx, dest, "FETCH_HEAD"); err != nil {
+	if err := primary.AddWorktreeDetachedPlain(ctx, dest, "FETCH_HEAD"); err != nil {
 		_ = os.RemoveAll(dest)
 		_ = primary.PruneWorktrees(context.WithoutCancel(ctx))
 		return fmt.Errorf("check out %s: %w", ref, err)

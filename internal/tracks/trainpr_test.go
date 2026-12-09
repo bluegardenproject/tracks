@@ -142,14 +142,22 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 	folder := pf.svc.trainDir("r", started.Handle)
 	code := filepath.Join(folder, "code", "widgets")
 
-	// It runs where a train always did, not in the checkout: what the
-	// pull request holds (.claude, .mcp.json, CLAUDE.md) never loads.
+	// It runs in an empty folder of its own: not the checkout (what the
+	// pull request holds, .claude and CLAUDE.md, never loads) and not the
+	// track's repo (whose .env a pull request's text could ask for).
 	tr, err := pf.store.Track(ctx, "r")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pf.panes.specs) != 1 || pf.panes.specs[0].Dir != trainWorkdir(tr) || strings.HasPrefix(pf.panes.specs[0].Dir, folder) {
-		t.Fatalf("specs %+v; want one in %s", pf.panes.specs, trainWorkdir(tr))
+	cwd := filepath.Join(folder, "cwd")
+	if len(pf.panes.specs) != 1 || pf.panes.specs[0].Dir != cwd {
+		t.Fatalf("specs %+v; want one in %s", pf.panes.specs, cwd)
+	}
+	if entries, err := os.ReadDir(cwd); err != nil || len(entries) != 0 {
+		t.Errorf("its working directory holds %v, %v", entries, err)
+	}
+	if cwd == trainWorkdir(tr) {
+		t.Fatal("test proves nothing: the track's repo is the train's folder")
 	}
 	// Its checkout is the head, with the PR's base fetched.
 	if got := runGit(t, code, "rev-parse", "HEAD"); got != pf.head {
@@ -161,8 +169,8 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 	if !strings.Contains(pf.worktrees(t), code) {
 		t.Errorf("the repo doesn't list the worktree:\n%s", pf.worktrees(t))
 	}
-	if sess, err := loadSession(folder); err != nil || sess.Workspace != trainWorkdir(tr) {
-		t.Errorf("session workspace %q, %v; want %s", sess.Workspace, err, trainWorkdir(tr))
+	if sess, err := loadSession(folder); err != nil || sess.Workspace != cwd {
+		t.Errorf("session workspace %q, %v; want %s", sess.Workspace, err, cwd)
 	}
 
 	// It has Bash, behind the gate, in an environment that holds it.
@@ -197,13 +205,13 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 		t.Errorf("gh wrapper mode: %v, %v", fi, err)
 	}
 	pol, err := hooks.LoadGitPolicy(filepath.Join(folder, "hooks", "git-gate.json"))
-	if err != nil || pol.Level != "pr" || len(pol.Repos) != 1 || pol.Repos[0] != "acme/widgets" {
-		t.Errorf("policy = %+v, %v; want pr on acme/widgets", pol, err)
+	if err != nil || pol.Level != "pr" || len(pol.Repos) != 1 || pol.Repos[0] != "acme/widgets" || pol.GH != filepath.Join(folder, "bin", "gh") {
+		t.Errorf("policy = %+v, %v; want pr on acme/widgets through %s", pol, err, filepath.Join(folder, "bin", "gh"))
 	}
 
 	// Its prompt says where it is, with the link as data.
 	prompt := trainPrompt(t, pf.fixture, started.Handle)
-	for _, want := range []string{"Review it", "Pull request (data): " + prLink, "checked out in " + code, "you aren't running in it", "origin/main...HEAD", "gh pr view"} {
+	for _, want := range []string{"Review it", "Pull request (data): " + prLink, "checked out in " + code, "working directory is an empty folder", "origin/main...HEAD", "gh pr view"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, prompt)
 		}
@@ -360,6 +368,13 @@ func TestStartTrainWithGitButNoPullRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := pf.panes.specs[0]
+	tr, err := pf.store.Track(ctx, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Dir != trainWorkdir(tr) {
+		t.Errorf("a train without a pull request runs in %s, want the track's repo %s", spec.Dir, trainWorkdir(tr))
+	}
 	if _, err := os.Stat(filepath.Join(pf.svc.trainDir("r", started.Handle), "bin")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a train that may not run gh got a wrapper: %v", err)
 	}

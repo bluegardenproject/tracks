@@ -2,6 +2,7 @@ package gitgate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/shellx"
@@ -53,11 +54,15 @@ func Env(c *Checkout) []Var {
 		{"GIT_TERMINAL_PROMPT", "0"}, {"GIT_OPTIONAL_LOCKS", "0"}, {"GIT_NO_LAZY_FETCH", "1"},
 		{"GIT_PAGER", "cat"}, {"GIT_PAGER_IN_USE", "1"}, {"GIT_ATTR_SOURCE", EmptyTree},
 	}
+	overrides := configOverrides
 	if c != nil {
 		vars = append(vars, Var{"GIT_DIR", c.GitDir}, Var{"GIT_WORK_TREE", c.WorkTree})
+		// The worktree was made with symlinks as plain files holding their
+		// target text; git reads them that way too, so they stay clean.
+		overrides = append(slices.Clone(overrides), [2]string{"core.symlinks", "false"})
 	}
-	vars = append(vars, Var{"GIT_CONFIG_COUNT", fmt.Sprint(len(configOverrides))})
-	for i, kv := range configOverrides {
+	vars = append(vars, Var{"GIT_CONFIG_COUNT", fmt.Sprint(len(overrides))})
+	for i, kv := range overrides {
 		vars = append(vars, Var{fmt.Sprintf("GIT_CONFIG_KEY_%d", i), kv[0]}, Var{fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), kv[1]})
 	}
 	return append(vars, Var{"GH_PROMPT_DISABLED", "1"}, Var{"GH_PAGER", "cat"}, Var{"GH_NO_UPDATE_NOTIFIER", "1"})

@@ -208,6 +208,9 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		return TrainStarted{}, err
 	}
 	dir := s.trainDir(t.ID, handle)
+	if gitPolicy != nil && gitPolicy.Level == gitgate.PR {
+		gitPolicy.GH = filepath.Join(dir, "bin", "gh")
+	}
 	opened := false
 	defer func() {
 		if !opened {
@@ -233,6 +236,13 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 			return TrainStarted{}, Problem(t.Name + " ended while its pull request was fetched.")
 		}
 		if code, err = prCheckoutEnv(codeDir); err != nil {
+			return TrainStarted{}, err
+		}
+		// Not the track's repo, whose files (a copied .env) a pull
+		// request's text could talk the train into reading: an empty
+		// folder of the train's own.
+		workdir = filepath.Join(dir, "cwd")
+		if err := os.MkdirAll(workdir, 0o700); err != nil {
 			return TrainStarted{}, err
 		}
 		codeRules, err := codeReadRules(codeDir)
