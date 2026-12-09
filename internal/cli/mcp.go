@@ -67,6 +67,9 @@ type mcpEnv struct {
 // trainTitleHelp describes train_start's title to the agent.
 const trainTitleHelp = `a short name for what this train is for, with the ticket key when there is one, such as "daily errors" or "LIVE-12345 bug report"; give one each time`
 
+// trainPRHelp describes train_start's pr to the agent.
+const trainPRHelp = `a GitHub pull request link, such as https://github.com/owner/repo/pull/123: the train runs in a checkout of its head, with its base branch fetched, whoever's the pull request is. Its repo must be on the Repositories tab. Without it the train runs in this track's first repo`
+
 // mcpTools are the tools for env's agent, which reach the daemon on
 // socket and the track's window on tmuxSocket: none without a token,
 // nor for a reviewer, which has no relay of its own to write to. A
@@ -180,17 +183,18 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 					"kind":  map[string]any{"type": "string", "description": "plugin train kind as <plugin>/<train>"},
 					"task":  map[string]any{"type": "string", "description": "the task for the train"},
 					"title": map[string]any{"type": "string", "description": trainTitleHelp},
+					"pr":    map[string]any{"type": "string", "description": trainPRHelp},
 				},
 				"required": []string{"kind", "task"},
 			},
 			Call: func(ctx context.Context, args json.RawMessage) (string, error) {
 				var a struct {
-					Kind, Task, Title string
+					Kind, Task, Title, PR string
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return "", err
 				}
-				started, err := client.TrainStart(ctx, id, a.Kind, a.Task, a.Title)
+				started, err := client.TrainStart(ctx, id, a.Kind, a.Task, a.Title, a.PR)
 				if err != nil {
 					return "", err
 				}

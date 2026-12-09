@@ -151,14 +151,22 @@ func MCPToolLimits(limits map[string][]string, servers []agents.MCPServer) map[s
 // train reaches only through it. The plugin's own folder isn't given with
 // --add-dir, which makes Claude Code ask whether to trust it on every
 // start; the train's settings allow reading it instead (ReadRules).
-func TrainLine(program, model, settingsFile, mcpConfig, brief, promptFile, permissions string, disallowedMCP []string) agents.CommandLine {
+//
+// With shell, the train also has Bash, for the git commands its PreToolUse
+// hook (internal/gitgate) allows: the hook decides every call, and
+// denies the rest with a reason, so Bash is never left to a prompt.
+func TrainLine(program, model, settingsFile, mcpConfig, brief, promptFile, permissions string, shell bool, disallowedMCP []string) agents.CommandLine {
 	line := agents.NewLine(program)
 	line.PromptArg(promptFile)
 	line.Set("--permission-mode", "default")
 	var disallowed []string
 	if permissions == "read" {
-		line.Set("--tools", "Read,Grep,Glob,ToolSearch")
-		disallowed = append(disallowed, "Edit", "Write", "NotebookEdit", "Bash", "ExitPlanMode")
+		tools, shut := "Read,Grep,Glob,ToolSearch", []string{"Edit", "Write", "NotebookEdit", "Bash", "ExitPlanMode"}
+		if shell {
+			tools, shut = tools+",Bash", []string{"Edit", "Write", "NotebookEdit", "ExitPlanMode"}
+		}
+		line.Set("--tools", tools)
+		disallowed = append(disallowed, shut...)
 	}
 	disallowed = append(disallowed, disallowedMCP...)
 	if len(disallowed) > 0 {

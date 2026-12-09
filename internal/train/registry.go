@@ -20,6 +20,7 @@ type Kind struct {
 	Dir           string // plugin folder, "" for built-in
 	Lifecycle     string // "one-shot" or "long-running"
 	Permissions   string // "read", "commands" or "write"
+	Git           string // "", "read" or "pr": read-only git for a read train (protocol 1.5)
 	Brief         string // relative path inside Dir
 	Engines       []string
 	DefaultEngine string
@@ -71,6 +72,7 @@ func KindsFromPlugin(dir string, m plugin.Manifest) []Kind {
 			Dir:         dir,
 			Lifecycle:   c.Lifecycle,
 			Permissions: c.Permissions,
+			Git:         c.Git,
 			Brief:       c.Brief,
 			Engines:     slices.Clone(m.Engines),
 			RequiresMCP: cloneRequirements(c.RequiresMCP),

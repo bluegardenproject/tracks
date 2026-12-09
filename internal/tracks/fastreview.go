@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/git"
+	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -47,17 +48,24 @@ func (s *Service) FastReview(ctx context.Context, link string, progress func(str
 // repoOf is the name of the Repositories tab's repo whose origin is
 // the GitHub repo owner/name.
 func (s *Service) repoOf(ctx context.Context, ownerName string) (string, error) {
+	r, err := s.repoByOrigin(ctx, ownerName)
+	return r.Name, err
+}
+
+// repoByOrigin is the Repositories tab's repo whose origin is the
+// GitHub repo owner/name.
+func (s *Service) repoByOrigin(ctx context.Context, ownerName string) (store.Repo, error) {
 	all, err := s.Store.Repos(ctx)
 	if err != nil {
-		return "", err
+		return store.Repo{}, err
 	}
 	for _, r := range all {
 		origin, err := git.NewPrimaryRepoClient(r.Path).Origin(ctx)
 		if err == nil && strings.EqualFold(githubRepo(origin), ownerName) {
-			return r.Name, nil
+			return r, nil
 		}
 	}
-	return "", Problem("No repo on the Repositories tab has " + ownerName + " as its origin: add it there first.")
+	return store.Repo{}, Problem("No repo on the Repositories tab has " + ownerName + " as its origin: add it there first.")
 }
 
 // githubRepo is owner/name of a git remote on github.com, "" for any
@@ -88,6 +96,21 @@ func githubRepo(remote string) string {
 		return ""
 	}
 	return path
+}
+
+// PRBase is the branch pr merges into, from gh pr view.
+func (g GH) PRBase(ctx context.Context, pr track.PR) (string, error) {
+	out, err := g.run(ctx, "", "pr", "view", pr.URL, "--json", "baseRefName")
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		BaseRefName string `json:"baseRefName"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", fmt.Errorf("gh pr view %s: %w", pr.URL, err)
+	}
+	return v.BaseRefName, nil
 }
 
 // PRTitle is pr's title, from gh pr view.

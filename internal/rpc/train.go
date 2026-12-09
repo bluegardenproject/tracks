@@ -19,6 +19,8 @@ type TrainStartParams struct {
 	Task string `json:"task"`
 	// Title names what the train is for; "" for none.
 	Title string `json:"title,omitempty"`
+	// PR is a pull request link the train runs on the head of; "" for none.
+	PR string `json:"pr,omitempty"`
 }
 
 // TrainStartResult is the train TrainStart started.
@@ -67,10 +69,11 @@ type TrainEndParams struct {
 }
 
 // TrainStart starts a plugin train of kind with task on track id, titled
-// title when that isn't "".
-func (c Client) TrainStart(ctx context.Context, id, kind, task, title string) (TrainStartResult, error) {
+// title when that isn't "", on the head of the pull request pr when that
+// isn't "".
+func (c Client) TrainStart(ctx context.Context, id, kind, task, title, pr string) (TrainStartResult, error) {
 	var r TrainStartResult
-	return r, c.Call(ctx, TrainStart, TrainStartParams{ID: id, Kind: kind, Task: task, Title: title}, &r, nil)
+	return r, c.Call(ctx, TrainStart, TrainStartParams{ID: id, Kind: kind, Task: task, Title: title, PR: pr}, &r, nil)
 }
 
 // TrainList is track id's trains.

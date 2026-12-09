@@ -22,6 +22,10 @@ var (
 	Lifecycles  = []string{"one-shot", "long-running"}
 	Permissions = []string{"read", "commands", "write"}
 	Sends       = []string{"report", "event", "question", "answer"}
+	// GitLevels are the git access a read-only train may ask for, the
+	// narrowest first: local read-only git, then also GitHub's pull
+	// request reads through the user's gh login.
+	GitLevels = []string{"read", "pr"}
 )
 
 // SettingTypes are the types a setting may have.
@@ -41,6 +45,9 @@ const maxServerName = 100
 
 // toolsMinor is the protocol minor that introduced requires_mcp's tools.
 const toolsMinor = 4
+
+// gitMinor is the protocol minor that introduced a train's git access.
+const gitMinor = 5
 
 // toolRE is a tool name as an MCP server lists it, which Claude Code
 // carries into the tool's name unchanged.
@@ -329,6 +336,7 @@ func (c *checker) defaults(field string, d *Defaults, engines []string) {
 func (c *checker) train(field string, comp Component, engines []string, v Version) {
 	c.oneOf(field+".lifecycle", comp.Lifecycle, Lifecycles)
 	c.oneOf(field+".permissions", comp.Permissions, Permissions)
+	c.git(field, comp, v)
 	for i, h := range comp.Hosts {
 		if !hostRE.MatchString(h) {
 			c.add(fmt.Sprintf("%s.hosts[%d]", field, i), "%q isn't a host name such as api.example.com or *.example.com", h)
@@ -357,6 +365,24 @@ func (c *checker) train(field string, comp Component, engines []string, v Versio
 	}
 	for _, f := range trackFields(comp) {
 		c.add(field+"."+f, "is for track components only")
+	}
+}
+
+// git checks a train's git access: a known level, for a train that has
+// no shell already, in a manifest written for protocol 1.5 or later.
+func (c *checker) git(field string, comp Component, v Version) {
+	if comp.Git == "" {
+		return
+	}
+	f := field + ".git"
+	if !slices.Contains(GitLevels, comp.Git) {
+		c.add(f, "%q isn't allowed; use %s", comp.Git, orList(GitLevels))
+	}
+	if comp.Permissions == "commands" || comp.Permissions == "write" {
+		c.add(f, "is for permissions: read; a train with permissions: %s has a shell already", comp.Permissions)
+	}
+	if v.Set && v.Major == ProtocolMajor && v.Minor < gitMinor {
+		c.add(f, "needs protocol %d.%d; this manifest says protocol %s", ProtocolMajor, gitMinor, v)
 	}
 }
 
@@ -404,6 +430,7 @@ func trainFields(c Component) []string {
 	}{
 		{"lifecycle", c.Lifecycle != ""},
 		{"permissions", c.Permissions != ""},
+		{"git", c.Git != ""},
 		{"hosts", len(c.Hosts) > 0},
 		{"mcp", len(c.MCP) > 0},
 		{"requires_mcp", len(c.RequiresMCP) > 0},

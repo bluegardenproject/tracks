@@ -52,10 +52,11 @@ func Install(dir, engine, command, socket string) (string, error) {
 }
 
 // trainHooks are the extra Claude hooks of a plugin train: the command
-// that denies the MCP tools its gate refuses, and the one that holds the
-// first turn for wait seconds. Empty ones are left out.
+// that denies the MCP tools its gate refuses, the one that decides its
+// Bash calls, and the one that holds the first turn for wait seconds. Empty ones are left out.
 type trainHooks struct {
 	gate     string
+	git      string
 	wait     string
 	waitSecs int
 }
@@ -110,6 +111,10 @@ func claudeSettings(command, socket string, extra trainHooks) map[string]any {
 	if extra.gate != "" {
 		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gateMatcher,
 			Hooks: []claudeHandler{{Type: "command", Command: extra.gate, Timeout: Timeout}}})
+	}
+	if extra.git != "" {
+		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gitGateMatcher,
+			Hooks: []claudeHandler{{Type: "command", Command: extra.git, Timeout: Timeout}}})
 	}
 	if extra.wait != "" {
 		hooks["SessionStart"] = append(hooks["SessionStart"], claudeMatcher{Matcher: "startup",

@@ -59,7 +59,7 @@ func TestParse(t *testing.T) {
 		{"display name below 1.3", named("1.2", "Datadog"), "display_name: needs protocol 1.3; this manifest says protocol 1.2"},
 		{"display name at bare 1", named("1", "Datadog"), "display_name: needs protocol 1.3; this manifest says protocol 1.0"},
 		{"display name not text", "protocol: 1.3\nname: p\ndisplay_name: [a]\ncomponents:\n  - {kind: track, name: t, base: ask, brief: b.md}\n", "should be text"},
-		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.4"},
+		{"newer minor with an unknown field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "needs a newer Tracks: it is written for protocol 1.9 and this Tracks speaks 1.5"},
 		{"newer minor still names the field", "protocol: 1.9\nname: p\nsettings:\n  - {name: x, type: string, flair: 1}\n", "line 4: unknown field flair"},
 		{"requires_mcp as names and mappings", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - Datadog\n      - server: Mixpanel\n        tools: [Run-Query, Get-Events]\n", ""},
 		{"requires_mcp mapping typo", "protocol: 1.4\nname: p\ncomponents:\n  - kind: train\n    name: t\n    lifecycle: one-shot\n    permissions: read\n    brief: b.md\n    requires_mcp:\n      - {server: Mixpanel, tool: [Run-Query]}\n", "unknown field tool"},

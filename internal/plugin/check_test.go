@@ -109,6 +109,30 @@ func TestCheck(t *testing.T) {
 		{"requires_mcp trailing space", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("a ") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
 		{"requires_mcp empty", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("") }, "components[1].requires_mcp[0]", "isn't an MCP server"},
 		{"requires_mcp twice", func(m *Manifest) { m.Components[1].RequiresMCP = reqs("Mixpanel EU", "mixpanel   eu") }, "components[1].requires_mcp[1]", "listed twice"},
+		{"git read", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 5, Set: true}
+			m.Components[1].Git = "read"
+		}, "", ""},
+		{"git pr", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 5, Set: true}
+			m.Components[1].Git = "pr"
+		}, "", ""},
+		{"git below 1.5", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 4, Set: true}
+			m.Components[1].Git = "read"
+		}, "components[1].git", "needs protocol 1.5"},
+		{"git unknown level", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 5, Set: true}
+			m.Components[1].Git = "write"
+		}, "components[1].git", "use read or pr"},
+		{"git with commands", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 5, Set: true}
+			m.Components[1].Permissions, m.Components[1].Git = "commands", "read"
+		}, "components[1].git", "has a shell already"},
+		{"git on a track", func(m *Manifest) {
+			m.Protocol = Version{Major: 1, Minor: 5, Set: true}
+			m.Components[0].Git = "read"
+		}, "components[0].git", "train components only"},
 		{"requires_mcp tools below 1.4", func(m *Manifest) {
 			m.Protocol = Version{Major: 1, Minor: 3, Set: true}
 			m.Components[1].RequiresMCP = []MCPRequirement{{Server: "Mixpanel", Tools: []string{"Run-Query"}}}
@@ -156,9 +180,9 @@ func TestCheck(t *testing.T) {
 
 func TestCheckNewerMinorWarns(t *testing.T) {
 	m := valid()
-	m.Protocol = Version{Major: 1, Minor: 5, Set: true}
+	m.Protocol = Version{Major: 1, Minor: 9, Set: true}
 	warnings, problems := Check(m)
-	if len(problems) > 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "protocol 1.5") {
+	if len(problems) > 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "protocol 1.9") {
 		t.Errorf("warnings %q, problems %v", warnings, problems)
 	}
 }

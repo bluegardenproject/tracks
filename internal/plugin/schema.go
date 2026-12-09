@@ -21,7 +21,7 @@ func Schema() ([]byte, error) {
 		"description": "Schema for a Tracks plugin's plugin.yaml manifest. " +
 			"Structural, enum and pattern rules are checked here; run `tracks plugin check` for rules JSON Schema cannot express " +
 			"(referenced files exist and stay inside the plugin's folder with symlinks followed, a component's defaults.engine is among the plugin's engines, " +
-			"a setting's description needs protocol 1.2 or later and a display_name 1.3 or later, neither is blank, requires_mcp's server and tools form needs protocol 1.4 or later and a server is listed once, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
+			"a setting's description needs protocol 1.2 or later and a display_name 1.3 or later, neither is blank, requires_mcp's server and tools form needs protocol 1.4 or later and a server is listed once, a train's git needs protocol 1.5 or later and permissions: read, a setting's default is in its values list, setting and component names are unique, and a track's trains name reviewer or a train in the same plugin).",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []string{"protocol", "name", "components"},
@@ -271,6 +271,11 @@ func Schema() ([]byte, error) {
 						"description": "Permissions this train asks for.",
 						"type":        "string",
 						"enum":        Permissions,
+					},
+					"git": map[string]any{
+						"description": fmt.Sprintf("Read-only git for a train with permissions: read (protocol %d.%d or later). read: a fixed list of git commands that only read; pr: also GitHub's pull request reads through the user's gh login.", ProtocolMajor, gitMinor),
+						"type":        "string",
+						"enum":        GitLevels,
 					},
 					"brief": map[string]any{"$ref": "#/$defs/relativePath"},
 					"context": map[string]any{

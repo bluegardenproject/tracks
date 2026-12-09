@@ -117,7 +117,7 @@ func TestGateLimits(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	settings, _, err := InstallTrain(dir, "claude", "", "", "/bin/tracks", &g, nil)
+	settings, _, err := InstallTrain(dir, "claude", "", "", "/bin/tracks", &g, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestMCPWait(t *testing.T) {
 func TestInstallTrainGate(t *testing.T) {
 	dir := t.TempDir()
 	gate := &MCPGate{Allow: []string{"mcp__claude_ai_Datadog"}, Requires: []string{"datadog"}}
-	settings, mcpConfig, err := InstallTrain(dir, "claude", "", "/state/daemon.sock", "/state/bin/tracks", gate, nil)
+	settings, mcpConfig, err := InstallTrain(dir, "claude", "", "/state/daemon.sock", "/state/bin/tracks", gate, nil, nil)
 	if err != nil || mcpConfig == "" {
 		t.Fatalf("InstallTrain: %q, %v", mcpConfig, err)
 	}
@@ -218,7 +218,7 @@ func TestInstallTrainGate(t *testing.T) {
 
 	// Local servers connect in time: the gate only.
 	dir = t.TempDir()
-	settings, _, err = InstallTrain(dir, "claude", "", "", "/bin/tracks", &MCPGate{Allow: []string{"mcp__sentry"}}, nil)
+	settings, _, err = InstallTrain(dir, "claude", "", "", "/bin/tracks", &MCPGate{Allow: []string{"mcp__sentry"}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestInstallTrainGate(t *testing.T) {
 
 	// With the status hooks too, the gate is a second PreToolUse entry.
 	dir = t.TempDir()
-	settings, _, err = InstallTrain(dir, "claude", Command("/bin/tracks", "claude", "t1"), "", "/bin/tracks", gate, nil)
+	settings, _, err = InstallTrain(dir, "claude", Command("/bin/tracks", "claude", "t1"), "", "/bin/tracks", gate, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestInstallTrainGate(t *testing.T) {
 
 	// No gate: no PreToolUse hook and no file, as before.
 	dir = t.TempDir()
-	settings, _, err = InstallTrain(dir, "claude", "", "", "/bin/tracks", nil, nil)
+	settings, _, err = InstallTrain(dir, "claude", "", "", "/bin/tracks", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestInstallTrainGate(t *testing.T) {
 
 func TestInstallTrainReadRules(t *testing.T) {
 	rules := []string{"Read(//plugins/datadog/**)"}
-	settings, _, err := InstallTrain(t.TempDir(), "claude", "", "", "/bin/tracks", &MCPGate{Allow: []string{"mcp__sentry"}}, rules)
+	settings, _, err := InstallTrain(t.TempDir(), "claude", "", "", "/bin/tracks", &MCPGate{Allow: []string{"mcp__sentry"}}, rules, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

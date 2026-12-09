@@ -18,11 +18,13 @@ type Approval struct {
 
 // Grant is one component's rights.
 type Grant struct {
-	Kind        string   `json:"kind"`
-	Name        string   `json:"name"`
-	Base        string   `json:"base,omitempty"`
-	Lifecycle   string   `json:"lifecycle,omitempty"`
-	Permissions string   `json:"permissions,omitempty"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Base        string `json:"base,omitempty"`
+	Lifecycle   string `json:"lifecycle,omitempty"`
+	Permissions string `json:"permissions,omitempty"`
+	// Git is the git access of a read-only train: "", "read" or "pr".
+	Git         string   `json:"git,omitempty"`
 	Hosts       []string `json:"hosts,omitempty"`
 	MCP         []string `json:"mcp,omitempty"`
 	RequiresMCP []string `json:"requires_mcp,omitempty"`
@@ -46,7 +48,7 @@ type Code struct {
 func ApprovalOf(m Manifest) Approval {
 	var a Approval
 	for _, c := range m.Components {
-		g := Grant{Kind: c.Kind, Name: c.Name, Base: c.Base, Lifecycle: c.Lifecycle, Permissions: c.Permissions,
+		g := Grant{Kind: c.Kind, Name: c.Name, Base: c.Base, Lifecycle: c.Lifecycle, Permissions: c.Permissions, Git: c.Git,
 			Hosts: sorted(c.Hosts), MCP: sorted(c.MCP), RequiresMCP: sorted(Servers(c.RequiresMCP))}
 		for _, r := range c.RequiresMCP {
 			if r.Tools != nil {
@@ -84,7 +86,7 @@ func (a Approval) Equal(b Approval) bool {
 
 func (g Grant) equal(o Grant) bool {
 	return g.Kind == o.Kind && g.Name == o.Name && g.Base == o.Base && g.Lifecycle == o.Lifecycle &&
-		g.Permissions == o.Permissions && g.Reads == o.Reads && slices.Equal(g.Hosts, o.Hosts) &&
+		g.Permissions == o.Permissions && g.Git == o.Git && g.Reads == o.Reads && slices.Equal(g.Hosts, o.Hosts) &&
 		slices.Equal(g.MCP, o.MCP) && slices.Equal(g.RequiresMCP, o.RequiresMCP) &&
 		maps.EqualFunc(g.MCPTools, o.MCPTools, slices.Equal) &&
 		slices.Equal(g.Sends, o.Sends) && slices.Equal(g.Subscribes, o.Subscribes)
@@ -102,6 +104,9 @@ func Widens(prev, next Approval) []string {
 		p := prev.Components[i]
 		if rank(g.Permissions) > rank(p.Permissions) {
 			out = append(out, fmt.Sprintf("%s: permissions %s, were %s", g.Name, g.Permissions, p.Permissions))
+		}
+		if gitRank(g.Git) > gitRank(p.Git) {
+			out = append(out, fmt.Sprintf("%s: git %s, was %s", g.Name, g.Git, cmp.Or(p.Git, "none")))
 		}
 		if g.Base != p.Base {
 			out = append(out, fmt.Sprintf("%s: base %s, was %s", g.Name, g.Base, p.Base))
@@ -152,6 +157,20 @@ func (c Code) String() string { return fmt.Sprintf("%s (%s of %s)", c.Path, c.Sl
 // rank orders permissions from the narrowest.
 func rank(p string) int { return slices.Index(Permissions, p) }
 
+// gitRank orders git access from none, the narrowest.
+func gitRank(g string) int { return slices.Index(GitLevels, g) + 1 }
+
+// GitWords says what a git level lets a train do, for the approval text.
+func GitWords(g string) string {
+	switch g {
+	case "read":
+		return "read-only (log, diff, show, blame, grep, …)"
+	case "pr":
+		return "read-only, and pull request reads through your gh login"
+	}
+	return ""
+}
+
 // missing returns the values of vs that aren't in from.
 func missing(vs, from []string) []string {
 	var out []string
@@ -186,6 +205,9 @@ func (a Approval) Describe() string {
 				perm += " (runs as a side track)"
 			}
 			fmt.Fprintf(&b, "  train %s: %s, permissions %s\n", g.Name, g.Lifecycle, perm)
+		}
+		if g.Git != "" {
+			fmt.Fprintf(&b, "    git: %s\n", GitWords(g.Git))
 		}
 		line(&b, "hosts", g.Hosts)
 		line(&b, "MCP servers shipped", g.MCP)

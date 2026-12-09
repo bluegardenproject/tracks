@@ -13,6 +13,7 @@ import (
 	"github.com/bluegardenproject/tracks/internal/actions"
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/agents/claude"
+	"github.com/bluegardenproject/tracks/internal/gitgate"
 	"github.com/bluegardenproject/tracks/internal/hooks"
 	"github.com/bluegardenproject/tracks/internal/plugin"
 	"github.com/bluegardenproject/tracks/internal/plugins"
@@ -31,6 +32,9 @@ type TrainStartRequest struct {
 	Task string `json:"task"`
 	// Title names what the train is for; "" for none.
 	Title string `json:"title,omitempty"`
+	// PR is a pull request link: the train runs in a checkout of its
+	// head, whoever's it is. "" runs it where its track's first repo is.
+	PR string `json:"pr,omitempty"`
 }
 
 // TrainStarted is the train StartTrain started.
@@ -157,6 +161,19 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err != nil {
 		return TrainStarted{}, Problem(err.Error() + ".")
 	}
+	var pr *trainPR
+	if link := strings.TrimSpace(req.PR); link != "" {
+		resolved, err := s.resolveTrainPR(ctx, link)
+		if err != nil {
+			return TrainStarted{}, err
+		}
+		pr = &resolved
+	}
+	if kind.Git != "" {
+		if err := s.checkGitVersion(ctx); err != nil {
+			return TrainStarted{}, err
+		}
+	}
 	workdir := trainWorkdir(t)
 	resolvedPluginDir, err := filepath.EvalSymlinks(kind.Dir)
 	if err != nil {
@@ -184,11 +201,16 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		if !opened {
 			_ = s.Store.DropTrain(context.WithoutCancel(ctx), t.ID, handle)
 			_ = s.Store.DropTrainToken(context.WithoutCancel(ctx), t.ID, handle)
-			_ = os.RemoveAll(dir)
+			_ = s.removeTrainFolder(ctx, dir)
 		}
 	}()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return TrainStarted{}, err
+	}
+	if pr != nil {
+		if workdir, err = s.addTrainCode(ctx, dir, *pr, nil); err != nil {
+			return TrainStarted{}, err
+		}
 	}
 	run := newRun()
 	token := agents.NewToken()
@@ -218,16 +240,26 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err := sess.save(dir); err != nil {
 		return TrainStarted{}, err
 	}
-	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: plugin.Servers(kind.RequiresMCP), Limits: claude.MCPToolLimits(plugin.ToolLimits(kind.RequiresMCP), servers)}, readRules)
+	var gitPolicy *gitgate.Policy
+	if kind.Git != "" {
+		gitPolicy = &gitgate.Policy{Level: kind.Git, Repos: gitRepos(ctx, t, pr)}
+	}
+	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: plugin.Servers(kind.RequiresMCP), Limits: claude.MCPToolLimits(plugin.ToolLimits(kind.RequiresMCP), servers)}, readRules, gitPolicy)
 	if err != nil {
 		return TrainStarted{}, err
 	}
 	prompt := pluginTrainPrompt(req.Task, resolvedPluginDir, kind.Settings, stored)
+	if pr != nil {
+		prompt += "\n\n" + trainPRPrompt(*pr, kind.Git)
+	}
 	promptFile := filepath.Join(dir, "prompt.md")
 	if err := agents.WritePrompt(promptFile, prompt); err != nil {
 		return TrainStarted{}, err
 	}
-	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, promptFile, kind.Permissions, disallowedMCP))
+	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, promptFile, kind.Permissions, gitPolicy != nil, disallowedMCP))
+	if gitPolicy != nil {
+		script = gitgate.Prelude() + script
+	}
 	name := e.Name
 	if model != "" {
 		name += " (" + model + ")"

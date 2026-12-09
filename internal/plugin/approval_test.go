@@ -47,6 +47,8 @@ func TestWidens(t *testing.T) {
 		{"narrower", func(m *Manifest) { m.Components[1].Hosts = nil }, nil},
 		{"brief", func(m *Manifest) { m.Components[1].Brief = "other.md" }, nil},
 		{"permissions", func(m *Manifest) { m.Components[1].Permissions = "write" }, []string{"research: permissions write, were read"}},
+		{"git read", func(m *Manifest) { m.Components[1].Git = "read" }, []string{"research: git read, was none"}},
+		{"git raised", func(m *Manifest) { m.Components[1].Git = "pr" }, []string{"research: git pr, was none"}},
 		{"fewer permissions", func(m *Manifest) { m.Components[1].Permissions = "read" }, nil},
 		{"host", func(m *Manifest) { m.Components[1].Hosts = append(m.Components[1].Hosts, "x.io") }, []string{"research: hosts x.io"}},
 		{"new train", func(m *Manifest) {
@@ -135,5 +137,32 @@ func TestDisplayNameIsNotApproved(t *testing.T) {
 	m.DisplayName = "Acme Logs"
 	if !ApprovalOf(m).Equal(before) {
 		t.Error("a changed display name asks for approval again")
+	}
+}
+
+func TestApprovalGit(t *testing.T) {
+	m := valid()
+	before := ApprovalOf(m)
+	if strings.Contains(before.Describe(), "git:") {
+		t.Errorf("a train without git mentions it:\n%s", before.Describe())
+	}
+	m.Components[1].Git = "read"
+	read := ApprovalOf(m)
+	if read.Equal(before) {
+		t.Error("granting git is not a change of what the user approved")
+	}
+	if !strings.Contains(read.Describe(), "git: read-only (log, diff, show, blame, grep, …)\n") {
+		t.Errorf("read:\n%s", read.Describe())
+	}
+	m.Components[1].Git = "pr"
+	pr := ApprovalOf(m)
+	if !strings.Contains(pr.Describe(), "git: read-only, and pull request reads through your gh login\n") {
+		t.Errorf("pr:\n%s", pr.Describe())
+	}
+	if got := Widens(pr, read); len(got) != 0 {
+		t.Errorf("lowering git widens: %v", got)
+	}
+	if got := Widens(read, pr); !slices.Equal(got, []string{"research: git pr, was read"}) {
+		t.Errorf("read to pr: %v", got)
 	}
 }

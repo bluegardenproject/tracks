@@ -13,7 +13,7 @@ func (c Config) trainStart(ctx context.Context, call *rpc.Call) (any, error) {
 	if err := call.Decode(&p); err != nil {
 		return nil, err
 	}
-	started, err := c.Tracks.StartTrain(ctx, tracks.TrainStartRequest{ID: p.ID, Kind: p.Kind, Task: p.Task, Title: p.Title})
+	started, err := c.Tracks.StartTrain(ctx, tracks.TrainStartRequest{ID: p.ID, Kind: p.Kind, Task: p.Task, Title: p.Title, PR: p.PR})
 	if err != nil {
 		return nil, err
 	}

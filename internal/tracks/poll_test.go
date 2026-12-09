@@ -33,6 +33,9 @@ type fakeGitHub struct {
 	head        string
 	reviewNotes []string
 	reviewErr   error
+	// PRBase's answer, or baseErr.
+	base    string
+	baseErr error
 	// PRTitle's answer, or titleErr.
 	title    string
 	titleErr error
@@ -68,6 +71,11 @@ type mergeCall struct {
 func (g *fakeGitHub) MergePR(_ context.Context, url string, method mergeplan.Method, headSHA string) error {
 	g.merges = append(g.merges, mergeCall{URL: url, Method: method, SHA: headSHA})
 	return g.mergeErr[url]
+}
+
+func (g *fakeGitHub) PRBase(_ context.Context, pr track.PR) (string, error) {
+	g.asked = append(g.asked, "base "+pr.URL)
+	return g.base, g.baseErr
 }
 
 func (g *fakeGitHub) PRTitle(_ context.Context, pr track.PR) (string, error) {

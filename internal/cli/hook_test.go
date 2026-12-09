@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -133,6 +134,40 @@ func TestRunMCPGate(t *testing.T) {
 		runMCPGate(strings.NewReader(tt.input), &out, tt.gate)
 		if denied := strings.Contains(out.String(), `"permissionDecision":"deny"`); denied != tt.denied {
 			t.Errorf("%s with %s: reply %q, denied = %v, want %v", tt.input, filepath.Base(tt.gate), out.String(), denied, tt.denied)
+		}
+	}
+}
+
+func TestRunGitGate(t *testing.T) {
+	policy := filepath.Join(t.TempDir(), "git-gate.json")
+	if err := os.WriteFile(policy, []byte(`{"level":"read"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(t.TempDir(), "gone.json")
+	call := func(command string) string {
+		b, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": command}})
+		return string(b)
+	}
+	tests := []struct {
+		policy, input string
+		allowed       bool
+	}{
+		{policy, call("git log -3"), true},
+		{policy, call("git log -3 | sh"), false},
+		{policy, call("git push"), false},
+		{policy, call("rm x"), false},
+		{policy, `not json`, false},
+		{policy, ``, false},
+		{gone, call("git log -3"), false},
+	}
+	for _, tt := range tests {
+		var out bytes.Buffer
+		runGitGate(strings.NewReader(tt.input), &out, tt.policy)
+		if allowed := strings.Contains(out.String(), `"permissionDecision":"allow"`); allowed != tt.allowed {
+			t.Errorf("%s with %s: reply %q, allowed = %v, want %v", tt.input, filepath.Base(tt.policy), out.String(), allowed, tt.allowed)
+		}
+		if !strings.Contains(out.String(), `"permissionDecision"`) {
+			t.Errorf("%s: reply %q decides nothing, which would leave a prompt in a hidden pane", tt.input, out.String())
 		}
 	}
 }

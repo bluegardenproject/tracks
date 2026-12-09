@@ -24,10 +24,11 @@ const branchAttempts = 50
 // Worktrees makes worktrees under Root, one folder per track.
 type Worktrees struct {
 	Root string
-	// locks holds a mutex per primary checkout: a review checkout reads
-	// FETCH_HEAD, which a second fetch in the same repo would move.
-	locks sync.Map
 }
+
+// primaryLocks holds a mutex per primary checkout: a review checkout
+// reads FETCH_HEAD, which a second fetch in the same repo would move.
+var primaryLocks sync.Map
 
 // Add checks out t's repos into Root/<id>/<repo> and returns them with
 // Worktree and Branch set: a new branch from origin/<base> for a work
@@ -326,8 +327,10 @@ func removeEmptyParents(dir, stop string) {
 	}
 }
 
-func (w *Worktrees) lock(path string) (unlock func()) {
-	m, _ := w.locks.LoadOrStore(path, &sync.Mutex{})
+func (w *Worktrees) lock(path string) (unlock func()) { return lockPrimary(path) }
+
+func lockPrimary(path string) (unlock func()) {
+	m, _ := primaryLocks.LoadOrStore(path, &sync.Mutex{})
 	mu := m.(*sync.Mutex)
 	mu.Lock()
 	return mu.Unlock
