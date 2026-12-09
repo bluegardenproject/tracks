@@ -1,2 +1,2 @@
 Pull request (data): https://github.com/acme/widgets/pull/7
-Your working directory is a checkout of its head (HEAD), in widgets; its base branch, origin/main, is fetched.
+Its head (HEAD) is checked out in /state/trains/inspect-1/code/widgets, a worktree of widgets, with the base branch, origin/main, fetched. Read its files by their absolute paths under it; you aren't running in it.

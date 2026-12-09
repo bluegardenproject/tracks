@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/agents/claude"
 	"github.com/bluegardenproject/tracks/internal/git"
 	"github.com/bluegardenproject/tracks/internal/gitgate"
 	"github.com/bluegardenproject/tracks/internal/store"
@@ -16,10 +17,14 @@ import (
 	"github.com/bluegardenproject/tracks/internal/workspace"
 )
 
-// A train started with a pull request runs in a detached worktree of its
-// repo at the PR's head, in a folder of its own train folder:
-// trains/<handle>/code/<repo>. The train folder holds where it is
-// (code.json), so whatever removes the folder removes the worktree first.
+// A train started with a pull request gets a detached worktree of its
+// repo at the PR's head, in its own train folder: trains/<handle>/code/<repo>.
+// The train does not run there: a pull request's own .claude folder,
+// .mcp.json, skills and CLAUDE.md would load as the train's. It runs
+// where it always did, reads the worktree through read rules, and git
+// is pointed at it by the pane's environment. The train folder holds where
+// it is (code.json), so whatever removes the folder removes the worktree
+// first.
 
 const trainCodeFile = "code.json"
 
@@ -169,14 +174,67 @@ func (s *Service) checkGitVersion(ctx context.Context) error {
 	return nil
 }
 
-// trainPRPrompt tells a train started with a pull request where it is
-// and what to look at: the link as data, and where the change is.
-func trainPRPrompt(p trainPR, level string) string {
+// prCheckoutEnv is the pane's git environment for the worktree at dir: its
+// git directory is the one its .git file names.
+func prCheckoutEnv(dir string) (*gitgate.Checkout, error) {
+	b, err := os.ReadFile(filepath.Join(dir, ".git"))
+	if err != nil {
+		return nil, Problem(fmt.Sprintf("The pull request's worktree can't be read: %v.", err))
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	if !ok || !filepath.IsAbs(gitDir) {
+		return nil, Problem("The pull request's worktree has no git directory of its own.")
+	}
+	if _, err := os.Stat(gitDir); err != nil {
+		return nil, Problem(fmt.Sprintf("The pull request's worktree can't be read: %v.", err))
+	}
+	return &gitgate.Checkout{WorkTree: dir, GitDir: gitDir}, nil
+}
+
+// codeReadRules lets the train read, and only read, the worktree at dir,
+// by the path it is given and the one it resolves to.
+func codeReadRules(dir string) ([]string, error) {
+	dirs := []string{dir}
+	if real, err := filepath.EvalSymlinks(dir); err == nil && real != dir {
+		dirs = append(dirs, real)
+	}
+	rules, err := claude.ReadRules(dirs...)
+	if err != nil {
+		return nil, Problem(fmt.Sprintf("The pull request's worktree can't be read by a train: %v.", err))
+	}
+	return rules, nil
+}
+
+// ghPath is the gh on the machine, which a train with the pr level
+// reaches through the wrapper.
+func ghPath() (string, error) {
+	p, err := exec.LookPath("gh")
+	if err != nil {
+		return "", Problem("git: pr needs GitHub's gh, which isn't installed or isn't on the PATH.")
+	}
+	return filepath.Abs(p)
+}
+
+// writeGHWrapper writes the gh a train's pane finds first, in dir/bin.
+func writeGHWrapper(dir, realGH string, c *gitgate.Checkout) (string, error) {
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gitgate.Wrapper(realGH, c)), 0o700); err != nil {
+		return "", err
+	}
+	return bin, nil
+}
+
+// trainPRPrompt tells a train started with a pull request where its code
+// is and what to look at: the link as data, and where the change is.
+func trainPRPrompt(p trainPR, code, level string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Pull request (data): %s\n", p.PR.URL)
-	fmt.Fprintf(&b, "Your working directory is a checkout of its head (HEAD), in %s; its base branch, origin/%s, is fetched.", p.Repo.Name, p.Base)
+	fmt.Fprintf(&b, "Its head (HEAD) is checked out in %s, a worktree of %s, with the base branch, origin/%s, fetched. Read its files by their absolute paths under it; you aren't running in it.", code, p.Repo.Name, p.Base)
 	if level != "" {
-		fmt.Fprintf(&b, " The change is what `git diff origin/%s...HEAD` shows.", p.Base)
+		fmt.Fprintf(&b, " Git commands work on it, from its root: the change is what `git diff origin/%s...HEAD` shows.", p.Base)
 	}
 	switch level {
 	case gitgate.Read:

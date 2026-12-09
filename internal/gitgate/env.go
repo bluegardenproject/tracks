@@ -3,6 +3,8 @@ package gitgate
 import (
 	"fmt"
 	"strings"
+
+	"github.com/bluegardenproject/tracks/internal/shellx"
 )
 
 // EmptyTree is the id of git's empty tree. As GIT_ATTR_SOURCE it makes
@@ -24,22 +26,87 @@ var configOverrides = [][2]string{
 	{"log.showSignature", "false"}, // runs gpg for every commit
 	{"gc.auto", "0"},
 	{"maintenance.auto", "false"},
+	{"gpg.program", "false"}, // a signature check runs the program the config names
+	{"gpg.openpgp.program", "false"},
+	{"gpg.x509.program", "false"},
+	{"gpg.ssh.program", "false"},
+}
+
+// Checkout is a pull request's worktree, which git is pointed at from
+// the pane's environment while the train's working directory stays where
+// it is: the train never runs in a folder a pull request chose, so
+// nothing from the pull request loads as settings, skills or hooks.
+type Checkout struct {
+	WorkTree string // the worktree's folder
+	GitDir   string // its git directory, as its .git file says
+}
+
+// A Var is an environment variable of the pane.
+type Var struct{ Name, Value string }
+
+// Env is what the pane's environment holds for the gate's answers to
+// hold: git reads plainly, with no program of the repo's config run and
+// no prompt, and a checkout, if there is one, is the repo git works on.
+func Env(c *Checkout) []Var {
+	vars := []Var{
+		{"GIT_CONFIG_GLOBAL", "/dev/null"}, {"GIT_CONFIG_SYSTEM", "/dev/null"}, {"GIT_CONFIG_NOSYSTEM", "1"},
+		{"GIT_TERMINAL_PROMPT", "0"}, {"GIT_OPTIONAL_LOCKS", "0"}, {"GIT_NO_LAZY_FETCH", "1"},
+		{"GIT_PAGER", "cat"}, {"GIT_PAGER_IN_USE", "1"}, {"GIT_ATTR_SOURCE", EmptyTree},
+	}
+	if c != nil {
+		vars = append(vars, Var{"GIT_DIR", c.GitDir}, Var{"GIT_WORK_TREE", c.WorkTree})
+	}
+	vars = append(vars, Var{"GIT_CONFIG_COUNT", fmt.Sprint(len(configOverrides))})
+	for i, kv := range configOverrides {
+		vars = append(vars, Var{fmt.Sprintf("GIT_CONFIG_KEY_%d", i), kv[0]}, Var{fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), kv[1]})
+	}
+	return append(vars, Var{"GH_PROMPT_DISABLED", "1"}, Var{"GH_PAGER", "cat"}, Var{"GH_NO_UPDATE_NOTIFIER", "1"})
 }
 
 // Prelude is shell that puts a train's pane in an environment the gate's
 // answers hold in: it unsets every GIT_* variable the pane inherited and
-// GH_REPO, which would point gh at another repo, then sets what makes git
-// and gh read plainly and never ask.
-func Prelude() string {
+// GH_REPO, which would point gh at another repo, then sets Env. With a
+// wrapper folder (the level that may run gh), it goes first on the PATH,
+// so the gate's `gh` is the wrapper.
+func Prelude(c *Checkout, wrapperDir string) string {
 	var b strings.Builder
-	b.WriteString(`for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done; unset GH_REPO; `)
-	b.WriteString("export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 " +
-		"GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat GIT_PAGER_IN_USE=1 GIT_ATTR_SOURCE=" + EmptyTree + " ")
-	fmt.Fprintf(&b, "GIT_CONFIG_COUNT=%d", len(configOverrides))
-	for i, kv := range configOverrides {
-		fmt.Fprintf(&b, " GIT_CONFIG_KEY_%d=%s GIT_CONFIG_VALUE_%d=%s", i, kv[0], i, kv[1])
+	b.WriteString(`for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done; unset GH_REPO; export`)
+	for _, v := range Env(c) {
+		b.WriteString(" " + v.Name + "=" + shellx.QuoteIfNeeded(v.Value))
 	}
-	b.WriteString("; export GH_PROMPT_DISABLED=1 GH_PAGER=cat GH_NO_UPDATE_NOTIFIER=1; ")
+	b.WriteString("; ")
+	if wrapperDir != "" {
+		b.WriteString("export PATH=" + shellx.QuoteIfNeeded(wrapperDir) + `:"$PATH"; `)
+	}
+	return b.String()
+}
+
+// ghPassthrough is what gh keeps of the pane's environment: where to
+// find itself, its login, its folders and the network. Nothing else
+// gets through, so a jq program (gh's --jq reads the whole environment
+// as $ENV) or a flag can't print a token or a key the pane holds.
+// GH_TOKEN and GITHUB_TOKEN are not here: gh reads the user's login from
+// its own config folder.
+var ghPassthrough = []string{
+	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM",
+	"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "GH_CONFIG_DIR",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "ALL_PROXY",
+	"https_proxy", "http_proxy", "no_proxy", "all_proxy",
+}
+
+// Wrapper is the script of the `gh` a pane finds first on its PATH: it
+// runs the real gh at realGH with the environment ghPassthrough lists and
+// the git variables Env sets, which gh's own git calls need.
+func Wrapper(realGH string, c *Checkout) string {
+	var b strings.Builder
+	b.WriteString("#!/bin/sh\nexec /usr/bin/env -i")
+	for _, name := range ghPassthrough {
+		b.WriteString(" ${" + name + "+" + name + `="$` + name + `"}`)
+	}
+	for _, v := range Env(c) {
+		b.WriteString(" " + v.Name + "=" + shellx.QuoteIfNeeded(v.Value))
+	}
+	b.WriteString(" " + shellx.QuoteIfNeeded(realGH) + " \"$@\"\n")
 	return b.String()
 }
 

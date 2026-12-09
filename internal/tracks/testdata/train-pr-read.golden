@@ -1,3 +1,3 @@
 Pull request (data): https://github.com/acme/widgets/pull/7
-Your working directory is a checkout of its head (HEAD), in widgets; its base branch, origin/main, is fetched. The change is what `git diff origin/main...HEAD` shows.
+Its head (HEAD) is checked out in /state/trains/inspect-1/code/widgets, a worktree of widgets, with the base branch, origin/main, fetched. Read its files by their absolute paths under it; you aren't running in it. Git commands work on it, from its root: the change is what `git diff origin/main...HEAD` shows.
 You may run read-only git commands, one plain command at a time (no pipes, redirects or substitutions); a refused command's reason says what to do instead.

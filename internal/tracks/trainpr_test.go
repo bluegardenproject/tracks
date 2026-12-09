@@ -63,6 +63,7 @@ type prFixture struct {
 	calls    []string
 	checkout error
 	github   *fakeGitHub
+	gh       string // the gh the train's wrapper runs
 }
 
 func newPRFixture(t *testing.T, level string) *prFixture {
@@ -86,7 +87,13 @@ func newPRFixture(t *testing.T, level string) *prFixture {
 	if _, err := f.store.AddRepo(ctx, store.Repo{Name: "widgets", Path: repo, BaseBranch: "main"}); err != nil {
 		t.Fatal(err)
 	}
-	pf := &prFixture{fixture: f, panes: panes, repo: repo, head: runGit(t, repo, "rev-parse", "feature"), github: &fakeGitHub{base: "main"}}
+	ghDir := t.TempDir()
+	gh := filepath.Join(ghDir, "gh")
+	if err := os.WriteFile(gh, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", ghDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	pf := &prFixture{gh: gh, fixture: f, panes: panes, repo: repo, head: runGit(t, repo, "rev-parse", "feature"), github: &fakeGitHub{base: "main"}}
 	f.svc.GitHub = pf.github
 	f.svc.GitVersion = func(context.Context) (string, error) { return "git version 2.50.0", nil }
 	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) { return nil, nil }
@@ -135,10 +142,16 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 	folder := pf.svc.trainDir("r", started.Handle)
 	code := filepath.Join(folder, "code", "widgets")
 
-	// It runs in a checkout of the head, with the PR's base fetched.
-	if len(pf.panes.specs) != 1 || pf.panes.specs[0].Dir != code {
-		t.Fatalf("specs %+v; want one in %s", pf.panes.specs, code)
+	// It runs where a train always did, not in the checkout: what the
+	// pull request holds (.claude, .mcp.json, CLAUDE.md) never loads.
+	tr, err := pf.store.Track(ctx, "r")
+	if err != nil {
+		t.Fatal(err)
 	}
+	if len(pf.panes.specs) != 1 || pf.panes.specs[0].Dir != trainWorkdir(tr) || strings.HasPrefix(pf.panes.specs[0].Dir, folder) {
+		t.Fatalf("specs %+v; want one in %s", pf.panes.specs, trainWorkdir(tr))
+	}
+	// Its checkout is the head, with the PR's base fetched.
 	if got := runGit(t, code, "rev-parse", "HEAD"); got != pf.head {
 		t.Errorf("HEAD = %s, want the pull request's head %s", got, pf.head)
 	}
@@ -148,13 +161,15 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 	if !strings.Contains(pf.worktrees(t), code) {
 		t.Errorf("the repo doesn't list the worktree:\n%s", pf.worktrees(t))
 	}
-	if sess, err := loadSession(folder); err != nil || sess.Workspace != code {
-		t.Errorf("session workspace %q, %v; want %s", sess.Workspace, err, code)
+	if sess, err := loadSession(folder); err != nil || sess.Workspace != trainWorkdir(tr) {
+		t.Errorf("session workspace %q, %v; want %s", sess.Workspace, err, trainWorkdir(tr))
 	}
 
 	// It has Bash, behind the gate, in an environment that holds it.
 	cmd := pf.panes.specs[0].Process.Command
-	for _, want := range []string{"--tools", "Read,Grep,Glob,ToolSearch,Bash", "GIT_ATTR_SOURCE=" + gitgate.EmptyTree, "GIT_CONFIG_GLOBAL=/dev/null", "unset GH_REPO"} {
+	gitDir := runGit(t, code, "rev-parse", "--absolute-git-dir")
+	for _, want := range []string{"--tools", "Read,Grep,Glob,ToolSearch,Bash", `--setting-sources '\''user'\''`, "GIT_ATTR_SOURCE=" + gitgate.EmptyTree, "GIT_CONFIG_GLOBAL=/dev/null",
+		"unset GH_REPO", "GIT_NO_LAZY_FETCH=1", "GIT_CONFIG_KEY_8=gpg.program", "GIT_DIR=" + gitDir, "GIT_WORK_TREE=" + code, "export PATH=" + filepath.Join(folder, "bin") + `:"$PATH"`} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("command lacks %q:\n%s", want, cmd)
 		}
@@ -169,6 +184,18 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 	if !strings.Contains(string(settings), `"matcher": "Bash"`) || !strings.Contains(string(settings), "hook --git-gate") {
 		t.Errorf("settings lack the Bash gate:\n%s", settings)
 	}
+	// It may read the checkout, by absolute path, and nothing else new.
+	if !strings.Contains(string(settings), "Read(/"+code+"/**)") {
+		t.Errorf("settings don't let it read the checkout:\n%s", settings)
+	}
+	// Its gh is the wrapper, over the real one.
+	wrapper, err := os.ReadFile(filepath.Join(folder, "bin", "gh"))
+	if err != nil || !strings.Contains(string(wrapper), "env -i") || !strings.Contains(string(wrapper), pf.gh) || !strings.Contains(string(wrapper), "GIT_DIR="+gitDir) {
+		t.Errorf("gh wrapper = %q, %v", wrapper, err)
+	}
+	if fi, err := os.Stat(filepath.Join(folder, "bin", "gh")); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("gh wrapper mode: %v, %v", fi, err)
+	}
 	pol, err := hooks.LoadGitPolicy(filepath.Join(folder, "hooks", "git-gate.json"))
 	if err != nil || pol.Level != "pr" || len(pol.Repos) != 1 || pol.Repos[0] != "acme/widgets" {
 		t.Errorf("policy = %+v, %v; want pr on acme/widgets", pol, err)
@@ -176,7 +203,7 @@ func TestStartTrainOnAPullRequest(t *testing.T) {
 
 	// Its prompt says where it is, with the link as data.
 	prompt := trainPrompt(t, pf.fixture, started.Handle)
-	for _, want := range []string{"Review it", "Pull request (data): " + prLink, "origin/main...HEAD", "in widgets", "gh pr view"} {
+	for _, want := range []string{"Review it", "Pull request (data): " + prLink, "checked out in " + code, "you aren't running in it", "origin/main...HEAD", "gh pr view"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, prompt)
 		}
@@ -268,6 +295,24 @@ func TestStartTrainOnAPullRequestFailsClean(t *testing.T) {
 			t.Errorf("folders %v", got)
 		}
 	})
+	t.Run("gh isn't installed", func(t *testing.T) {
+		pf := newPRFixture(t, "pr")
+		onlyGit := t.TempDir()
+		realGit, err := exec.LookPath("git")
+		if err != nil {
+			t.Skip("git isn't installed")
+		}
+		if err := os.Symlink(realGit, filepath.Join(onlyGit, "git")); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", onlyGit)
+		if _, err := pf.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "reviewing/inspect", Task: "x", PR: prLink}); err == nil || !strings.Contains(err.Error(), "git: pr needs GitHub's gh") {
+			t.Errorf("err = %v", err)
+		}
+		if len(pf.calls) != 0 || len(pf.trainFolders(t)) != 0 {
+			t.Errorf("calls %v, folders %v", pf.calls, pf.trainFolders(t))
+		}
+	})
 	t.Run("the track ends during the fetch", func(t *testing.T) {
 		pf := newPRFixture(t, "pr")
 		fetch := pf.svc.CheckoutPR
@@ -315,6 +360,9 @@ func TestStartTrainWithGitButNoPullRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := pf.panes.specs[0]
+	if _, err := os.Stat(filepath.Join(pf.svc.trainDir("r", started.Handle), "bin")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a train that may not run gh got a wrapper: %v", err)
+	}
 	if _, err := os.Stat(filepath.Join(pf.svc.trainDir("r", started.Handle), "code")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a train without a pull request got a checkout: %v", err)
 	}
@@ -379,6 +427,6 @@ func TestTrainPRPromptGolden(t *testing.T) {
 		if level == "" {
 			name = "train-pr-none"
 		}
-		golden.Check(t, filepath.Join("testdata", name+".golden"), trainPRPrompt(p, level))
+		golden.Check(t, filepath.Join("testdata", name+".golden"), trainPRPrompt(p, "/state/trains/inspect-1/code/widgets", level))
 	}
 }

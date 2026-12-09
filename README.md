@@ -134,10 +134,12 @@ that accepts only plain read commands (`git log`, `diff`, `show`, `blame`,
 `grep`, …) and refuses everything else, with a reason. `git: pr` adds GitHub's
 pull request reads (`gh pr view`, `gh pr diff`, `gh pr checks`, `gh api` GET)
 through your `gh` login; the approval says so. Start such a train on a pull
-request with `tracks train start --pr <url>` (or `train_start`'s `pr`): it runs
-in a detached worktree of the pull request's head, with the base fetched, which
-is removed when the train ends. The repo must be on the Repositories tab. Claude
-only, and git 2.40 or newer.
+request with `tracks train start --pr <url>` (or `train_start`'s `pr`): git and
+the train's reads are pointed at a detached worktree of the pull request's head,
+with the base fetched, which is removed when the train ends; the train itself
+runs where trains always do, so nothing the pull request holds loads as
+settings. The repo must be on the Repositories tab. `gh` must be logged in
+through its own config (not `GH_TOKEN`). Claude only, and git 2.40 or newer.
 
 A plugin repo's CI can run just the checker. Each release carries
 `tracks-plugin-check-<os>-<arch>`, a small program with the same arguments and

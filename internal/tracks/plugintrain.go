@@ -169,9 +169,15 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		}
 		pr = &resolved
 	}
+	var realGH string
 	if kind.Git != "" {
 		if err := s.checkGitVersion(ctx); err != nil {
 			return TrainStarted{}, err
+		}
+		if kind.Git == gitgate.PR {
+			if realGH, err = ghPath(); err != nil {
+				return TrainStarted{}, err
+			}
 		}
 	}
 	workdir := trainWorkdir(t)
@@ -212,11 +218,12 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return TrainStarted{}, err
 	}
+	var code *gitgate.Checkout
 	if pr != nil {
 		// The fetches go to the network: the handle is reserved, so the
 		// lock the reviewers' replies wait on is let go meanwhile.
 		s.reviewMu.Unlock()
-		workdir, err = s.addTrainCode(ctx, dir, *pr, nil)
+		codeDir, err := s.addTrainCode(ctx, dir, *pr, nil)
 		s.reviewMu.Lock()
 		if err != nil {
 			return TrainStarted{}, err
@@ -224,6 +231,14 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		if cur, err := s.Store.Track(ctx, t.ID); err != nil || !cur.Open() {
 			return TrainStarted{}, Problem(t.Name + " ended while its pull request was fetched.")
 		}
+		if code, err = prCheckoutEnv(codeDir); err != nil {
+			return TrainStarted{}, err
+		}
+		codeRules, err := codeReadRules(codeDir)
+		if err != nil {
+			return TrainStarted{}, err
+		}
+		readRules = append(readRules, codeRules...)
 	}
 	run := newRun()
 	token := agents.NewToken()
@@ -259,7 +274,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	}
 	prompt := pluginTrainPrompt(req.Task, resolvedPluginDir, kind.Settings, stored)
 	if pr != nil {
-		prompt += "\n\n" + trainPRPrompt(*pr, kind.Git)
+		prompt += "\n\n" + trainPRPrompt(*pr, code.WorkTree, kind.Git)
 	}
 	promptFile := filepath.Join(dir, "prompt.md")
 	if err := agents.WritePrompt(promptFile, prompt); err != nil {
@@ -267,7 +282,13 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	}
 	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, promptFile, kind.Permissions, gitPolicy != nil, disallowedMCP))
 	if gitPolicy != nil {
-		script = gitgate.Prelude() + script
+		wrapper := ""
+		if gitPolicy.Level == gitgate.PR {
+			if wrapper, err = writeGHWrapper(dir, realGH, code); err != nil {
+				return TrainStarted{}, err
+			}
+		}
+		script = gitgate.Prelude(code, wrapper) + script
 	}
 	name := e.Name
 	if model != "" {
