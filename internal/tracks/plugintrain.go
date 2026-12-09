@@ -185,6 +185,11 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		return TrainStarted{}, Problem(fmt.Sprintf("Plugin %s's folder can't be read by a train: %v.", kind.Plugin, err))
 	}
 
+	var gitPolicy *gitgate.Policy
+	if kind.Git != "" {
+		gitPolicy = &gitgate.Policy{Level: kind.Git, Repos: gitRepos(ctx, t, pr)}
+	}
+
 	s.reviewMu.Lock()
 	defer s.reviewMu.Unlock()
 	handle, err := s.newTitledHandle(ctx, t.ID, kind.Prefix(), title)
@@ -208,7 +213,12 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		return TrainStarted{}, err
 	}
 	if pr != nil {
-		if workdir, err = s.addTrainCode(ctx, dir, *pr, nil); err != nil {
+		// The fetches go to the network: the handle is reserved, so the
+		// lock the reviewers' replies wait on is let go meanwhile.
+		s.reviewMu.Unlock()
+		workdir, err = s.addTrainCode(ctx, dir, *pr, nil)
+		s.reviewMu.Lock()
+		if err != nil {
 			return TrainStarted{}, err
 		}
 	}
@@ -239,10 +249,6 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	}
 	if err := sess.save(dir); err != nil {
 		return TrainStarted{}, err
-	}
-	var gitPolicy *gitgate.Policy
-	if kind.Git != "" {
-		gitPolicy = &gitgate.Policy{Level: kind.Git, Repos: gitRepos(ctx, t, pr)}
 	}
 	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: plugin.Servers(kind.RequiresMCP), Limits: claude.MCPToolLimits(plugin.ToolLimits(kind.RequiresMCP), servers)}, readRules, gitPolicy)
 	if err != nil {

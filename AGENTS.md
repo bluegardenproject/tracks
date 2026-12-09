@@ -32,6 +32,7 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
 - `plugin/` what a plugin is: its manifest (`plugin.yaml`), the rules it follows, what the user approves · `plugins/` installing, updating and removing plugins, pinned to a commit or linked from a local folder
 - `plugincheck/` checking plugin folders and reporting it as text or JSON, with exit codes 0/1/2: shared by `tracks plugin check` and `cmd/tracks-plugin-check`, which imports nothing else of Tracks (a test guards it) · `actions/plugin-check/` the GitHub Action that downloads that program from a release
 - `remarks/` which top-level comments and review bodies on a PR wait for an answer, and which bots only report
+- `gitgate/` read-only git for a plugin train: decides a Bash command (plain words, exact flags, `gh` reads) and sets the pane's git environment
 - `hooks/` the engines' hook events and what they mean for a track's status · `notifier/` the user's notification channels
 - `track/` the track domain: kinds, repos, window names · `tracks/` creating, listing, ending, resuming and cleaning tracks · `workspace/` a track's git worktrees
 - `side/` side tracks: what makes a track one, when one is settled, their relay notices, the models they may run on
