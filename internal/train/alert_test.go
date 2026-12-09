@@ -29,6 +29,19 @@ func TestAlert(t *testing.T) {
 			}
 		}
 	}
+	rv := Train{Handle: "reviewer-1", Agent: Reviewer}
+	for _, st := range []track.Status{track.ActionRequired, track.Exited} {
+		got, ok := Alert(rv, "", st)
+		if !ok || !strings.HasPrefix(got, "@reviewer-1") || !strings.Contains(got, "tracks train end reviewer-1") && st == track.Exited {
+			t.Errorf("reviewer %s: %q, %v", st.ID, got, ok)
+		}
+	}
+	if got, _ := Alert(rv, "", track.Exited); !strings.Contains(got, "then tracks review for a new review") {
+		t.Errorf("an exited reviewer: %q; want how to review again", got)
+	}
+	if body, ok := Alert(rv, "", track.Error); ok {
+		t.Errorf("a review that didn't run is told by its report, yet: %q", body)
+	}
 	if got, _ := Alert(Train{Handle: "investigate-2"}, "", track.Exited); !strings.HasPrefix(got, "@investigate-2: ") {
 		t.Errorf("a train with no label: %q; want its handle alone", got)
 	}
@@ -36,11 +49,5 @@ func TestAlert(t *testing.T) {
 		if body, ok := Alert(tr, "", s); ok {
 			t.Errorf("%s needs no one, yet: %q", s.ID, body)
 		}
-	}
-}
-
-func TestWatched(t *testing.T) {
-	if Reviewer.Watched() || !Agent("datadog/investigate").Watched() {
-		t.Errorf("watched: reviewer %v, plugin train %v; want false, true", Reviewer.Watched(), Agent("datadog/investigate").Watched())
 	}
 }

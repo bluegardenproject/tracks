@@ -2,6 +2,8 @@ package tracks
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -198,17 +200,39 @@ func TestWatchTrainsLeavesFinishedAndEndedTrainsAlone(t *testing.T) {
 	}
 }
 
-// The reviewer's states don't reach its track this way.
-func TestWatchTrainsLeavesTheReviewerAlone(t *testing.T) {
+// A reviewer on a prompt, or that exited without a report, wakes its
+// track as a plugin train does; one that reported and exited doesn't.
+func TestWatchTrainsTellsOfTheReviewer(t *testing.T) {
 	w := trainWatchFixture(t)
-	reviewOn(t, w.f, w.api)
+	h := reviewOn(t, w.f, w.api).Handle
 	w.panes.screen = trustScreen
-	w.step(0)
-	if got := w.step(time.Hour); len(got) != 0 {
-		t.Errorf("a reviewer on a prompt for an hour: %+v; want no event", got)
+	if got := w.step(0); len(got) != 0 {
+		t.Fatalf("a reviewer on a prompt: %+v; want no event yet", got)
 	}
-	if len(w.f.svc.trainEpisodes) != 0 {
-		t.Errorf("episodes %v; want none for a reviewer", w.f.svc.trainEpisodes)
+	got := w.step(episode.Wait)
+	if len(got) != 1 || got[0].Outcome != relay.NeedsInput || !strings.Contains(got[0].Body, "@"+h) || !strings.Contains(got[0].Body, "tell the user") {
+		t.Fatalf("a reviewer waiting a minute: %+v; want one needs-input event", got)
+	}
+	if got := w.step(time.Hour); len(got) != 0 {
+		t.Errorf("waiting on: %+v; want no second event", got)
+	}
+	w.panes.screen = ""
+	w.exit(h)
+	got = w.step(time.Second)
+	if len(got) != 1 || !strings.Contains(got[0].Body, "tracks train end "+h) || !strings.Contains(got[0].Body, "tracks review") {
+		t.Fatalf("a reviewer that exited: %+v; want one event with how to end it and review again", got)
+	}
+	if got := w.step(time.Hour); len(got) != 0 {
+		t.Errorf("exited on: %+v; want no second event", got)
+	}
+
+	done := reviewOn(t, w.f, w.api).Handle
+	if err := os.WriteFile(filepath.Join(w.f.svc.trainDir("r", done), "report.md"), []byte("Fine.\n\nREVIEW OUTCOME: pass\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.exit(done)
+	if got := w.step(time.Hour); len(got) != 0 {
+		t.Errorf("a reviewer that reported and exited: %+v; want no event", got)
 	}
 }
 

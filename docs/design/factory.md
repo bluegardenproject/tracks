@@ -48,15 +48,13 @@ stays the user's (or a merge plan's they approved).
 
 ## Order (proposal)
 
-1. **Trains' states wake the main track.** *Built.* A plugin train (on a
-   track or a side track) that waits on a prompt or exits without a
-   report sends @tracks → @track an event, once per episode, a waiting
-   one after about a minute, as side tracks' states do (both through
+1. **Trains' states wake the main track.** *Built.* A train (a plugin's,
+   or the reviewer) that waits on a prompt or exits without a report
+   sends @tracks → @track an event, once per episode, a waiting one
+   after about a minute, as side tracks' states do (both through
    `episode/`). The track ends it and starts another, or asks the user
-   when the prompt is theirs. Left for later: a restart of a train (its
-   token and prompt are made as it starts), an exit code for a train
-   (tmux's pane status isn't read, so a failed exit shows as exited), and
-   the reviewer's own states, which don't reach its track yet.
+   when the prompt is theirs. A review that ran with no report is told
+   by its report. Left for later: see the open items below.
 2. **Checks passing is an event** (built). A PR whose checks pass on a
    head commit they weren't passing on (a push, or a failure fixed) tells
    its track: @github posts "CI passed on PR acme/api#231 (0123abc)." once
@@ -89,6 +87,20 @@ stays the user's (or a merge plan's they approved).
    pane to find.
 
 Each step is one PR, run as a side track of the main track.
+
+## Open items from step 1
+
+For step 5 (fewer permission prompts) to pick up:
+
+- **Restart a train.** There's none: a train's token, prompt and
+  settings are made as it starts, and its session isn't resumed, so the
+  event says end it and start another. A restart would redo those.
+- **An error status from the pane's exit code.** Tracks reads no exit
+  code from a train's pane (tmux's `pane_dead_status`), so a plugin
+  train that failed shows as `agent exited` and is told as that.
+- **Only Claude's trust prompt is read as waiting** for plugin trains;
+  other permission prompts on a train's screen aren't detected, so a
+  train stuck on one looks active.
 
 ## Open questions
 
