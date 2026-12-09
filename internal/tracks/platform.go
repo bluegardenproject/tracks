@@ -27,6 +27,7 @@ import (
 // windows, their Platforms and the reviewers a fixed number of times,
 // whatever the number of tracks.
 func (s *Service) SyncTrains(ctx context.Context) error {
+	s.startTrainWatch()
 	infos, err := s.Windows.List()
 	if err != nil {
 		return err

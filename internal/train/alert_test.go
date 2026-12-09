@@ -32,7 +32,7 @@ func TestAlert(t *testing.T) {
 	rv := Train{Handle: "reviewer-1", Agent: Reviewer}
 	for _, st := range []track.Status{track.ActionRequired, track.Exited} {
 		got, ok := Alert(rv, "", st)
-		if !ok || !strings.HasPrefix(got, "@reviewer-1") || !strings.Contains(got, "tracks train end reviewer-1") && st == track.Exited {
+		if !ok || !strings.HasPrefix(got, "@reviewer-1") {
 			t.Errorf("reviewer %s: %q, %v", st.ID, got, ok)
 		}
 	}

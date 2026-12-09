@@ -23,11 +23,6 @@ func (s *Service) watchTrains(ctx context.Context, t track.Track, trains []train
 	s.episodeMu.Lock()
 	defer s.episodeMu.Unlock()
 	now := s.now()
-	if s.trainsWatched.IsZero() {
-		// Records keep milliseconds: a train started in this one began
-		// after Tracks looked.
-		s.trainsWatched = now.Truncate(time.Millisecond)
-	}
 	if s.trainEpisodes == nil {
 		s.trainEpisodes = map[string]episode.Episode{}
 	}
@@ -47,8 +42,9 @@ func (s *Service) watchTrains(ctx context.Context, t track.Track, trains []train
 		ep, ok := s.trainEpisodes[run]
 		if !ok {
 			ep = episode.Began(tr.Status, now)
-			// A reviewer has no record: it's taken for a new one.
-			if hasRec && rec.At.Before(s.trainsWatched) {
+			// A reviewer has no record: on the first pass it's taken for
+			// an old one, after it for a new one.
+			if hasRec && rec.At.Before(s.trainsWatched) || !hasRec && s.trainsFirst {
 				// Started before Tracks looked: an exit was told then.
 				ep = episode.Found(tr.Status, now)
 			}
@@ -68,11 +64,23 @@ func (s *Service) watchTrains(ctx context.Context, t track.Track, trains []train
 	return firstErr
 }
 
-// forgetTrains drops the episodes of the runs not in seen, trains that
-// ended or whose track did.
+// startTrainWatch notes when Tracks first looked at the trains, on
+// SyncTrains' first pass, even with no track window to look at. Records
+// keep milliseconds: a train started in that one began after.
+func (s *Service) startTrainWatch() {
+	s.episodeMu.Lock()
+	defer s.episodeMu.Unlock()
+	if s.trainsWatched.IsZero() {
+		s.trainsWatched, s.trainsFirst = s.now().Truncate(time.Millisecond), true
+	}
+}
+
+// forgetTrains ends the first pass and drops the episodes of the runs
+// not in seen, trains that ended or whose track did.
 func (s *Service) forgetTrains(seen map[string]bool) {
 	s.episodeMu.Lock()
 	defer s.episodeMu.Unlock()
+	s.trainsFirst = false
 	for run := range s.trainEpisodes {
 		if !seen[run] {
 			delete(s.trainEpisodes, run)
