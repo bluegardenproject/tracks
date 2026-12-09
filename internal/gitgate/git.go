@@ -95,9 +95,26 @@ func checkGit(command string, words []word) Verdict {
 	if why := sp.check(sub, words[2:]); why != "" {
 		return deny("%s", why)
 	}
-	if addNoDiffHelpers[sub] {
+	if addNoDiffHelpers[sub] && !hasNoDiffHelpers(words[2:]) {
 		end := words[1].end
 		return Verdict{Allow: true, Command: command[:end] + noDiffHelpers + command[end:]}
 	}
 	return Verdict{Allow: true, Command: command}
+}
+
+// hasNoDiffHelpers says whether the call already carries both flags, as
+// words before any --.
+func hasNoDiffHelpers(words []word) bool {
+	var ext, conv bool
+	for _, w := range words {
+		switch w.text {
+		case "--":
+			return ext && conv
+		case "--no-ext-diff":
+			ext = true
+		case "--no-textconv":
+			conv = true
+		}
+	}
+	return ext && conv
 }
