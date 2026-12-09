@@ -47,6 +47,9 @@ func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, r
 				return "", "", err
 			}
 			extra.git = GitGateCommand(program, dir)
+			if git.Level == gitgate.PR {
+				extra.gh = git.GH
+			}
 		}
 	}
 	if hooks, err = install(dir, engine, command, socket, allow, extra); err != nil {

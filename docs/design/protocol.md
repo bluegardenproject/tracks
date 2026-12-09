@@ -346,6 +346,42 @@ read exactly as the shell would.
   configured in the repo runs for them.
 - A call with `dangerouslyDisableSandbox` set is refused. The MCP gate is
   unchanged.
+- **`gh` runs outside Claude Code's sandbox (`pr` only).** With the sandbox
+  on, `gh` can't read its login (`~/.config/gh`, which the sandbox denies
+  reading) and may not reach api.github.com, so every `gh` call failed
+  (`operation not permitted`) and `pr` was no better than `read`. The train's
+  `--settings` therefore carries `sandbox.excludedCommands: ["<wrapper> *"]`,
+  the wrapper's absolute path, as the gate writes it (quoted when it needs
+  it). A `read` train and a train without `git` get no entry, and
+  `allowUnsandboxedCommands` is never set, so `dangerouslyDisableSandbox`
+  stays refused by the gate and nothing else leaves the sandbox. Why it is
+  safe:
+  - The entry matches the wrapper's path plus arguments, and only a call
+    the gate rewrote has it as its first word: the gate allows no other
+    command that starts with a path, so the model can't name the wrapper
+    itself or any other program.
+  - What runs outside is what `pr` already approves: the wrapper clears the
+    environment, and the gate has limited the arguments to the reads above.
+    The sandbox adds nothing the gate and the wrapper don't hold, except
+    for a bug in `gh` itself.
+  - Claude Code excludes a call only when every command in it matches an
+    entry, so a chain (`;`, `&&`) that starts with the wrapper stays
+    sandboxed. The gate refuses those anyway.
+  - The exclusion needs no PATH: it matches the call as the gate rewrote it
+    (`updatedInput`), not as the model wrote it.
+
+  Checked live (Claude Code 2.1.340, `claude -p`, the train's generated
+  settings plus `sandbox.enabled`, a public pull request): without the entry,
+  `gh pr view 1 -R cli/cli` failed with `open ~/.config/gh/config.yml:
+  operation not permitted`; with it, the same call returned the pull
+  request. `cat ~/.config/gh/hosts.yml` is still refused by the gate (`cat
+  is denied`), and without the gate the sandbox itself still refuses it
+  (`Operation not permitted`), also when it follows the wrapper after `;` or
+  `&&`. From Claude Code's documentation, not from a live run: an excluded
+  call goes through the regular permission flow, and `excludedCommands`
+  works with `allowUnsandboxedCommands` false. Not checked: whether the
+  excluded call is also exempt from a network proxy allowlist of a
+  user's (the live run used none).
 - **What a read still writes.** `git diff`, `status` and the like may
   refresh the stat data in the checkout's own index (`GIT_OPTIONAL_LOCKS`
   doesn't stop it); that index is the train's worktree's, never the
