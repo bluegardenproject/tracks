@@ -3,6 +3,8 @@ package actions
 import (
 	"fmt"
 	"strings"
+
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 )
 
 // The prompts Tracks types into a side track's agent as its main
@@ -10,10 +12,10 @@ import (
 // and GitHub's events"), and into the main track's to ask the user.
 // Each is Tracks' own words, with the user's authority, as a button's.
 
-// SideConflicts has a side track rebase its PR pr (owner/name#n) onto
-// base and solve the conflicts.
-func SideConflicts(pr, base string) string {
-	return fill("side-conflicts", "{pr}", pr, "{base}", base)
+// SideConflicts has a side track bring its PR pr (owner/name#n) up to
+// date with base, as update says, and solve the conflicts.
+func SideConflicts(pr, base string, update mergeplan.Update) string {
+	return fill("side-conflicts."+string(update), "{pr}", pr, "{base}", base)
 }
 
 // SideCIFailed has a side track look into the checks that failed on
@@ -27,8 +29,8 @@ func SideCIFailed(pr, head, checks string) string {
 // A side track reports to its main track once it's done: report says
 // there's one; false for a track with no main track. False when engine
 // has no prompt for that.
-func SideThreads(engine, pr, url string, n int, ask, report bool) (string, bool) {
-	work, ok := Prompt(engine, url, ask)
+func SideThreads(engine, pr, url string, n int, ask, report bool, update mergeplan.Update) (string, bool) {
+	work, ok := Prompt(engine, url, ask, update)
 	if !ok {
 		return "", false
 	}
@@ -58,8 +60,8 @@ func fill(prompt string, pairs ...string) string {
 }
 
 // SideRestack has a side track stacked on the PR pr of the track named
-// name, merged into base at commit head, rebase its own commits onto
-// base.
-func SideRestack(pr, name, base, head string) string {
-	return fill("side-restack", "{pr}", pr, "{name}", name, "{base}", base, "{head}", head)
+// name, merged into base at commit head, bring its branch up to date
+// with base, as update says.
+func SideRestack(pr, name, base, head string, update mergeplan.Update) string {
+	return fill("side-restack."+string(update), "{pr}", pr, "{name}", name, "{base}", base, "{head}", head)
 }

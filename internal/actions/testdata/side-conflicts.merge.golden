@@ -1,0 +1,1 @@
+Your PR acme/api#231 has conflicts with main. Merge main into your branch: `git fetch origin main`, `git merge origin/main`, solve the conflicts, run the tests, and push with a plain `git push`. Do not rebase or force-push.

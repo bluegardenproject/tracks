@@ -1,0 +1,1 @@
+How a fix is committed depends on how the repo merges PRs: run `gh api repos/<owner>/<name> --jq '{squash: .allow_squash_merge, merge: .allow_merge_commit, rebase: .allow_rebase_merge}'` (owner and name are in the PR's link). If squash or merge is true, follow the steps' merge mode; if only rebase is true, their rebase mode.

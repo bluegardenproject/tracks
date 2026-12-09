@@ -296,6 +296,10 @@ type Service struct {
 	// checkout, by its path, as gh resolved it.
 	threads   map[string]int
 	repoNames map[string]string
+	// methods are the merge methods each GitHub repo allows, as the last
+	// poll that read them says, by lower-cased owner/name; a repo not
+	// read yet is missing.
+	methods map[string]mergeplan.AllowedMethods
 	// badges are the badges last written into each train's overlay
 	// header, by session.
 	badges map[string]string

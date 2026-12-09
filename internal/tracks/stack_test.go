@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -99,7 +100,7 @@ func TestRestack(t *testing.T) {
 	if err != nil || now.Repos[0].Base != "main" {
 		t.Errorf("after the PR below merged, the base is %q, %v; want main", now.Repos[0].Base, err)
 	}
-	want := "restack: " + actions.SideRestack("acme/api#232", "relay-store", "main", "0123456")
+	want := "restack: " + actions.SideRestack("acme/api#232", "relay-store", "main", "0123456", mergeplan.UpdateCheck)
 	if got := waitingFor(t, f, upper.ID); len(got) != 1 || got[0] != want {
 		t.Errorf("waiting for the stacked side track: %q, want %q", got, want)
 	}

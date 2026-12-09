@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 )
 
 // rangePrefix starts the click range of a PR's button: "pr:<i>" for the
@@ -57,13 +59,14 @@ var prompts embed.FS
 // started before they were installed finds them. ask is the user's
 // setting to see the replies to people before they're posted: off, the
 // prompt lets the agent post them on its own, as the steps allow when
-// the prompt says so.
-func Prompt(engine, url string, ask bool) (string, bool) {
+// the prompt says so. update is how the repo has branches updated: the
+// prompt says how each fix is committed and pushed.
+func Prompt(engine, url string, ask bool, update mergeplan.Update) (string, bool) {
 	b, err := prompts.ReadFile("prompts/pr-comments." + engine + ".txt")
 	if err != nil {
 		return "", false
 	}
-	text := strings.ReplaceAll(strings.TrimSpace(string(b)), "{pr}", url)
+	text := strings.ReplaceAll(strings.TrimSpace(string(b)), "{pr}", url) + " " + fill("pr-comments.update."+string(update))
 	if !ask {
 		text += " " + fill("pr-comments-own-replies")
 	}

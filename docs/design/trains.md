@@ -694,20 +694,26 @@ own. "Side track" is always two words: "sidetracked" means something else.
 - **Restacking**, always, whatever the policies: when a PR merges, Tracks
   tells each open side track whose repo, in the PR's GitHub repo, builds
   on the PR's head branch (as GitHub names it, so a renamed branch is
-  found) to rebase its own commits onto what it merged into, and records
-  that as its base. A side track that's archived, or whose PRs there are
-  merged or closed already (a fan-in into its main track's branch), has
-  nothing to restack (golden,
-  agreed): "The PR below yours, acme/api#232 (relay-store), was merged
-  into main. Restack: fetch it (`git fetch origin main`), rebase onto it
+  found) to bring its branch up to date with what it merged into, and
+  records that as its base. How it updates follows the repo (see "Branch
+  updates" below), and the text is golden, agreed. A side track that's
+  archived, or whose PRs there are merged or closed already (a fan-in
+  into its main track's branch), has nothing to restack. In **merge
+  mode**: "The PR below yours, acme/api#232 (relay-store), was merged
+  into main. Update your branch: fetch it (`git fetch origin main`),
+  merge `origin/main` into your branch (the lower PR's changes are in
+  main now, so the merge should resolve them), run the tests, push with a
+  plain `git push`, and point your PR at main (`gh pr edit --base main`)
+  if GitHub hasn't already. Do not rebase or force-push." In **rebase
+  mode**: "… Restack: fetch it (`git fetch origin main`), rebase onto it
   keeping only your own commits (`git rebase --onto origin/main
   0123abc`), run the tests, push with
   `--force-with-lease`, and point your PR at main (`gh pr edit --base
-  main`) if GitHub hasn't already." The commit is the merged PR's last
-  head, which the poll kept, so a squash merge or a deleted branch
-  doesn't matter. Only a base branch and commit that are safe in a
-  command go into it (letters, digits, `.`, `_`, `/`, `-`; 7 hex digits);
-  any other leaves it to the main track. Restacking runs once the poll
+  main`) if GitHub hasn't already." The commit, used in rebase mode, is
+  the merged PR's last head, which the poll kept, so a squash merge or a
+  deleted branch doesn't matter. Only a base branch and commit that are
+  safe in a command go into it (letters, digits, `.`, `_`, `/`, `-`; 7
+  hex digits); any other leaves it to the main track. Restacking runs once the poll
   saved every PR, and a waiting restack is dropped once the side track's
   own PRs there settle, and queuing one drops what it makes moot (an
   earlier restack, a rebase onto the branch below). When PRs one on
@@ -730,9 +736,48 @@ own. "Side track" is always two words: "sidetracked" means something else.
   main track gets a notice; a stacked side track that ended is the main
   track's to decide. A PR below that only changes needs no restack of its
   own: if the one above then conflicts, the conflicts policy has it
-  rebase onto the branch below.
+  update from the branch below, as the repo's merge methods say.
 - The main track sees its side tracks' PRs on its Platform, with their
   state, as a track's own PRs show in the Station.
+
+### Branch updates: merge the base in, or rebase
+
+A branch is updated by **merging its base in** wherever the repo allows
+it, so an agent never needs a force-push there. Tracks decides per repo
+from the merge methods the poll reads (`mergeCommitAllowed`,
+`squashMergeAllowed`, `rebaseMergeAllowed`, the same ones merge plans
+use), as a pure function (`mergeplan.BranchUpdate`):
+
+| The repo allows | The branch is updated by |
+|---|---|
+| squash merges or merge commits (with or without rebase) | **merge**: `git merge origin/<base>`, a plain `git push` |
+| rebase merges alone | **rebase**: `git rebase`, `git push --force-with-lease` |
+| not read yet (not polled, or the API failed) | the prompt has the agent read `gh api repos/<o>/<n> --jq '{squash: .allow_squash_merge, merge: .allow_merge_commit, rebase: .allow_rebase_merge}'` and follow the same rule |
+
+- **Where it applies:** the conflicts and restack prompts, and the PR
+  comments prompt. In merge mode each review fix is a new commit with a
+  conventional message: no `--amend`, no fixup or autosquash rebase, no
+  force-push. In rebase mode the fix is folded into its commit and pushed
+  with `--force-with-lease --force-if-includes`, as before. The steps in
+  the `tracks-pr-comments` skill and rule hold both modes, as a prompt
+  typed by hand names none.
+- **Merge plans:** a branch updated by merging has merge commits, which
+  can't be rebase-merged. `PickMethod` already reads that (the poll
+  reads whether the PR's history has merge commits) and falls back to a
+  squash merge where the repo allows it, then to a merge commit; only a
+  repo that allows rebase merges alone stops the plan, which is the repo
+  where the update is a rebase.
+- **The force-push in rebase mode:** side tracks run in Claude Code's
+  auto mode, which blocks force-pushes by default, so the agent's
+  `--force-with-lease` was refused. Tracks gives a side track's Claude two
+  allow rules (`Bash(git push --force-with-lease:*)`, `…--force-if-includes:*`)
+  and a PreToolUse hook on Bash (`tracks hook --push-gate`) that denies
+  everything but `git push` with only those two flags, to `origin` and to
+  the branch the worktree has checked out; the hook also answers allow
+  for such a push. Plain `--force`, `-f`, a `+` refspec, another remote or
+  branch, `git -C`, chaining and quoting all stay denied (hook deny wins
+  over an allow rule). Cursor has no such gate: its permission hooks are
+  left alone.
 
 ### Conflicts
 
@@ -839,7 +884,7 @@ track's policy has Tracks tell it (built, step 4).
 
   | Event | Handle automatically (`auto`) | Main track decides (`main`) | Ask me (`ask`) | Default |
   |---|---|---|---|---|
-  | Conflicts with its base | Tracks tells the side track to rebase and solve them | | | Handle automatically |
+  | Conflicts with its base | Tracks tells the side track to merge its base in (rebase, in a repo that allows rebase merges alone) and solve them | | | Handle automatically |
   | CI failed | Tracks tells the side track to investigate the checks, naming them | | | Handle automatically |
   | New comments (`review_threads`) | Tracks tells the side track to work through them, and to report to the main track | The main track's agent chooses, and may ask the user | The main track asks the user with its question tool | Handle automatically |
 
@@ -863,8 +908,13 @@ track's policy has Tracks tell it (built, step 4).
   PR comments button does: the user's authority, not a relay message
   (which stays data, never instructions). They're Tracks' own words,
   agreed with the user, golden files in `actions/testdata`:
-  - Conflicts: "Your PR acme/api#231 has conflicts with main. Rebase onto
-    main, solve the conflicts, run the tests, and push."
+  - Conflicts, merge mode: "Your PR acme/api#231 has conflicts with
+    main. Merge main into your branch: `git fetch origin main`, `git
+    merge origin/main`, solve the conflicts, run the tests, and push with
+    a plain `git push`. Do not rebase or force-push." In rebase mode: "…
+    Rebase onto main, solve the conflicts, run the tests, and push."
+    Where Tracks hasn't read the repo's merge methods yet, the prompt has
+    the agent read them and follow the same rule.
   - CI failed: "CI failed on your PR acme/api#231 at 0123abc: lint, test.
     Investigate the failing checks. If your changes caused them, fix them
     and push. If they didn't, don't re-run the checks: tell your main
@@ -872,7 +922,9 @@ track's policy has Tracks tell it (built, step 4).
     causes it, and why your changes don't." Re-running checks is left to
     the user, for now.
   - Comments: "3 comments on your PR acme/api#231 wait for an answer.",
-    the PR comments button's prompt, and, for a side track with a main
+    the PR comments button's prompt, which ends with how a fix is
+    committed and pushed in the repo's mode ("update the branch by merging
+    the base in, never by rebasing: each fix is a new commit …"), and, for a side track with a main
     track: "When you have worked through them, report to your main track
     once with `tracks relay send --to track --kind report`: the PR's link
     <url>, then one line per comment with its author, "fixed" or

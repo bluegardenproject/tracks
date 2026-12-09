@@ -9,6 +9,7 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/actions"
 	"github.com/bluegardenproject/tracks/internal/hooks"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -74,9 +75,9 @@ func TestSideTracksGitHubEvents(t *testing.T) {
 		if got := fromGitHub(t, f, main.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("the main track's relay:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
-		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false, true)
+		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false, true, mergeplan.UpdateCheck)
 		want = []string{
-			"conflicts: " + actions.SideConflicts("acme/api#231", "main"),
+			"conflicts: " + actions.SideConflicts("acme/api#231", "main", mergeplan.UpdateCheck),
 			"ci_failed: " + actions.SideCIFailed("acme/api#231", "0123456", "lint"),
 			"review_threads: " + work,
 		}
@@ -99,7 +100,7 @@ func TestSideTracksGitHubEvents(t *testing.T) {
 		if got := waitingFor(t, f, main.ID); len(got) != 1 || got[0] != "ask:conflicts: "+actions.AskMain(st.Side, "relay-store", conflicts.Body) {
 			t.Errorf("waiting for the main track: %q; want it to ask the user", got)
 		}
-		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false, true)
+		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false, true, mergeplan.UpdateCheck)
 		if got := waitingFor(t, f, st.ID); len(got) != 1 || got[0] != "review_threads: "+work {
 			t.Errorf("waiting for the side track: %q; want the threads' prompt, replying to people on its own", got)
 		}

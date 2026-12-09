@@ -44,6 +44,7 @@ stays the user's (or a merge plan's they approved).
 | The main track waited for CI with `gh pr checks --watch`, blocking its turn | the main track | step 2 (built): checks passing is an event too |
 | A side track couldn't run a live check (a real agent CLI, a real browser) | the main track did it | step 4: the main track's checklist says which checks are its own |
 | "Is it done?" was put together by hand from side tracks, PRs and CI | the main track | step 3: a task groups them and ends with one report |
+| A side track's force-push (rebase, restack, review fixes) was refused by auto mode; the user ran three | the user | fixed: branches are updated by merging the base in where the repo allows it, so no force-push; in a repo that allows rebase merges alone, Tracks allows the side track's own `--force-with-lease` and nothing broader (trains.md, "Branch updates") |
 | Installing a plugin needs the user's terminal | the user | stays: approving code that runs as the user is theirs |
 
 ## Order (proposal)
@@ -85,6 +86,11 @@ stays the user's (or a merge plan's they approved).
    allows a side track by default or a repo declares. A prompt that's left
    reaches the user through the main track's decision inbox, never as a
    pane to find.
+   - **Force-pushes: done.** A side track merges its base in where the
+     repo allows it and pushes plainly; where only rebase merges are
+     allowed, its own `git push --force-with-lease` to origin and its own
+     branch is allowed, through its settings (a push gate), nothing
+     broader.
 
 Each step is one PR, run as a side track of the main track.
 

@@ -1,0 +1,1 @@
+Your PR {pr} has conflicts with {base}. Merge {base} into your branch: `git fetch origin {base}`, `git merge origin/{base}`, solve the conflicts, run the tests, and push with a plain `git push`. Do not rebase or force-push.

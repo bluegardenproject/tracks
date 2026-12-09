@@ -8,6 +8,7 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/hooks"
+	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -33,7 +34,11 @@ func (s *Service) installHooks(t track.Track) (agentSetup, error) {
 	}
 	program := filepath.Join(s.BinDir, "tracks")
 	command := hooks.Command(program, t.Engine, t.ID)
-	h, mcp, err := hooks.InstallAgent(filepath.Join(s.HooksDir, t.ID), t.Engine, command, s.Socket, program)
+	install := hooks.InstallAgent
+	if side.Is(t) && t.Kind == track.Work {
+		install = hooks.InstallSide
+	}
+	h, mcp, err := install(filepath.Join(s.HooksDir, t.ID), t.Engine, command, s.Socket, program)
 	if err != nil {
 		return agentSetup{}, err
 	}
