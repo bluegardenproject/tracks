@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,12 +31,13 @@ func TestRunPushGate(t *testing.T) {
 		{"another branch", bash(repo, "git push --force-with-lease origin feat/other"), "deny"},
 		{"not a force-push", bash(repo, "git push origin feat/other"), ""},
 		{"only a mention", bash(repo, `git commit -m "never git push --force-with-lease origin x"`), ""},
-		{"not a repo", bash(t.TempDir(), "git push --force-with-lease"), "deny"},
+		{"not a repo", bash(filepath.Join(repo, "nothing-here"), "git push --force-with-lease origin feat/side-work"), "deny"},
+		{"outside the worktrees", bash(t.TempDir(), "git push --force-with-lease origin feat/side-work"), "deny"},
 		{"no directory", bash("", "git push --force-with-lease"), "deny"},
 		{"unreadable", "not json", "deny"},
 	} {
 		var out bytes.Buffer
-		runPushGate(strings.NewReader(tt.input), &out)
+		runPushGate(strings.NewReader(tt.input), &out, []string{repo})
 		got := ""
 		if out.Len() > 0 {
 			var r struct {

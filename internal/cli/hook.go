@@ -29,6 +29,7 @@ const hookWait = time.Second
 // force-pushes: allowed for its own branch, denied for any other.
 func newHookCmd() *cobra.Command {
 	var engine, id, reviewer, replyFile, gateFile string
+	var within []string
 	var answer, pushGate bool
 	var mcpWait int
 	cmd := &cobra.Command{
@@ -41,7 +42,7 @@ func newHookCmd() *cobra.Command {
 				return nil
 			}
 			if pushGate {
-				runPushGate(os.Stdin, c.OutOrStdout())
+				runPushGate(os.Stdin, c.OutOrStdout(), within)
 				return nil
 			}
 			if gateFile != "" {
@@ -74,6 +75,7 @@ func newHookCmd() *cobra.Command {
 	cmd.Flags().StringVar(&replyFile, "reply-file", "", "with --reviewer: a file holding the reviewer's reply")
 	cmd.Flags().StringVar(&gateFile, "mcp-gate", "", "a plugin train's MCP allowlist file: deny every MCP tool call it doesn't allow")
 	cmd.Flags().BoolVar(&pushGate, "push-gate", false, "a side track's PreToolUse hook: allow its own force-push with a lease, deny any other")
+	cmd.Flags().StringArrayVar(&within, "within", nil, "with --push-gate: a folder the track's worktrees are in; a force-push from elsewhere is denied")
 	cmd.Flags().IntVar(&mcpWait, "mcp-wait", 0, "a plugin train's SessionStart hook: wait this many seconds for its MCP connectors, then continue")
 	cmd.Flags().BoolVar(&answer, "answer", false, "with --reply-file: the reply answers a question, not a review")
 	return cmd
@@ -129,15 +131,20 @@ func runMCPGate(in io.Reader, out io.Writer, gateFile string) {
 
 // runPushGate answers a side track's PreToolUse hook for Bash. Like the
 // MCP gate it fails closed on an input it can't read; a call that isn't
-// a force-push with a lease gets no reply, and the engine decides.
-func runPushGate(in io.Reader, out io.Writer) {
+// a force-push with a lease gets no reply, and the engine decides. One
+// from outside the track's worktrees, within, is denied.
+func runPushGate(in io.Reader, out io.Writer, within []string) {
 	p, err := hooks.Read(in)
 	if err != nil {
 		fmt.Fprint(out, hooks.DenyUnreadablePush())
 		return
 	}
 	branch := ""
-	if hooks.IsForcePush(hooks.BashCommand(p)) && p.Cwd != "" {
+	if hooks.IsForcePush(hooks.BashCommand(p)) {
+		if !hooks.Within(p.Cwd, within) {
+			fmt.Fprint(out, hooks.DenyOutsidePush(p.Cwd))
+			return
+		}
 		if b, err := exec.Command("git", "-C", p.Cwd, "branch", "--show-current").Output(); err == nil {
 			branch = strings.TrimSpace(string(b))
 		}

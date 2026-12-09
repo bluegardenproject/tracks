@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -19,9 +20,49 @@ var PushRules = []string{"Bash(git push --force-with-lease:*)", "Bash(git push -
 const pushGateMatcher = "Bash"
 
 // PushGateCommand is the hook command that enforces the push gate:
-// program is the tracks command.
-func PushGateCommand(program string) string {
-	return shellx.Quote(program) + " hook --push-gate"
+// program is the tracks command, within the folders the track's
+// worktrees are in: a push from anywhere else is denied.
+func PushGateCommand(program string, within []string) string {
+	cmd := shellx.Quote(program) + " hook --push-gate"
+	for _, dir := range within {
+		cmd += " --within " + shellx.Quote(dir)
+	}
+	return cmd
+}
+
+// Within reports whether dir is one of folders or inside one, as the
+// paths really are (symbolic links followed where they resolve).
+func Within(dir string, folders []string) bool {
+	// The real path of the longest part that exists, and the rest as it
+	// is: a folder not made yet can't be a link.
+	real := func(p string) string {
+		p = filepath.Clean(p)
+		rest := ""
+		for {
+			if r, err := filepath.EvalSymlinks(p); err == nil {
+				return filepath.Join(r, rest)
+			}
+			parent := filepath.Dir(p)
+			if parent == p {
+				return filepath.Join(p, rest)
+			}
+			rest, p = filepath.Join(filepath.Base(p), rest), parent
+		}
+	}
+	if dir == "" {
+		return false
+	}
+	dir = real(dir)
+	for _, f := range folders {
+		if f == "" {
+			continue
+		}
+		rel, err := filepath.Rel(real(f), dir)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // pushFlags are the flags of a force-push Tracks allows.
@@ -156,9 +197,15 @@ func DecidePush(p Payload, branch string) string {
 		return ""
 	}
 	if err := CheckPush(command, branch); err != nil {
-		return denyReply("This force-push is denied: a side track may only run `git push --force-with-lease [--force-if-includes] [origin [<its branch>]]` for its own branch, named: `git push --force-with-lease --force-if-includes origin <branch>`; this one is denied because " + err.Error() + ". If the command only mentions a push in text, such as a commit message or a PR body, put that text in a file (`git commit -F`, `gh pr create --body-file`).")
+		return denyReply("This force-push is denied: a side track may only run `git push --force-with-lease [--force-if-includes] origin <its branch>`; this one is denied because " + err.Error() + ". If the command only mentions a push in text, such as a commit message or a PR body, put that text in a file (`git commit -F`, `gh pr create --body-file`).")
 	}
 	return preToolUseReply("allow", "a side track's own force-push, with a lease, to origin")
+}
+
+// DenyOutsidePush is the reply for a force-push run from dir, which is
+// none of the track's worktrees.
+func DenyOutsidePush(dir string) string {
+	return denyReply("This force-push is denied: it runs in " + dir + ", which isn't one of this track's worktrees.")
 }
 
 // DenyUnreadablePush is the reply when the hook's input can't be read:
