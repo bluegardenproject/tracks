@@ -1,0 +1,90 @@
+# Software factory
+
+**Status:** planning (2026-12-09). Nothing here is decided yet; the order
+below is a proposal. Builds on trains.md's Phase 3 (autonomous side
+tracks) and protocol.md's plugin trains.
+
+## Goal
+
+The user discusses a task with a main track. From there the main track
+runs it to the end: it splits the work, starts side tracks and trains,
+answers their questions, gets their PRs reviewed and green, and comes
+back with one of two things:
+
+- a question only the user can answer (a product decision, a permission,
+  a prompt change), in the Relay Station's decision inbox;
+- "done": what was built, the PRs, ready to merge.
+
+The user never has to look at a side track's or a train's pane. Merging
+stays the user's (or a merge plan's they approved).
+
+## What we have
+
+| Piece | Where | What it does for the factory |
+|---|---|---|
+| Relay | trains.md | tracks, side tracks and trains talk; reports, questions, events |
+| Side tracks | trains.md, Phase 2 | the main track starts writers in their own worktrees, each with a review and a PR |
+| Side tracks' states as events | Phase 3 step 1 | a side track that waits, exits or errors wakes the main track; `tracks side restart` |
+| GitHub's events | Phase 3 step 2, Settings → GitHub | merges, conflicts, failed CI and review threads reach the main track or the side track, by policy |
+| Decision inbox | Phase 3 step 3 | the main track asks the user in the Relay Station, not in its chat |
+| Merge plans | Phase 3 step 4 | an ordered list of PRs the user approves once; Tracks merges them |
+| Checks Tracks runs | Phase 3 step 5 | a repo's tests run outside the agent's sandbox |
+| Reviewer train | review.md | every side track's change is reviewed before its PR |
+| Plugin trains | protocol.md | read-only specialists (logs, analytics, docs) any track can ask |
+
+## What still needed the user (2026-12-07 to 12-09)
+
+| What happened | Who acted | What would let the main track handle it |
+|---|---|---|
+| A plugin train stopped on Claude's trust question for its plugin folder, on every train | the user, in the train's pane | fixed: read rules instead of `--add-dir` (#355) |
+| A plugin train sat on that question for 10 minutes and nobody heard of it | nobody | step 1: trains' states wake the main track, as side tracks' do |
+| A side track's agent was marked exited by a test leaking into the real tmux; its relay pointers stopped | the user noticed, the main track restarted it | fixed (#350); step 1 also makes a stale state visible |
+| Review comments on PRs waited for the user's OK to reply to people | the user | in progress: comments handled on their own, a report to the main track (Settings → GitHub, `review_threads: auto`) |
+| The main track waited for CI with `gh pr checks --watch`, blocking its turn | the main track | step 2: checks passing is an event too |
+| A side track couldn't run a live check (a real agent CLI, a real browser) | the main track did it | step 4: the main track's checklist says which checks are its own |
+| "Is it done?" was put together by hand from side tracks, PRs and CI | the main track | step 3: a task groups them and ends with one report |
+| Installing a plugin needs the user's terminal | the user | stays: approving code that runs as the user is theirs |
+
+## Order (proposal)
+
+1. **Trains' states wake the main track.** A plugin train (or a side
+   track's train) that waits on a prompt, exits without a report, or
+   errors sends @tracks → @track an event, once per episode, after about
+   a minute, as side tracks' states do. The main track ends and restarts
+   it, or asks the user when the prompt is theirs.
+2. **Checks passing is an event.** Today only failed CI is one. A PR whose
+   checks pass after a push tells its track (a side track's goes to its
+   main track), so the main track marks it ready without polling. With
+   `review_threads: auto` this closes the PR loop: review, comments, CI,
+   ready.
+3. **Tasks.** The main track opens a task when the user hands one over:
+   a title, the agreed description, and the side tracks, trains and PRs
+   started for it. The Relay Station shows a task's state; when its last
+   side track is settled (PR ready or merged, nothing waiting), the main
+   track sends the user one report: what was built, the PRs, what was
+   left out and why.
+4. **The main track's checklist.** The prompt that makes a track a main
+   track says how to run a task: split it into side tracks, give each a
+   self-contained brief, check each PR against its brief, mark it ready,
+   do the checks side tracks can't (a live run), and only then report.
+   Golden prompt change: agreed with the user first.
+5. **Fewer permission prompts.** Count the prompts side tracks still hit
+   (tool, command, folder) and move the common, safe ones into what Tracks
+   allows a side track by default or a repo declares. A prompt that's left
+   reaches the user through the main track's decision inbox, never as a
+   pane to find.
+
+Each step is one PR, run as a side track of the main track.
+
+## Open questions
+
+- Can a side track start plugin trains itself (a log check, a repo
+  reviewer), or does it ask the main track? The first is faster; the
+  second keeps one place that knows what runs.
+- Does the main track mark a PR ready on its own once its review passed
+  and CI is green, or does it ask? Today it does it by hand.
+- Should a task's report also arrive as a notification, or only in the
+  Relay Station?
+- How much does a task remember across the main track's context
+  compactions: is its description in Tracks' database enough, or does it
+  need a log of decisions?

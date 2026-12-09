@@ -38,6 +38,11 @@ the v2.0.0 release; git history keeps them.
     second half of step 4); the MCP gateway, context providers and event
     handlers (step 5); the first plugins (step 6): an investigator exists
     in `tracks-plugins`; a research agent and a watcher are left.
+- **Software factory** ([docs/design/factory.md](design/factory.md)): the
+  user hands a task to a main track, which runs it through side tracks
+  and trains to ready PRs and comes back only with questions or "done".
+  Planning: trains' states as events, checks passing as an event, tasks,
+  the main track's checklist, fewer permission prompts.
 - **Cursor with a model that's gone:** Cursor refuses an unknown `--model`
   and exits, where Claude Code falls back to the organisation's default and
   warns. Tracks no longer checks models itself, so a track on a gone Cursor
