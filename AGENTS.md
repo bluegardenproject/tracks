@@ -35,6 +35,7 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
 - `track/` the track domain: kinds, repos, window names · `tracks/` creating, listing, ending, resuming and cleaning tracks · `workspace/` a track's git worktrees
 - `side/` side tracks: what makes a track one, when one is settled, their relay notices, the models they may run on
 - `train/` the trains a track hands tasks to: handles, agents, status (the reviewer is the first; see `docs/design/trains.md`) · `relay/` the messages between a track and its trains: kinds, who may send to whom, how they're shown
+- `episode/` when a track hears that a side track or a plugin train needs someone (exits, errors, waits for an answer): once an episode, a wait only after a minute
 - `decision/` the decision inbox (trains.md, Phase 3 step 3): what a track asks the user in the Relay Station, who asks, that only the UI answers, the answer as the user's relay message
 - `mergeplan/` merge plans (trains.md, Phase 3 step 4): ordered PR plans, method selection, commit pinning, gate tables and the pure step machine; `tracks/mergeplans.go` stores and drives them
 - `daemon/` the daemon: lock, socket, helpers, keeping the tracks in step with their windows · `rpc/` the daemon's protocol and client · `proxy/` the output ports forwarding to dev servers

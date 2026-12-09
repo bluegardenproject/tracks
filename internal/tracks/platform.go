@@ -72,6 +72,7 @@ func (s *Service) SyncTrains(ctx context.Context) error {
 	}
 	seen := map[string]string{}
 	live := map[string]bool{}
+	byRun := map[string]bool{}
 	errs := []error{fitErr}
 	for _, in := range infos {
 		if in.Track == "" {
@@ -86,6 +87,7 @@ func (s *Service) SyncTrains(ctx context.Context) error {
 			// Its trains run on: what was written and told of them stays.
 			for _, r := range runs[in.Track] {
 				live[trackwin.TrainSession(in.Track, r.handle)] = true
+				byRun[r.run] = true
 			}
 			continue
 		}
@@ -114,10 +116,12 @@ func (s *Service) SyncTrains(ctx context.Context) error {
 				s.tellWaiting(ctx, in.Track, tr, runOf(runs[in.Track], tr.Handle))
 			}
 		}
+		errs = append(errs, s.watchTrains(ctx, tracks[in.Track], trains, runs[in.Track], recs, byRun))
 		if platforms[in.Window] == "" {
 			errs = append(errs, s.openPlatform(in.Window, in.Track))
 		}
 	}
+	s.forgetTrains(byRun)
 	s.mu.Lock()
 	changed := len(s.trainsSeen) != len(seen)
 	for id, key := range seen {
