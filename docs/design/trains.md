@@ -707,9 +707,11 @@ own. "Side track" is always two words: "sidetracked" means something else.
   if GitHub hasn't already. Do not rebase or force-push." In **rebase
   mode**: "… Restack: fetch it (`git fetch origin main`), rebase onto it
   keeping only your own commits (`git rebase --onto origin/main
-  0123abc`), run the tests, push with
-  `--force-with-lease`, and point your PR at main (`gh pr edit --base
-  main`) if GitHub hasn't already." The commit, used in rebase mode, is
+  0123abc`), run the tests, point your PR at main (`gh pr edit --base
+  main`) if GitHub hasn't already, and don't push yourself: report to
+  your main track …: "rebased, needs force-push" and the exact command,
+  `git push --force-with-lease origin <your branch>`, which your main
+  track gets run." The commit, used in rebase mode, is
   the merged PR's last head, which the poll kept, so a squash merge or a
   deleted branch doesn't matter. Only a base branch and commit that are
   safe in a command go into it (letters, digits, `.`, `_`, `/`, `-`; 7
@@ -767,22 +769,18 @@ use), as a pure function (`mergeplan.BranchUpdate`):
   squash merge where the repo allows it, then to a merge commit; only a
   repo that allows rebase merges alone stops the plan, which is the repo
   where the update is a rebase.
-- **The force-push in rebase mode:** side tracks run in Claude Code's
-  auto mode, which blocks force-pushes by default, so the agent's
-  `--force-with-lease` was refused. Tracks gives a side track's Claude two
-  allow rules (`Bash(git push --force-with-lease:*)`, `…--force-if-includes:*`)
-  and a PreToolUse hook on Bash (`tracks hook --push-gate`) that denies
-  everything but `git push` with only those two flags, naming `origin`
-  and the branch the worktree has checked out (a bare push goes where
-  git's config says, which may be the base), run from one of the track's
-  own worktrees (`--within`; a checkout it `cd`'d into is denied); the
-  hook also answers allow
-  for such a push. A quoted mention in a commit message or PR body isn't
-  taken for a push, unless the command has a backslash, a backtick or
-  `$(`, where quoted text may run. Plain `--force`, `-f`, a `+` refspec, another remote or
-  branch, `git -C`, chaining and quoting all stay denied (hook deny wins
-  over an allow rule). Cursor has no such gate: its permission hooks are
-  left alone.
+- **The force-push in rebase mode is the main track's:** side tracks run
+  in Claude Code's auto mode, whose classifier blocks force-pushes by
+  default. Tried and tested live: neither an allow rule
+  (`Bash(git push --force-with-lease:*)`) nor a PreToolUse hook that
+  answers allow lets one through, so Tracks adds neither. The rebase
+  prompts have the side track rebase, run the tests, not push, and report
+  to its main track "rebased, needs force-push" with the exact command
+  (`git push --force-with-lease origin <its branch>`), which the main
+  track gets run. Follow-up (factory.md, step 5): Tracks pushes a side
+  track's own branch with `--force-with-lease` itself, a Tracks tool run
+  by the daemon outside the agent, for repos that allow rebase merges
+  alone.
 
 ### Conflicts
 
@@ -917,7 +915,10 @@ track's policy has Tracks tell it (built, step 4).
     main. Merge main into your branch: `git fetch origin main`, `git
     merge origin/main`, solve the conflicts, run the tests, and push with
     a plain `git push`. Do not rebase or force-push." In rebase mode: "…
-    Rebase onto main, solve the conflicts, run the tests, and push."
+    Rebase onto main, solve the conflicts, run the tests, and don't push
+    yourself: report to your main track … "rebased, needs force-push" and
+    the exact command, `git push --force-with-lease origin <your
+    branch>`, which your main track gets run."
     Where Tracks hasn't read the repo's merge methods yet, the prompt has
     the agent read them and follow the same rule.
   - CI failed: "CI failed on your PR acme/api#231 at 0123abc: lint, test.

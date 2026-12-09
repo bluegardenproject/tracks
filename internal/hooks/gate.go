@@ -155,13 +155,10 @@ func (g MCPGate) deny(tool string) string {
 	return denyReply(fmt.Sprintf("%s is denied: this train may only call the MCP tools of its plugin's requires_mcp (%s).", tool, allowed))
 }
 
-func denyReply(reason string) string { return preToolUseReply("deny", reason) }
-
-// preToolUseReply is Claude's JSON for a PreToolUse hook's decision.
-func preToolUseReply(decision, reason string) string {
+func denyReply(reason string) string {
 	b, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName":            "PreToolUse",
-		"permissionDecision":       decision,
+		"permissionDecision":       "deny",
 		"permissionDecisionReason": reason,
 	}})
 	return string(b)

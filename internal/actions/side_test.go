@@ -31,8 +31,22 @@ func TestSideUpdatePrompts(t *testing.T) {
 		t.Errorf("restack in merge mode rebases: %q", restack)
 	}
 	rebased := SideRestack("acme/api#232", "relay-store", "main", "0123abc", mergeplan.UpdateRebase)
-	if !strings.Contains(rebased, "git rebase --onto origin/main 0123abc") || !strings.Contains(rebased, "--force-with-lease") {
+	if !strings.Contains(rebased, "git rebase --onto origin/main 0123abc") {
 		t.Errorf("restack in rebase mode changed: %q", rebased)
+	}
+	// A rebase leaves the force-push to the main track, with the command
+	// to run: the side track's own is refused by its permission gate.
+	for _, text := range []string{
+		SideConflicts("acme/api#231", "main", mergeplan.UpdateRebase),
+		rebased,
+		SideConflicts("acme/api#231", "main", mergeplan.UpdateCheck),
+		SideRestack("acme/api#232", "relay-store", "main", "0123abc", mergeplan.UpdateCheck),
+	} {
+		for _, want := range []string{"don't push yourself", `"rebased, needs force-push"`, "`git push --force-with-lease origin <your branch>`", "--to track --kind report"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("a rebase doesn't hand the force-push over (%q): %q", want, text)
+			}
+		}
 	}
 	for _, text := range []string{
 		SideConflicts("acme/api#231", "main", mergeplan.UpdateCheck),
