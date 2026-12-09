@@ -41,11 +41,41 @@ func safeToken(s string) bool {
 	return s != ""
 }
 
-// IsForcePush reports whether command, anywhere in it, runs git push
-// with one of the flags Tracks allows: it has the words git and push
-// and a word that starts with a flag.
+// withoutQuoted is command with its quoted text taken out, so a commit
+// message or a PR body that mentions a push isn't taken for one. Only
+// when quoting is plain: with a backslash, a backtick, `$(` or a quote
+// left open, the shell may run what's inside the quotes, and command
+// comes back whole.
+func withoutQuoted(command string) string {
+	if strings.ContainsAny(command, "\\`") || strings.Contains(command, "$(") {
+		return command
+	}
+	var b strings.Builder
+	var quote rune
+	for _, r := range command {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+				b.WriteRune(' ')
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		default:
+			b.WriteRune(r)
+		}
+	}
+	if quote != 0 {
+		return command
+	}
+	return b.String()
+}
+
+// IsForcePush reports whether command, anywhere in it outside quotes,
+// runs git push with one of the flags Tracks allows: it has the words
+// git and push and a word that starts with a flag.
 func IsForcePush(command string) bool {
-	words := strings.Fields(command)
+	words := strings.Fields(withoutQuoted(command))
 	flagged := slices.ContainsFunc(words, func(w string) bool {
 		return slices.ContainsFunc(pushFlags, func(f string) bool { return strings.HasPrefix(w, f) })
 	})
@@ -124,22 +154,13 @@ func DecidePush(p Payload, branch string) string {
 		return ""
 	}
 	if err := CheckPush(command, branch); err != nil {
-		return denyReply("This force-push is denied: a side track may only run `git push --force-with-lease [--force-if-includes] [origin [<its branch>]]` for its own branch, and " + err.Error() + ".")
+		return denyReply("This force-push is denied: a side track may only run `git push --force-with-lease [--force-if-includes] [origin [<its branch>]]` for its own branch, and " + err.Error() + ". If the command only mentions a push in text, such as a commit message or a PR body, put that text in a file (`git commit -F`, `gh pr create --body-file`).")
 	}
-	return pushReply("allow", "a side track's own force-push, with a lease, to origin")
+	return preToolUseReply("allow", "a side track's own force-push, with a lease, to origin")
 }
 
 // DenyUnreadablePush is the reply when the hook's input can't be read:
 // a gate that can't tell what is run denies it.
 func DenyUnreadablePush() string {
 	return denyReply("The push gate couldn't read the command it was asked about.")
-}
-
-func pushReply(decision, reason string) string {
-	b, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName":            "PreToolUse",
-		"permissionDecision":       decision,
-		"permissionDecisionReason": reason,
-	}})
-	return string(b)
 }
