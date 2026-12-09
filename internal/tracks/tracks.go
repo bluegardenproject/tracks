@@ -268,12 +268,14 @@ type Service struct {
 	reporting sync.Mutex
 	// episodes are the open side tracks' statuses since they last
 	// changed, and whether their main tracks heard of them; trainEpisodes
-	// the open plugin trains', by run, and trainsWatched when the first
-	// pass read them. episodeMu guards them.
+	// the open trains', by run, trainsWatched when the first pass looked
+	// at them, and trainsFirst whether it's still on. episodeMu guards
+	// them.
 	episodeMu     sync.Mutex
 	episodes      map[string]episode.Episode
 	trainEpisodes map[string]episode.Episode
 	trainsWatched time.Time
+	trainsFirst   bool
 	// siblingMu keeps one side track's message to another counting and
 	// adding at a time, so a pair never passes its limit.
 	siblingMu sync.Mutex

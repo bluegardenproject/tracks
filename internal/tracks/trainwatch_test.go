@@ -265,3 +265,34 @@ func TestWatchTrainsWaitsForTheRecords(t *testing.T) {
 		t.Errorf("without records: %+v; want no event", got)
 	}
 }
+
+// Tracks looking at no track at all still counts as looking: a train
+// that started and exited after is told.
+func TestWatchTrainsTellsOfAFailureAfterAnEmptyPass(t *testing.T) {
+	w := trainWatchFixture(t)
+	windows := w.f.windows.windows
+	w.f.windows.windows = nil
+	w.step(0)
+	w.now = w.now.Add(time.Second)
+	h := w.start("Check 500s")
+	w.exit(h)
+	w.f.windows.windows = windows
+	if got := w.step(time.Second); len(got) != 1 || !strings.Contains(got[0].Body, "@"+h) {
+		t.Errorf("a train that exited between two passes: %+v; want one event", got)
+	}
+}
+
+// A reviewer already exited when the daemon starts again isn't told twice.
+func TestWatchTrainsDoesntRepeatTheReviewerAfterTheDaemonStartsAgain(t *testing.T) {
+	w := trainWatchFixture(t)
+	w.step(0)
+	h := reviewOn(t, w.f, w.api).Handle
+	w.exit(h)
+	if got := w.step(time.Second); len(got) != 1 {
+		t.Fatalf("a reviewer that exited: %+v; want one event", got)
+	}
+	w.f.svc.trainEpisodes, w.f.svc.trainsWatched = nil, time.Time{}
+	if got := w.step(time.Minute); len(got) != 0 {
+		t.Errorf("after the daemon started again: %+v; want the exit told once", got)
+	}
+}

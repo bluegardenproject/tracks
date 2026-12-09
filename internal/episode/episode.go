@@ -1,6 +1,6 @@
 // Package episode decides when a track hears that an agent it started
-// needs someone: a side track or a plugin train that exits, errors or
-// waits for an answer. It's told once an episode.
+// needs someone: a side track or a train that exits, errors or waits for
+// an answer. It's told once an episode.
 package episode
 
 import (
