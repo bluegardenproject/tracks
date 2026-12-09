@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.23.0](https://github.com/bluegardenproject/tracks/compare/v3.22.1...v3.23.0) (2026-12-09)
+
+
+### Features
+
+* **ui:** a wider Platform, 34 columns instead of 26 ([32735db](https://github.com/bluegardenproject/tracks/commit/32735db7c4bc5a526ff84bfffecfcf6826c7594f))
+
+
+### Documentation
+
+* plan the software factory ([6c47dad](https://github.com/bluegardenproject/tracks/commit/6c47dadc5db30ff26c4c835db4c8c4d0a3d0bf71))
+
 ## [3.22.1](https://github.com/bluegardenproject/tracks/compare/v3.22.0...v3.22.1) (2026-12-09)
 
 
