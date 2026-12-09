@@ -430,3 +430,32 @@ func TestTrainPRPromptGolden(t *testing.T) {
 		golden.Check(t, filepath.Join("testdata", name+".golden"), trainPRPrompt(p, "/state/trains/inspect-1/code/widgets", level))
 	}
 }
+
+func TestPRCheckoutEnvReadsTheGitFile(t *testing.T) {
+	dir := t.TempDir()
+	gitDir := filepath.Join(dir, "..", filepath.Base(dir)+"-git")
+	if err := os.MkdirAll(gitDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(gitDir) })
+	for name, line := range map[string]string{
+		"absolute": "gitdir: " + gitDir,
+		"relative": "gitdir: ../" + filepath.Base(dir) + "-git",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, ".git"), []byte(line+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := prCheckoutEnv(dir)
+		if err != nil || c.WorkTree != dir || c.GitDir != filepath.Clean(gitDir) {
+			t.Errorf("%s: %+v, %v", name, c, err)
+		}
+	}
+	for name, line := range map[string]string{"no prefix": "elsewhere", "empty": "gitdir: ", "missing": "gitdir: /nowhere/at/all"} {
+		if err := os.WriteFile(filepath.Join(dir, ".git"), []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prCheckoutEnv(dir); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

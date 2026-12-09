@@ -182,9 +182,13 @@ func prCheckoutEnv(dir string) (*gitgate.Checkout, error) {
 		return nil, Problem(fmt.Sprintf("The pull request's worktree can't be read: %v.", err))
 	}
 	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
-	if !ok || !filepath.IsAbs(gitDir) {
+	if !ok || gitDir == "" {
 		return nil, Problem("The pull request's worktree has no git directory of its own.")
 	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(dir, gitDir)
+	}
+	gitDir = filepath.Clean(gitDir)
 	if _, err := os.Stat(gitDir); err != nil {
 		return nil, Problem(fmt.Sprintf("The pull request's worktree can't be read: %v.", err))
 	}

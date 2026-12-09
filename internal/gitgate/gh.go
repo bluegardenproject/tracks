@@ -137,7 +137,7 @@ func (p Policy) checkGH(command string, words []word) Verdict {
 		return p.checkAPI(command, positional)
 	}
 	if len(positional) > 0 && key == "pr list" {
-		return deny("gh pr list takes no argument; use --search, --author or --state.")
+		return deny("gh pr list takes no argument; use --author, --base, --head, --label or --state.")
 	}
 	for _, a := range positional {
 		if m := prURLRe.FindStringSubmatch(a); m != nil {
