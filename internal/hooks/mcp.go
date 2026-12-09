@@ -14,14 +14,16 @@ const MCPServer = "tracks"
 // and, for Claude, its --mcp-config file; Cursor's server is in the
 // plugin. The reviewer gets Install's hooks only, and no server.
 func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfig string, err error) {
-	return InstallTrain(dir, engine, command, socket, program, nil)
+	return InstallTrain(dir, engine, command, socket, program, nil, nil)
 }
 
 // InstallTrain is InstallAgent for a plugin train. With a gate, Claude
 // also allows its servers' tools and denies every other MCP tool in a
 // PreToolUse hook, whose allowlist is in dir, and a SessionStart hook
 // holds the first turn (MCPWait) until its claude.ai connectors are up.
-func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate) (hooks, mcpConfig string, err error) {
+// Claude is also allowed the permission rules in readRules, such as the
+// reads of the plugin's folder.
+func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules []string) (hooks, mcpConfig string, err error) {
 	allow := []string{"mcp__" + MCPServer}
 	var extra trainHooks
 	if gate != nil && engine == "claude" {
@@ -33,6 +35,9 @@ func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate) (
 		if extra.waitSecs = MCPWait(gate.Allow); extra.waitSecs > 0 {
 			extra.wait = WaitCommand(program, extra.waitSecs)
 		}
+	}
+	if engine == "claude" {
+		allow = append(allow, readRules...)
 	}
 	if hooks, err = install(dir, engine, command, socket, allow, extra); err != nil {
 		return "", "", err

@@ -148,9 +148,10 @@ func MCPToolLimits(limits map[string][]string, servers []agents.MCPServer) map[s
 // --tools Read,Grep,Glob,ToolSearch and --disallowedTools Edit,Write,NotebookEdit,Bash,ExitPlanMode,
 // together with every non-required MCP server in disallowedMCP. ToolSearch
 // stays: Claude Code defers the tools of large MCP servers, which the
-// train reaches only through it. pluginDir, the plugin's own folder, is
-// added with --add-dir so the train can read what the plugin ships.
-func TrainLine(program, model, settingsFile, mcpConfig, brief, pluginDir, promptFile, permissions string, disallowedMCP []string) agents.CommandLine {
+// train reaches only through it. The plugin's own folder isn't given with
+// --add-dir, which makes Claude Code ask whether to trust it on every
+// start; the train's settings allow reading it instead (ReadRules).
+func TrainLine(program, model, settingsFile, mcpConfig, brief, promptFile, permissions string, disallowedMCP []string) agents.CommandLine {
 	line := agents.NewLine(program)
 	line.PromptArg(promptFile)
 	line.Set("--permission-mode", "default")
@@ -163,7 +164,6 @@ func TrainLine(program, model, settingsFile, mcpConfig, brief, pluginDir, prompt
 	if len(disallowed) > 0 {
 		line.Set("--disallowedTools", strings.Join(disallowed, ","))
 	}
-	line.SetIf("--add-dir", pluginDir)
 	line.SetIf("--mcp-config", mcpConfig)
 	line.Set("--append-system-prompt-file", brief)
 	line.SetIf("--model", model)

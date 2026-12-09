@@ -535,10 +535,28 @@ across its versions.
   its reason (`tracks hook --mcp-gate <file in the train's folder>`).
 - Decided (2026-12-07): a plugin train can read its own plugin folder (the
   one holding its `plugin.yaml`, the subfolder for a plugin installed with
-  `--path`) with `--add-dir`, so a plugin ships reference files and
-  scripts its brief points to, read only when needed, instead of putting
-  everything in the brief. Its working directory is unchanged, it can't
-  write there, and its prompt says where the folder is.
+  `--path`), so a plugin ships reference files and scripts its brief points
+  to, read only when needed, instead of putting everything in the brief.
+  Its working directory is unchanged, it can't write there, and its prompt
+  says where the folder is.
+  - Not with `--add-dir`: Claude Code asks, in the train's pane, whether to
+    trust a folder given with it, on every start (as for the reviewer, see
+    [review.md](review.md)), and the train stalls on the question.
+  - Instead the train's own settings file (the one with its MCP `allow`
+    rules) allows `Read(//<folder>/**)`: `//` is an absolute path, and one
+    `Read` rule covers Grep and Glob (`Grep(path)` and `Glob(path)` rules
+    don't match). Nothing allows `Edit` or `Write`, and the train has
+    neither.
+  - The folder is the path the prompt gives, symlinks resolved. When the
+    plugin is linked from a local folder, the link's path is allowed too, as an
+    allow rule applies only when the path asked for and the file it
+    resolves to both match. A pinned plugin's rule follows its installed
+    folder, one per commit.
+  - The rules are gitignore patterns, and Claude Code documents no escape
+    for their wildcards: a folder whose path has `*`, `?`, `[`, `]`, `\` or
+    a control character is refused when the train starts. Spaces and
+    parentheses are fine.
+  - Cursor: plugin trains run on Claude only, so nothing to change there.
 - OAuth for remote MCP servers behind the gateway.
 - Follow-up discussion: sandboxing plugins' code and command-running
   trains, Sandcat among the options ("Not in scope, yet").
