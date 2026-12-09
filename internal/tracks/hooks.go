@@ -5,11 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/hooks"
-	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -35,35 +33,12 @@ func (s *Service) installHooks(t track.Track) (agentSetup, error) {
 	}
 	program := filepath.Join(s.BinDir, "tracks")
 	command := hooks.Command(program, t.Engine, t.ID)
-	dir := filepath.Join(s.HooksDir, t.ID)
-	var h, mcp string
-	var err error
-	if side.Is(t) && t.Kind == track.Work {
-		h, mcp, err = hooks.InstallSide(dir, t.Engine, command, s.Socket, program, worktreeFolders(t))
-	} else {
-		h, mcp, err = hooks.InstallAgent(dir, t.Engine, command, s.Socket, program)
-	}
+	h, mcp, err := hooks.InstallAgent(filepath.Join(s.HooksDir, t.ID), t.Engine, command, s.Socket, program)
 	if err != nil {
 		return agentSetup{}, err
 	}
 	return agentSetup{Hooks: h, MCPConfig: mcp, Token: agents.NewToken(),
 		PromptFile: filepath.Join(s.HooksDir, t.ID, "prompt.md")}, nil
-}
-
-// worktreeFolders are the folders track t's worktrees are in: each
-// repo's worktree sits in a folder of the track's, which holds the ones
-// added later too.
-func worktreeFolders(t track.Track) []string {
-	var out []string
-	for _, r := range t.Repos {
-		if r.Worktree == "" {
-			continue
-		}
-		if dir := filepath.Dir(r.Worktree); !slices.Contains(out, dir) {
-			out = append(out, dir)
-		}
-	}
-	return out
 }
 
 // saveToken keeps a's token as the one of track id's agent, in place of

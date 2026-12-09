@@ -1,1 +1,1 @@
-Your PR {pr} has conflicts with {base}. Rebase onto {base}, solve the conflicts, run the tests, and push.
+Your PR {pr} has conflicts with {base}. Rebase onto {base}, solve the conflicts, run the tests, and don't push yourself: report to your main track with `tracks relay send --to track --kind report`: "rebased, needs force-push" and the exact command, `git push --force-with-lease origin <your branch>`, which your main track gets run.

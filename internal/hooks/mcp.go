@@ -17,16 +17,6 @@ func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfi
 	return InstallTrain(dir, engine, command, socket, program, nil, nil)
 }
 
-// InstallSide is InstallAgent for a side track whose worktrees are in
-// the folders within. Claude is also allowed
-// its own force-push (PushRules), which a PreToolUse hook narrows to
-// `git push --force-with-lease` of the worktree's branch to origin
-// (DecidePush): for a repo that only allows rebase merges, where the
-// branch can't be updated by merging.
-func InstallSide(dir, engine, command, socket, program string, within []string) (hooks, mcpConfig string, err error) {
-	return installTrain(dir, engine, command, socket, program, nil, nil, within, true)
-}
-
 // InstallTrain is InstallAgent for a plugin train. With a gate, Claude
 // also allows its servers' tools and denies every other MCP tool in a
 // PreToolUse hook, whose allowlist is in dir, and a SessionStart hook
@@ -34,16 +24,8 @@ func InstallSide(dir, engine, command, socket, program string, within []string) 
 // Claude is also allowed the permission rules in readRules, such as the
 // reads of the plugin's folder.
 func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules []string) (hooks, mcpConfig string, err error) {
-	return installTrain(dir, engine, command, socket, program, gate, readRules, nil, false)
-}
-
-func installTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules, within []string, push bool) (hooks, mcpConfig string, err error) {
 	allow := []string{"mcp__" + MCPServer}
 	var extra trainHooks
-	if push && engine == "claude" {
-		allow = append(allow, PushRules...)
-		extra.push = PushGateCommand(program, within)
-	}
 	if gate != nil && engine == "claude" {
 		allow = append(allow, gate.allowRules()...)
 		if err = writeJSON(filepath.Join(dir, gateFile), gate); err != nil {

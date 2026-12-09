@@ -50,7 +50,7 @@ func TestPromptsSayHowToUpdate(t *testing.T) {
 		}
 	}
 	rebase, _ := Prompt("claude", url, true, mergeplan.UpdateRebase)
-	if !strings.Contains(rebase, "--force-with-lease") || strings.Contains(rebase, "plain `git push`") {
+	if !strings.Contains(rebase, "leave the force-push to your main track") || strings.Contains(rebase, "plain `git push`") {
 		t.Errorf("rebase mode: %q", rebase)
 	}
 	if check, _ := Prompt("claude", url, true, mergeplan.UpdateCheck); !strings.Contains(check, checkCommand) {

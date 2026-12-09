@@ -101,9 +101,15 @@ own commits are those in `git log origin/<baseRefName>..HEAD`, with the PR's
 ## 4. Push before answering
 
 Run the pre-push review your track's instructions ask for. In merge mode,
-push with a plain `git push`. In rebase mode, push with
-`git push --force-with-lease --force-if-includes origin <branch>`, naming the remote
-and your branch. Never use plain `--force`.
+push with a plain `git push`.
+
+In rebase mode a force-push isn't yours to run: a side track's is refused
+by its permission gate. Report the exact command,
+`git push --force-with-lease --force-if-includes origin <branch>`, to your main
+track (`tracks relay send --to track --kind report`: "rebased, needs
+force-push"), or to the user when you have no main track, and wait until
+it's pushed. Never use plain `--force`.
+
 **Answer nothing until the push succeeded.** A reply that promises a fix the
 branch doesn't have gets flagged again by the next review. If the push is
 refused (a permission, a hook, branch protection), show the user the exact
