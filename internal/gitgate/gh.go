@@ -91,7 +91,7 @@ func (p Policy) checkGH(command string, words []word) Verdict {
 	}
 	set, ok := ghFlags[key]
 	if !ok {
-		return deny("gh %s is denied: this train may run only %s.", strings.TrimPrefix(key, "pr "), ghCommands)
+		return deny("gh %s is denied: this train may run only %s.", key, ghCommands)
 	}
 	var positional []string
 	for i := 0; i < len(args); i++ {

@@ -33,8 +33,8 @@ type TrainStartRequest struct {
 	// Title names what the train is for; "" for none.
 	Title string `json:"title,omitempty"`
 	// PR is a pull request link: a checkout of its head, whoever's it is,
-	// is what the train's git and reads point at; it runs where it always
-	// did. "" works in its track's first repo.
+	// is what the train's git and reads point at, and it runs in an empty
+	// folder of its own. "" works in its track's first repo.
 	PR string `json:"pr,omitempty"`
 }
 
