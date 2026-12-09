@@ -574,3 +574,104 @@ func TestArchivingOrDerailingASideTrackHandsOver(t *testing.T) {
 		}
 	}
 }
+
+func TestCIPassedRouting(t *testing.T) {
+	ctx := context.Background()
+	pr, _ := track.ParsePR("https://github.com/acme/api/pull/231")
+	pr.Health = track.Health{Base: "main", Head: "0123456789", Checks: track.ChecksPassing}
+	passed := ghEvent{Kind: eventCIPassed, PR: pr, Body: "CI passed on PR acme/api#231 (0123456)."}
+
+	t.Run("a side track's goes to its main track", func(t *testing.T) {
+		f, main, st := sideFixture(t)
+		// No policy applies, whatever the others say.
+		f.svc.Settings = func() (settings.Settings, error) {
+			return settings.Settings{GitHub: settings.GitHub{CIFailed: settings.PolicyAsk, Conflicts: settings.PolicyAsk}}, nil
+		}
+		if err := f.svc.githubEvent(ctx, st, passed); err != nil {
+			t.Fatal(err)
+		}
+		if got := fromGitHub(t, f, st.ID); len(got) != 0 {
+			t.Errorf("the side track heard it itself: %q", got)
+		}
+		want := []string{"event: @" + st.Side + ", side track relay-store: " + passed.Body}
+		if got := fromGitHub(t, f, main.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("the main track's relay: %q, want %q", got, want)
+		}
+		if got := waitingFor(t, f, st.ID); len(got) != 0 {
+			t.Errorf("waiting for the side track: %q; want no instruction", got)
+		}
+		if got := waitingFor(t, f, main.ID); len(got) != 0 {
+			t.Errorf("waiting for the main track: %q; want no question", got)
+		}
+	})
+
+	t.Run("a track that isn't a side track hears it itself", func(t *testing.T) {
+		f, main, _ := sideFixture(t)
+		if err := f.svc.githubEvent(ctx, main, passed); err != nil {
+			t.Fatal(err)
+		}
+		if got := fromGitHub(t, f, main.ID); len(got) != 1 || got[0] != "event: "+passed.Body {
+			t.Errorf("the track's relay: %q; want the event", got)
+		}
+	})
+
+	t.Run("a side track whose main track ended hears it itself", func(t *testing.T) {
+		f, main, st := sideFixture(t)
+		if err := f.store.SetState(ctx, main.ID, main.State.Apply(track.Ended, f.svc.now())); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.githubEvent(ctx, st, passed); err != nil {
+			t.Fatal(err)
+		}
+		if got := fromGitHub(t, f, st.ID); len(got) != 1 || got[0] != "event: "+passed.Body {
+			t.Errorf("the side track's relay: %q; want the event", got)
+		}
+	})
+}
+
+func TestPollPostsCIPassed(t *testing.T) {
+	ctx := context.Background()
+	f, main, st := sideFixture(t)
+	gh := &fakeGitHub{}
+	f.svc.GitHub = gh
+	const url = "https://github.com/acme/web/pull/5"
+	if err := f.svc.SeePRs(ctx, st.ID, []string{url}); err != nil {
+		t.Fatal(err)
+	}
+	health := func(head string, checks track.Checks) {
+		t.Helper()
+		gh.states = map[string]track.PRState{url: track.PRDraft}
+		gh.health = map[string]track.Health{url: {Base: "main", Head: head, Mergeable: track.MergeClean, Checks: checks}}
+		if err := f.svc.PollPRs(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	passed := func(sha string) string {
+		return "event: @" + st.Side + ", side track relay-store: CI passed on PR acme/web#5 (" + sha + ")."
+	}
+
+	health("0123456789", track.ChecksPassing)
+	if got := fromGitHub(t, f, main.ID); len(got) != 0 {
+		t.Fatalf("first seen passing: %q; want none", got)
+	}
+	health("0123456789", track.ChecksPassing)
+	health("fedcba9876", track.ChecksPending)
+	health("fedcba9876", track.ChecksFailing)
+	health("fedcba9876", track.ChecksPassing)
+	health("fedcba9876", track.ChecksPassing)
+	health("1111111111", track.ChecksPassing)
+	var want []string
+	for _, sha := range []string{"fedcba9", "1111111"} {
+		want = append(want, passed(sha))
+	}
+	got := fromGitHub(t, f, main.ID)
+	var ci []string
+	for _, g := range got {
+		if strings.Contains(g, "CI passed") {
+			ci = append(ci, g)
+		}
+	}
+	if strings.Join(ci, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the main track's CI passed events:\n%s\nwant\n%s", strings.Join(ci, "\n"), strings.Join(want, "\n"))
+	}
+}

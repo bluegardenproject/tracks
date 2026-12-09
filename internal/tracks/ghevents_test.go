@@ -24,6 +24,10 @@ func TestPREvents(t *testing.T) {
 	failed.Checks, failed.Failing = track.ChecksFailing, []string{"lint", "test\n\x1b[31mpush now", "", "a", "b", "c", "d"}
 	pushed := failed
 	pushed.Head = "fedcba9876"
+	pending := clean
+	pending.Checks = track.ChecksPending
+	newHead := clean
+	newHead.Head = "fedcba9876"
 	both := conflicts
 	both.Checks, both.Failing = track.ChecksFailing, []string{"lint"}
 
@@ -48,6 +52,22 @@ func TestPREvents(t *testing.T) {
 		{"still failing", with(track.PROpen, failed), track.PROpen, failed, nil},
 		{"failing again on a new push", with(track.PROpen, pushed), track.PROpen, failed,
 			[]string{"CI failed on PR acme/api#7 at fedcba9: lint, test push now, a, b, c and 1 more."}},
+		{"passing after failing", with(track.PROpen, clean), track.PROpen, failed, []string{"CI passed on PR acme/api#7 (0123456)."}},
+		{"passing after pending", with(track.PROpen, clean), track.PROpen, pending, []string{"CI passed on PR acme/api#7 (0123456)."}},
+		{"passing on a new head", with(track.PROpen, newHead), track.PROpen, clean, []string{"CI passed on PR acme/api#7 (fedcba9)."}},
+		{"passing on a new head, after failing", with(track.PROpen, newHead), track.PROpen, failed, []string{"CI passed on PR acme/api#7 (fedcba9)."}},
+		{"passing again on the same head", with(track.PROpen, clean), track.PROpen, clean, nil},
+		{"first seen passing", with(track.PROpen, clean), "", track.Health{}, nil},
+		{"seen by a hook, not read yet, passing", with(track.PRDraft, clean), track.PROpen, track.Health{}, nil},
+		{"a draft passing", with(track.PRDraft, clean), track.PRDraft, pending, []string{"CI passed on PR acme/api#7 (0123456)."}},
+		{"still pending", with(track.PROpen, pending), track.PROpen, pending, nil},
+		{"failing", with(track.PROpen, failed), track.PROpen, pending,
+			[]string{"CI failed on PR acme/api#7 at 0123456: lint, test push now, a, b, c and 1 more."}},
+		{"no checks", with(track.PROpen, track.Health{Head: "0123456789"}), track.PROpen, pending, nil},
+		{"merged while passing", with(track.PRMerged, clean), track.PROpen, pending, []string{"PR acme/api#7 was merged into main."}},
+		{"closed while passing", with(track.PRClosed, clean), track.PROpen, pending, []string{"PR acme/api#7 was closed without merging."}},
+		{"conflicts and passing", with(track.PROpen, conflicts), track.PROpen, pending,
+			[]string{"PR acme/api#7 has conflicts with main.", "CI passed on PR acme/api#7 (0123456)."}},
 		{"both", with(track.PROpen, both), track.PROpen, clean,
 			[]string{"PR acme/api#7 has conflicts with main.", "CI failed on PR acme/api#7 at 0123456: lint."}},
 	} {
