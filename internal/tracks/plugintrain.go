@@ -163,6 +163,10 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		return TrainStarted{}, Problem(fmt.Sprintf("Plugin %s's folder can't be read: %v", kind.Plugin, err))
 	}
 	briefPath := filepath.Join(resolvedPluginDir, filepath.FromSlash(kind.Brief))
+	readRules, err := claude.ReadRules(slices.Compact([]string{resolvedPluginDir, filepath.Clean(kind.Dir)})...)
+	if err != nil {
+		return TrainStarted{}, Problem(fmt.Sprintf("Plugin %s's folder can't be read by a train: %v.", kind.Plugin, err))
+	}
 
 	s.reviewMu.Lock()
 	defer s.reviewMu.Unlock()
@@ -214,7 +218,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err := sess.save(dir); err != nil {
 		return TrainStarted{}, err
 	}
-	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: plugin.Servers(kind.RequiresMCP), Limits: claude.MCPToolLimits(plugin.ToolLimits(kind.RequiresMCP), servers)})
+	settingsFile, mcpFile, err := hooks.InstallTrain(filepath.Join(dir, "hooks"), engineID, "", s.Socket, tracksBin, &hooks.MCPGate{Allow: allowedMCP, Requires: plugin.Servers(kind.RequiresMCP), Limits: claude.MCPToolLimits(plugin.ToolLimits(kind.RequiresMCP), servers)}, readRules)
 	if err != nil {
 		return TrainStarted{}, err
 	}
@@ -223,7 +227,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 	if err := agents.WritePrompt(promptFile, prompt); err != nil {
 		return TrainStarted{}, err
 	}
-	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, resolvedPluginDir, promptFile, kind.Permissions, disallowedMCP))
+	script := string(claude.TrainLine(e.Program, model, settingsFile, mcpFile, briefPath, promptFile, kind.Permissions, disallowedMCP))
 	name := e.Name
 	if model != "" {
 		name += " (" + model + ")"

@@ -364,7 +364,7 @@ func TestStartPluginTrainRefusals(t *testing.T) {
 	}
 }
 
-func TestStartPluginTrainAddsItsFolder(t *testing.T) {
+func TestStartPluginTrainAllowsReadingItsFolder(t *testing.T) {
 	ctx := context.Background()
 	base := t.TempDir()
 	realBase, err := filepath.EvalSymlinks(base)
@@ -373,14 +373,18 @@ func TestStartPluginTrainAddsItsFolder(t *testing.T) {
 	}
 	linked := filepath.Join(base, "src")
 	link := filepath.Join(base, "link")
-	if err := os.MkdirAll(linked, 0o700); err != nil {
-		t.Fatal(err)
+	spaced := filepath.Join(base, "my plugin (v2)")
+	for _, d := range []string{linked, spaced} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.Symlink(linked, link); err != nil {
 		t.Fatal(err)
 	}
 	pinned := filepath.Join(base, "clone")
 	subfolder := filepath.Join(pinned, "plugins", "datadog")
+	rule := func(dir string) string { return "Read(/" + dir + "/**)" }
 	cases := []struct {
 		name, dir, store, want string
 		local                  bool
@@ -388,6 +392,7 @@ func TestStartPluginTrainAddsItsFolder(t *testing.T) {
 		{"linked", linked, link, filepath.Join(realBase, "src"), true},
 		{"pinned", pinned, pinned, filepath.Join(realBase, "clone"), false},
 		{"pinned subfolder", subfolder, subfolder, filepath.Join(realBase, "clone", "plugins", "datadog"), false},
+		{"spaces and parentheses", spaced, spaced, filepath.Join(realBase, "my plugin (v2)"), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -400,14 +405,57 @@ func TestStartPluginTrainAddsItsFolder(t *testing.T) {
 			if err != nil {
 				t.Fatalf("StartTrain: %v", err)
 			}
-			cmd := panes.specs[0].Process.Command
-			if want := `--add-dir '\''` + c.want + `'\''`; !strings.Contains(cmd, want) {
-				t.Errorf("command missing %s:\n%s", want, cmd)
+			if cmd := panes.specs[0].Process.Command; strings.Contains(cmd, "--add-dir") {
+				t.Errorf("command has --add-dir, which makes Claude Code ask to trust the folder:\n%s", cmd)
+			}
+			b, err := os.ReadFile(filepath.Join(f.svc.trainDir("r", started.Handle), "hooks", "claude-settings.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var st struct {
+				Permissions struct {
+					Allow []string `json:"allow"`
+				} `json:"permissions"`
+			}
+			if err := json.Unmarshal(b, &st); err != nil {
+				t.Fatal(err)
+			}
+			var reads []string
+			for _, a := range st.Permissions.Allow {
+				if strings.HasPrefix(a, "Read(") {
+					reads = append(reads, a)
+				}
+				if strings.HasPrefix(a, "Edit") || strings.HasPrefix(a, "Write") {
+					t.Errorf("allow has %q: a train only reads its folder", a)
+				}
+			}
+			wantRules := []string{rule(c.want)}
+			if c.store != c.want {
+				wantRules = append(wantRules, rule(c.store))
+			}
+			if !slices.Equal(reads, wantRules) {
+				t.Errorf("read rules = %q, want %q", reads, wantRules)
 			}
 			if want := "Your plugin's files are in " + c.want + "; your brief says which to read."; !strings.Contains(trainPrompt(t, f, started.Handle), want) {
 				t.Errorf("prompt missing %q", want)
 			}
 		})
+	}
+}
+
+func TestStartPluginTrainRefusesAFolderRulesCantMatch(t *testing.T) {
+	f, panes, _, _ := twoTargets(t, "claude")
+	dir := filepath.Join(t.TempDir(), "plugin[1]")
+	storeTestPlugin(t, f, dir, dir, true, datadogManifestYAML, "Brief.", true)
+	f.svc.ListMCP = func(context.Context, string) ([]agents.MCPServer, error) {
+		return []agents.MCPServer{{Name: "claude.ai Datadog", Status: "✔ Connected", State: agents.MCPReady}}, nil
+	}
+	_, err := f.svc.StartTrain(context.Background(), TrainStartRequest{ID: "r", Kind: "datadog/investigate", Task: "x"})
+	if err == nil || !strings.Contains(err.Error(), "can't match literally") {
+		t.Errorf("err = %v, want the folder refused", err)
+	}
+	if len(panes.specs) != 0 {
+		t.Errorf("a train started: %v", panes.specs)
 	}
 }
 
