@@ -95,3 +95,47 @@ func TestRemovePRCheckoutAfterItsFolderIsGone(t *testing.T) {
 		t.Errorf("the entry of a worktree that is gone is still listed:\n%s", got)
 	}
 }
+
+// A symlink a pull request commits lands as a plain file holding its
+// target's text, so reading the worktree can't follow it out.
+func TestPRCheckoutHasNoSymlinks(t *testing.T) {
+	isolate(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	api := repo(t, root, "api")
+	secret := filepath.Join(root, "secret.txt")
+	if err := os.WriteFile(secret, []byte("hunter2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(root, "api-seed")
+	if err := os.Symlink(secret, filepath.Join(seed, "leak")); err != nil {
+		t.Fatal(err)
+	}
+	run(t, seed, "add", "leak")
+	run(t, seed, "commit", "-q", "-m", "a link")
+	run(t, seed, "push", "-q", filepath.Join(root, "api.git"), "HEAD:refs/pull/8/head")
+
+	dest := filepath.Join(root, "train", "code", "api")
+	if err := AddPRCheckout(ctx, api.Path, dest, 8, "main", nil); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(filepath.Join(dest, "leak"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("the pull request's symlink was checked out as a symlink")
+	}
+	got, err := os.ReadFile(filepath.Join(dest, "leak"))
+	if err != nil || string(got) != secret {
+		t.Errorf("leak = %q, %v; want the link's target text %q", got, err, secret)
+	}
+	if strings.Contains(string(got), "hunter2") {
+		t.Error("the link was followed")
+	}
+	// The user's own checkouts are untouched by it: the setting was for
+	// this one command.
+	if cfg, err := os.ReadFile(filepath.Join(api.Path, ".git", "config")); err != nil || strings.Contains(string(cfg), "symlinks = false") {
+		t.Errorf("core.symlinks = false was left in the repo's config (%v):\n%s", err, cfg)
+	}
+}

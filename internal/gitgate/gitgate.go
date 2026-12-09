@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/bluegardenproject/tracks/internal/shellx"
 )
 
 // The levels of a train's git access, as its manifest's git says them.
@@ -30,6 +32,11 @@ type Policy struct {
 	// Repos are the GitHub repos, owner/name, a gh command may name: the
 	// pull request's and the origins of the track's repos.
 	Repos []string `json:"repos,omitempty"`
+	// GH is the absolute path of the train's gh wrapper. A gh command is
+	// handed back with it as its first word, so which gh runs doesn't
+	// depend on the order of the PATH, which a shell's startup files may
+	// change. Empty leaves the word as it is.
+	GH string `json:"gh,omitempty"`
 }
 
 // Verdict is the answer for one command.
@@ -59,9 +66,13 @@ func (p Policy) Check(command string) Verdict {
 		return checkGit(command, words)
 	case "gh":
 		if p.Level != PR {
-			return deny("gh is denied: this train's plugin asks for git: read, not git: pr. Use git commands on the checkout in your working directory.")
+			return deny("gh is denied: this train's plugin asks for git: read, not git: pr. Use git commands.")
 		}
-		return p.checkGH(command, words)
+		v := p.checkGH(command, words)
+		if v.Allow && p.GH != "" {
+			v.Command = shellx.QuoteIfNeeded(p.GH) + command[words[0].end:]
+		}
+		return v
 	}
 	return deny("%s is denied: this train may run git commands that read%s, and nothing else.", words[0].text, ifPR(p.Level, ", and gh pull request reads"))
 }

@@ -236,7 +236,7 @@ func writeGHWrapper(dir, realGH string, c *gitgate.Checkout) (string, error) {
 func trainPRPrompt(p trainPR, code, level string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Pull request (data): %s\n", p.PR.URL)
-	fmt.Fprintf(&b, "Its head (HEAD) is checked out in %s, a worktree of %s, with the base branch, origin/%s, fetched. Read its files by their absolute paths under it; you aren't running in it.", code, p.Repo.Name, p.Base)
+	fmt.Fprintf(&b, "Its head (HEAD) is checked out in %s, a worktree of %s, with the base branch, origin/%s, fetched. Read its files by their absolute paths under it. Your working directory is an empty folder of your own, not the checkout.", code, p.Repo.Name, p.Base)
 	if level != "" {
 		fmt.Fprintf(&b, " Git commands work on it, from its root: the change is what `git diff origin/%s...HEAD` shows.", p.Base)
 	}

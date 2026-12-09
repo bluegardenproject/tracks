@@ -2,6 +2,7 @@ package gitgate
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -216,7 +217,7 @@ func valueOutside(arg string) string {
 			path = arg[i+1:]
 		}
 	case strings.HasPrefix(arg, "--format="), strings.HasPrefix(arg, "--pretty="):
-		if strings.Contains(arg, "%G") {
+		if signaturePlaceholder.MatchString(arg) {
 			return "uses a %G placeholder, which runs gpg on the signatures of a pull request's commits"
 		}
 	}
@@ -225,6 +226,11 @@ func valueOutside(arg string) string {
 	}
 	return ""
 }
+
+// signaturePlaceholder is git's %G placeholders, with the modifiers a
+// placeholder takes: %GG, %+GG (a line feed if it isn't empty), %-GG
+// (none if it is empty), % GG (a space).
+var signaturePlaceholder = regexp.MustCompile(`%[-+ ]?G`)
 
 // listSorted is a sorted copy of ss.
 func listSorted(ss []string) []string {

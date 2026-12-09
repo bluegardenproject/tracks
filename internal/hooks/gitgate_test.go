@@ -56,6 +56,21 @@ func TestDecideGitAllowsWithTheFlagsAdded(t *testing.T) {
 	}
 }
 
+func TestDecideGitSendsGHThroughTheWrapper(t *testing.T) {
+	pol := gitgate.Policy{Level: gitgate.PR, Repos: []string{"acme/widgets"}, GH: "/state/trains/x/bin/gh"}
+	reply := decode(t, DecideGit(pol, bashCall(`{"command":"gh pr view 7 --json title","description":"d"}`)))
+	var got map[string]any
+	if reply.Specific.Decision != "allow" || json.Unmarshal(reply.Specific.Updated, &got) != nil {
+		t.Fatalf("reply %+v", reply.Specific)
+	}
+	if got["command"] != "/state/trains/x/bin/gh pr view 7 --json title" || got["description"] != "d" {
+		t.Errorf("updated input %v", got)
+	}
+	if r := decode(t, DecideGit(pol, bashCall(`{"command":"gh auth token"}`))); r.Specific.Decision != "deny" {
+		t.Errorf("gh auth token: %+v", r.Specific)
+	}
+}
+
 func TestDecideGitDenies(t *testing.T) {
 	pol := gitgate.Policy{Level: gitgate.Read}
 	tests := []struct {

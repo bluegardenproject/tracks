@@ -138,6 +138,9 @@ func TestGitRefused(t *testing.T) {
 		{"signature placeholder", "git rev-list --format=%GG HEAD", "%G placeholder"},
 		{"signature placeholder in pretty", "git log '--pretty=format:%G? %GS'", "%G placeholder"},
 		{"signature key placeholder", "git show --format=%GK", "%G placeholder"},
+		{"signature placeholder, plus modifier", "git log --format=%+GG", "%G placeholder"},
+		{"signature placeholder, space modifier", "git log '--pretty=format:% GK'", "%G placeholder"},
+		{"signature placeholder, minus modifier", "git show '--format=x%-GS'", "%G placeholder"},
 		{"signature placeholder, tformat", "git log --pretty=tformat:%GG", "%G placeholder"},
 	}
 	for _, tt := range tests {
@@ -279,5 +282,33 @@ func TestGHRefused(t *testing.T) {
 	}
 	if v := (Policy{Level: PR}).Check("gh pr view 1"); !v.Allow {
 		t.Errorf("a bare number, which reads the working directory's repo: %+v", v)
+	}
+}
+
+func TestGHGoesThroughTheWrapper(t *testing.T) {
+	for _, tt := range []struct{ gh, in, want string }{
+		{"/s/t/bin/gh", "gh pr view 12 --json title", "/s/t/bin/gh pr view 12 --json title"},
+		{"/s/t/bin/gh", "'gh' pr diff 12", "/s/t/bin/gh pr diff 12"},
+		{"/s/my train/bin/gh", "gh api repos/acme/widgets/pulls/1", "'/s/my train/bin/gh' api repos/acme/widgets/pulls/1"},
+		{"", "gh pr checks 12", "gh pr checks 12"},
+	} {
+		p := Policy{Level: PR, Repos: []string{"acme/widgets"}, GH: tt.gh}
+		if v := p.Check(tt.in); !v.Allow || v.Command != tt.want {
+			t.Errorf("%q: %+v, want %q", tt.in, v, tt.want)
+		}
+	}
+	// A refused command is refused, and git commands keep their word.
+	p := Policy{Level: PR, GH: "/s/t/bin/gh"}
+	if v := p.Check("gh auth token"); v.Allow {
+		t.Errorf("gh auth token: %+v", v)
+	}
+	if v := p.Check("git ls-files"); !v.Allow || v.Command != "git ls-files" {
+		t.Errorf("git ls-files: %+v", v)
+	}
+	// Nothing can put another word first: a path, an assignment, env.
+	for _, in := range []string{"/usr/bin/gh pr view 1", "X=1 gh pr view 1", "env gh pr view 1", "command gh pr view 1", "./gh pr view 1"} {
+		if v := p.Check(in); v.Allow {
+			t.Errorf("%q allowed as %q", in, v.Command)
+		}
 	}
 }

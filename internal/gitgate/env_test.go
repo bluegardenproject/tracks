@@ -182,7 +182,7 @@ func TestPreludeText(t *testing.T) {
 		t.Errorf("a prelude without a checkout or a wrapper sets GIT_DIR or PATH:\n%s", s)
 	}
 	c := Prelude(&Checkout{WorkTree: "/s/train dir/code/api", GitDir: "/r/.git/worktrees/api"}, "/s/train dir/bin")
-	for _, want := range []string{"GIT_DIR=/r/.git/worktrees/api", "GIT_WORK_TREE='/s/train dir/code/api'", `export PATH='/s/train dir/bin':"$PATH"`} {
+	for _, want := range []string{"GIT_CONFIG_COUNT=13", "GIT_CONFIG_KEY_12=core.symlinks GIT_CONFIG_VALUE_12=false", "GIT_DIR=/r/.git/worktrees/api", "GIT_WORK_TREE='/s/train dir/code/api'", `export PATH='/s/train dir/bin':"$PATH"`} {
 		if !strings.Contains(c, want) {
 			t.Errorf("prelude lacks %q:\n%s", want, c)
 		}
@@ -296,7 +296,7 @@ func TestWrapperHidesTheEnvironment(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	got := string(out)
-	for _, want := range []string{"HOME=/home/u", "GH_CONFIG_DIR=/c", "https_proxy=http://p:1", "GIT_DIR=/g", "GIT_WORK_TREE=/w t", "GIT_CONFIG_COUNT=12", "GH_PROMPT_DISABLED=1", "arg=api", "arg=a b", "arg=.x"} {
+	for _, want := range []string{"HOME=/home/u", "GH_CONFIG_DIR=/c", "https_proxy=http://p:1", "GIT_DIR=/g", "GIT_WORK_TREE=/w t", "GIT_CONFIG_COUNT=13", "GH_PROMPT_DISABLED=1", "arg=api", "arg=a b", "arg=.x"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
