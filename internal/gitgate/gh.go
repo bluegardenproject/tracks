@@ -1,6 +1,7 @@
 package gitgate
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -137,17 +138,32 @@ func (p Policy) checkAPI(command string, positional []string) Verdict {
 	}
 	endpoint := positional[0]
 	path, _, _ := strings.Cut(endpoint, "?")
-	lower := strings.ToLower(path)
 	m := endpointRe.FindStringSubmatch(endpoint)
 	switch {
 	case m == nil:
 		return deny("gh api %s is denied: this train may read only %s.", endpoint, ghCommands)
-	case strings.Contains(path, "..") || strings.Contains(lower, "%2e") || strings.Contains(strings.TrimPrefix(path, "/"), "//"):
+	case goesUp(path) || strings.Contains(strings.TrimPrefix(path, "/"), "//"):
 		return deny("gh api %s is denied: an endpoint can't go up or hold empty parts.", endpoint)
 	case !p.repoAllowed(m[1]):
 		return deny("gh api names the repo %s, which this train may not: it may name %s.", m[1], p.reposText())
 	}
 	return Verdict{Allow: true, Command: command}
+}
+
+// goesUp says whether an endpoint path, once percent-decoded, has a part
+// that is . or ..: it would leave the repo's endpoints. A compare range,
+// main...feature, is one part and fine.
+func goesUp(path string) bool {
+	decoded, err := url.PathUnescape(path)
+	if err != nil {
+		return true
+	}
+	for _, part := range strings.Split(decoded, "/") {
+		if part == "." || part == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 func (p Policy) reposText() string {

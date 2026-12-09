@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/gitgate"
@@ -265,6 +266,30 @@ func TestStartTrainOnAPullRequestFailsClean(t *testing.T) {
 		}
 		if got := pf.trainFolders(t); len(got) != 0 {
 			t.Errorf("folders %v", got)
+		}
+	})
+	t.Run("the track ends during the fetch", func(t *testing.T) {
+		pf := newPRFixture(t, "pr")
+		fetch := pf.svc.CheckoutPR
+		pf.svc.CheckoutPR = func(c context.Context, repoPath, dest string, n int, base string, progress func(string)) error {
+			if err := fetch(c, repoPath, dest, n, base, progress); err != nil {
+				return err
+			}
+			tr, err := pf.store.Track(c, "r")
+			if err != nil {
+				return err
+			}
+			tr.ClosedAt = time.Now()
+			return pf.store.SetState(c, "r", tr.State)
+		}
+		if _, err := pf.svc.StartTrain(ctx, TrainStartRequest{ID: "r", Kind: "reviewing/inspect", Task: "x", PR: prLink}); err == nil || !strings.Contains(err.Error(), "ended while its pull request was fetched") {
+			t.Fatalf("err = %v", err)
+		}
+		if got := pf.trainFolders(t); len(got) != 0 || len(pf.panes.specs) != 0 {
+			t.Errorf("folders %v, panes %d", got, len(pf.panes.specs))
+		}
+		if got := pf.worktrees(t); strings.Count(got, "worktree ") != 1 {
+			t.Errorf("the worktree is still listed:\n%s", got)
 		}
 	})
 	t.Run("the pane doesn't open", func(t *testing.T) {

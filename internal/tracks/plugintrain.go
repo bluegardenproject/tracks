@@ -221,6 +221,9 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		if err != nil {
 			return TrainStarted{}, err
 		}
+		if cur, err := s.Store.Track(ctx, t.ID); err != nil || !cur.Open() {
+			return TrainStarted{}, Problem(t.Name + " ended while its pull request was fetched.")
+		}
 	}
 	run := newRun()
 	token := agents.NewToken()

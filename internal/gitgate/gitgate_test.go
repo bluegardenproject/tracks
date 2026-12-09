@@ -8,6 +8,8 @@ import (
 func TestGitAllowed(t *testing.T) {
 	p := Policy{Level: Read}
 	tests := []struct{ in, want string }{
+		{"git diff --no-ext-diff --no-textconv origin/main...HEAD", "git diff --no-ext-diff --no-textconv origin/main...HEAD"},
+		{"git log --no-textconv -1", "git log --no-ext-diff --no-textconv --no-textconv -1"},
 		{"git diff origin/main...HEAD", "git diff --no-ext-diff --no-textconv origin/main...HEAD"},
 		{"git diff --stat origin/main...HEAD -- src/a.go", "git diff --no-ext-diff --no-textconv --stat origin/main...HEAD -- src/a.go"},
 		{"git  log   -n5 --oneline", "git  log --no-ext-diff --no-textconv   -n5 --oneline"},
@@ -174,6 +176,8 @@ func TestGHAllowed(t *testing.T) {
 		"gh api /repos/acme/widgets/contents/README.md",
 		"gh api 'repos/{owner}/{repo}/pulls/12'",
 		"gh api repos/acme/widgets/check-runs/9 -i",
+		"gh api repos/acme/widgets/compare/main...HEAD",
+		"gh api repos/acme/widgets/compare/main...feature%2Fx",
 	} {
 		if v := p.Check(in); !v.Allow || v.Command != in {
 			t.Errorf("%q: %+v", in, v)
@@ -212,6 +216,10 @@ func TestGHRefused(t *testing.T) {
 		{"gh pr view 12 -Rother/repo", "other/repo"},
 		{"gh pr diff https://evil.example/acme/widgets/pull/12", "number, or its github.com URL"},
 		{"gh pr list 12", "takes no argument"},
+		{"gh api repos/acme/widgets/pulls/../../other/repo/pulls/1", "can't go up"},
+		{"gh api repos/acme/widgets/pulls/%2e%2e/%2e%2e/x", "can't go up"},
+		{"gh api repos/acme/widgets/pulls/..%2f..%2fx", "can't go up"},
+		{"gh api repos/acme/widgets/contents/./x", "can't go up"},
 		{"gh pr checks 12 --watch", "isn't allowed"},
 		{"gh api repos/acme/widgets/pulls/12 -X POST", "isn't allowed"},
 		{"gh api repos/acme/widgets/pulls/12 --method DELETE", "isn't allowed"},
