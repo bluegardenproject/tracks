@@ -10,7 +10,7 @@ import (
 )
 
 // githubState is Settings → GitHub: what Tracks does when GitHub reports
-// something on a side track's PR.
+// something on a track's PR.
 type githubState struct {
 	// github is as read: a value this build doesn't know stays until its
 	// row is changed, and shows as the default.
@@ -33,7 +33,7 @@ var githubToggle = len(githubRows)
 var githubRows = []struct{ event, label string }{
 	{settings.EventConflicts, "Conflicts with its base"},
 	{settings.EventCIFailed, "CI failed"},
-	{settings.EventReviewThreads, "New review threads"},
+	{settings.EventReviewThreads, "New comments"},
 }
 
 // githubChoices are a row's choices, in order, with what the notice says
@@ -48,7 +48,7 @@ var githubChoices = []struct {
 }
 
 const (
-	githubIntro = "What Tracks does when GitHub reports something on a side track's PR. The main track always hears of it."
+	githubIntro = "What Tracks does when GitHub reports something on a track's PR. A side track's main track always hears of it."
 	githubGap   = 2 // cells between two choices
 )
 
@@ -56,7 +56,7 @@ const (
 	githubEndLabel     = "End a side track once its PR merges"
 	githubEndHelp      = "On: when a side track's PR merges and it has no other PR open, Tracks ends it, as tracks side end does, and tells the main track. Its worktree and branch stay."
 	githubRepliesLabel = "Ask before replying to human comments on PRs"
-	githubRepliesHelp  = "On: the PR comments flow shows you its replies to people before it posts them. Off: it posts them on its own. Replies to bots never ask."
+	githubRepliesHelp  = "Off: the PR comments flow answers people on its own. On: it shows you its replies to people before it posts them. Replies to bots never ask."
 	githubMergeLabel   = "Let Tracks merge approved plans"
 	githubMergeHelp    = "Off by default. On: Tracks merges PRs in an approved merge plan in order, once each is ready, pinned to its approved commit. Off: merge plans are refused."
 )
@@ -79,9 +79,9 @@ var githubToggles = []struct {
 	{githubRepliesLabel, githubRepliesHelp, "Asking you before replying to people on PRs.", "Replying to people on PRs without asking you.",
 		settings.GitHub.AsksBeforeHumanReplies, func(g *settings.GitHub, on bool) {
 			if on {
-				g.AskBeforeHumanReplies = nil
-			} else {
 				g.AskBeforeHumanReplies = &on
+			} else {
+				g.AskBeforeHumanReplies = nil
 			}
 		}},
 	{githubMergeLabel, githubMergeHelp, "Letting Tracks merge approved plans.", "Refusing merge plans; you merge PRs yourself.",
@@ -92,9 +92,11 @@ var githubToggles = []struct {
 var githubLast = githubToggle + len(githubToggles) - 1
 
 var githubHelp = []string{
-	"Handle automatically: Tracks tells the side track to handle it, and the main track as information.",
+	"Handle automatically: Tracks tells the track's agent to handle it, and a side track's main track as information. A side track then reports to its main track.",
 	"Main track decides: the main track's agent chooses, and may ask you.",
-	"Ask me: the main track asks you.",
+	"Ask me: the main track asks you. A track with no main track hears the event itself.",
+	"",
+	"New comments are open review threads, and comments and review bodies from others that the author hasn't answered. Bots that only report (CI, scanners, coverage) are left out: add more as ignore_commenters under github: in settings.yaml.",
 	"",
 	"Merged and closed PRs always go to the main track.",
 }

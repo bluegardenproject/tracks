@@ -172,7 +172,7 @@ func TestAttachedPREventsAndNoAutoActions(t *testing.T) {
 			}
 		}
 		joined := strings.Join(bodies, "\n")
-		for _, want := range []string{"conflicts", "CI failed", "2 review threads"} {
+		for _, want := range []string{"conflicts", "CI failed", "2 comments"} {
 			if !strings.Contains(joined, want) {
 				t.Errorf("track %s missing %q event:\n%s", id, want, joined)
 			}

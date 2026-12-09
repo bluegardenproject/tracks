@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/relay"
+	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -84,9 +85,9 @@ func TestThreadsEvent(t *testing.T) {
 		want   string
 	}{
 		{0, 0, ""}, {3, 2, ""}, {2, 2, ""},
-		{0, 1, "1 review thread on PR acme/api#7 waits for an answer."},
-		{0, 3, "3 review threads on PR acme/api#7 wait for an answer."},
-		{1, 3, "3 review threads on PR acme/api#7 wait for an answer, 2 of them new."},
+		{0, 1, "1 comment on PR acme/api#7 waits for an answer."},
+		{0, 3, "3 comments on PR acme/api#7 wait for an answer."},
+		{1, 3, "3 comments on PR acme/api#7 wait for an answer, 2 of them new."},
 	} {
 		e, ok := threadsEvent(pr, tc.was, tc.n)
 		if got := e.Body; got != tc.want || ok != (tc.want != "") {
@@ -199,6 +200,9 @@ func TestCountCommentsPostsGitHubEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.svc.Settings = func() (settings.Settings, error) {
+		return settings.Settings{GitHub: settings.GitHub{ReviewThreads: settings.PolicyMain}}, nil
+	}
 	const url = "https://github.com/acme/api/pull/1"
 	if err := f.svc.SeePRs(ctx, work.Track.ID, []string{url}); err != nil {
 		t.Fatal(err)
@@ -217,7 +221,7 @@ func TestCountCommentsPostsGitHubEvents(t *testing.T) {
 	count(1)
 	count(3)
 	count(3)
-	want := []string{"3 review threads on PR acme/api#1 wait for an answer, 2 of them new."}
+	want := []string{"3 comments on PR acme/api#1 wait for an answer, 2 of them new."}
 	if got := githubEvents(t, f, work.Track.ID); !slices.Equal(got, want) {
 		t.Errorf("events = %q, want %q: none for the first count, nor for fewer", got, want)
 	}

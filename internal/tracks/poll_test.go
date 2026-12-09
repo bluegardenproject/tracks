@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/mergeplan"
+	"github.com/bluegardenproject/tracks/internal/remarks"
 	"github.com/bluegardenproject/tracks/internal/review"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -21,6 +22,7 @@ type fakeGitHub struct {
 	fail     error
 	asked    []string
 	threads  map[string]int // by PR URL
+	remarks  map[string][]remarks.Remark
 	// Merge plans' answers.
 	allowed         map[string]mergeplan.AllowedMethods // by PR URL
 	hasMergeCommits map[string]bool                     // by PR URL
@@ -108,6 +110,7 @@ func (g *fakeGitHub) Poll(_ context.Context, q Query) (Answer, error) {
 		a.PRs[pr.URL] = PRFacts{
 			PR:              p,
 			Threads:         g.threads[pr.URL],
+			Remarks:         g.remarks[pr.URL],
 			Allowed:         g.allowed[pr.URL],
 			HasMergeCommits: g.hasMergeCommits[pr.URL],
 			IsFork:          g.forks[pr.URL],

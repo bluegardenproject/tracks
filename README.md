@@ -56,9 +56,14 @@ The **Tracks window** has four tabs:
 Every track has a window of its own: the agent on the left, terminals on the
 right. The footer on every window lists the tracks; click one, or use the keys
 below. Above the list, the track you're in gets its buttons: for each of its
-PRs with review threads waiting on the agent, "PR #23 · solve 4 comments" sends
-the agent to fix and answer them. It replies to bots on its own and asks you before
-replying to a person. Without a button, the row quietly shows the track's name,
+PRs with comments waiting on the agent (review threads, and comments and review
+bodies from others it hasn't answered), "PR #23 · solve 4 comments" sends the
+agent to fix and answer them. By default Tracks sends it on its own when new
+ones come in, and a side track reports the outcome to its main track; what to
+do about them is a setting under Settings → GitHub, which can also have the
+agent ask you before it replies to a person. Bots that only report (CI,
+scanners, coverage) are left out; name more as `ignore_commenters` under
+`github:` in `settings.yaml`. Without a button, the row quietly shows the track's name,
 status, and agent and model.
 
 | Keys | |

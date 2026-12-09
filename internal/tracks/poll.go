@@ -288,10 +288,16 @@ func finalBase(pr track.PR, merged []mergedPR) string {
 	return base
 }
 
-// keepThreads keeps the open threads a poll read on each PR not
-// merged or closed, for CountComments; a PR it couldn't read keeps the
-// last count.
+// keepThreads keeps the comments that wait on each PR not merged or
+// closed, as a poll read them (open review threads, and the top-level
+// comments and review bodies that wait), for CountComments; a PR it
+// couldn't read keeps the last count.
 func (s *Service) keepThreads(a Answer) {
+	waiting := map[string]int{}
+	ignored := s.ignoredCommenters()
+	for url, f := range a.PRs {
+		waiting[url] = waitingOn(f, ignored)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.threads == nil {
@@ -309,7 +315,7 @@ func (s *Service) keepThreads(a Answer) {
 		if f.State.Settled() {
 			delete(s.threads, f.URL)
 		} else {
-			s.threads[f.URL] = f.Threads
+			s.threads[f.URL] = waiting[f.URL]
 		}
 	}
 }

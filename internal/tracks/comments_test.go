@@ -99,7 +99,7 @@ func TestCountCommentsAndRunAction(t *testing.T) {
 	if err := run(actions.Range(1)); err != nil {
 		t.Fatal(err)
 	}
-	want, _ := actions.Prompt("claude", second, true)
+	want, _ := actions.Prompt("claude", second, false)
 	if !slices.Equal(f.windows.prompts, []string{window + " " + want}) {
 		t.Errorf("typed %q, want the prompt for PR 2 into %s", f.windows.prompts, window)
 	}
@@ -109,15 +109,15 @@ func TestCountCommentsAndRunAction(t *testing.T) {
 	if err := run(actions.Range(1)); err == nil || len(f.windows.prompts) != 1 {
 		t.Error("sent the same comments twice")
 	}
-	off := false
+	on := true
 	f.svc.Settings = func() (settings.Settings, error) {
-		return settings.Settings{GitHub: settings.GitHub{AskBeforeHumanReplies: &off}}, nil
+		return settings.Settings{GitHub: settings.GitHub{AskBeforeHumanReplies: &on}}, nil
 	}
 	if err := run(actions.Range(0)); err != nil {
 		t.Fatal(err)
 	}
-	if own, _ := actions.Prompt("claude", first, false); len(f.windows.prompts) != 2 || f.windows.prompts[1] != window+" "+own {
-		t.Errorf("typed %q; want PR 1's prompt replying to people on its own", f.windows.prompts)
+	if ask, _ := actions.Prompt("claude", first, true); len(f.windows.prompts) != 2 || f.windows.prompts[1] != window+" "+ask {
+		t.Errorf("typed %q; want PR 1's prompt asking before replying to people", f.windows.prompts)
 	}
 
 	gh.threads[second] = 2

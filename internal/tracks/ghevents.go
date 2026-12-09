@@ -17,7 +17,9 @@ const maxFailing = 5
 
 // ghEvent is one of @github's events on PR: Kind is a settings.Event*
 // for those a policy is set for, or eventMerged, eventClosed or
-// eventCIPassed; Body says it. Threads counts a review threads event's open threads.
+// eventCIPassed; Body says it. Threads counts a review threads event's
+// comments that wait: open review threads, and top-level comments and
+// review bodies.
 type ghEvent struct {
 	Kind, Body string
 	PR         track.PR
@@ -66,7 +68,7 @@ func prEvents(pr track.PR, was track.PRState, before track.Health) []ghEvent {
 	return events
 }
 
-// threadsEvent is @github's event on pr's open review threads, now n,
+// threadsEvent is @github's event on the comments that wait on pr, now n,
 // before was; false when none came in.
 func threadsEvent(pr track.PR, was, n int) (ghEvent, bool) {
 	e := ghEvent{Kind: settings.EventReviewThreads, PR: pr, Threads: n}
@@ -74,11 +76,11 @@ func threadsEvent(pr track.PR, was, n int) (ghEvent, bool) {
 	case n <= was:
 		return ghEvent{}, false
 	case n == 1:
-		e.Body = "1 review thread on " + prName(pr) + " waits for an answer."
+		e.Body = "1 comment on " + prName(pr) + " waits for an answer."
 	case n-was == n:
-		e.Body = fmt.Sprintf("%d review threads on %s wait for an answer.", n, prName(pr))
+		e.Body = fmt.Sprintf("%d comments on %s wait for an answer.", n, prName(pr))
 	default:
-		e.Body = fmt.Sprintf("%d review threads on %s wait for an answer, %d of them new.", n, prName(pr), n-was)
+		e.Body = fmt.Sprintf("%d comments on %s wait for an answer, %d of them new.", n, prName(pr), n-was)
 	}
 	return e, true
 }

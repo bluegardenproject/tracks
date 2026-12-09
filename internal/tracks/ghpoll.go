@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/bluegardenproject/tracks/internal/mergeplan"
+	"github.com/bluegardenproject/tracks/internal/remarks"
 	"github.com/bluegardenproject/tracks/internal/track"
+	"github.com/bluegardenproject/tracks/internal/watermark"
 )
 
 // BranchQuery asks for the pull requests from a branch: Repo is the
@@ -24,12 +27,15 @@ type Query struct {
 
 // PRFacts is a PR as GitHub has it, with its health, Threads (its
 // review threads that wait on the gh user: unresolved, with someone
-// else having the last word), the repo's allowed merge methods, and
-// whether the PR's history has merge commits. Threads, Allowed and
-// HasMergeCommits are read only for the PRs asked for by their links.
+// else having the last word), Remarks (its top-level comments and
+// review bodies, and the author's own words in threads, which say what
+// waits too, see remarks.Waiting), the repo's allowed merge methods, and
+// whether the PR's history has merge commits. Threads, Remarks, Allowed
+// and HasMergeCommits are read only for the PRs asked for by their links.
 type PRFacts struct {
 	track.PR
 	Threads         int
+	Remarks         []remarks.Remark
 	Allowed         mergeplan.AllowedMethods
 	HasMergeCommits bool
 	IsFork          bool
@@ -62,7 +68,10 @@ const (
 	prThreadsFragment = `fragment prThreads on PullRequest {
   ...pr
   history: commits(first: 100) { nodes { commit { parents(first: 2) { totalCount } } } }
-  reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { nodes { author { login } } } } }
+  author { login }
+  reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { nodes { author { login } createdAt } } } }
+  talk: comments(last: 50) { nodes { author { login } createdAt body } }
+  reviews(last: 50) { nodes { author { login } state submittedAt body } }
 }
 `
 )
@@ -123,16 +132,31 @@ type gqlPR struct {
 			}
 		}
 	} `json:"history"`
+	Author        *struct{ Login string }
 	ReviewThreads struct {
 		Nodes []struct {
 			IsResolved bool
 			Comments   struct {
 				Nodes []struct {
-					Author *struct{ Login string }
+					Author    *struct{ Login string }
+					CreatedAt time.Time
 				}
 			}
 		}
 	}
+	Talk    struct{ Nodes []gqlRemark } `json:"talk"`
+	Reviews struct{ Nodes []gqlRemark }
+}
+
+// gqlRemark is a top-level comment, or a review, in a poll's answer.
+type gqlRemark struct {
+	Author *struct{ Login string }
+	State  string
+	// CreatedAt is a comment's; a review has SubmittedAt instead, as its
+	// createdAt is when the reviewer started it.
+	CreatedAt   time.Time
+	SubmittedAt time.Time
+	Body        string
 }
 
 // facts reads p, whose threads wait on viewer when they're someone
@@ -154,15 +178,54 @@ func (p gqlPR) facts(viewer string) (PRFacts, bool) {
 			break
 		}
 	}
+	author := ""
+	if p.Author != nil {
+		author = p.Author.Login
+	}
+	own := func(login *struct{ Login string }, body string) bool {
+		return login != nil && (login.Login == viewer || login.Login == author) || watermark.Has(body)
+	}
 	for _, t := range p.ReviewThreads.Nodes {
-		if t.IsResolved || len(t.Comments.Nodes) == 0 {
+		if len(t.Comments.Nodes) == 0 {
 			continue
 		}
-		if a := t.Comments.Nodes[len(t.Comments.Nodes)-1].Author; a == nil || a.Login != viewer {
+		last := t.Comments.Nodes[len(t.Comments.Nodes)-1]
+		mine := last.Author != nil && last.Author.Login == viewer
+		if own(last.Author, "") {
+			f.Remarks = append(f.Remarks, remarks.Remark{Author: last.Author.Login, At: last.CreatedAt, Own: true})
+		}
+		if !t.IsResolved && !mine {
 			f.Threads++
 		}
 	}
+	for _, c := range p.Talk.Nodes {
+		if strings.TrimSpace(c.Body) == "" {
+			continue
+		}
+		f.Remarks = append(f.Remarks, newRemark(c, own(c.Author, c.Body)))
+	}
+	for _, r := range p.Reviews.Nodes {
+		// A review's inline comments are threads, counted on their own: its
+		// body is a remark, unless it says nothing, is a draft or approves.
+		o := own(r.Author, r.Body)
+		if strings.TrimSpace(r.Body) == "" || r.State == "PENDING" || !o && (r.State == "APPROVED" || r.State == "DISMISSED") {
+			continue
+		}
+		f.Remarks = append(f.Remarks, newRemark(r, o))
+	}
 	return f, true
+}
+
+func newRemark(c gqlRemark, own bool) remarks.Remark {
+	login := ""
+	if c.Author != nil {
+		login = c.Author.Login
+	}
+	at := c.CreatedAt
+	if !c.SubmittedAt.IsZero() {
+		at = c.SubmittedAt
+	}
+	return remarks.Remark{Author: login, At: at, Own: own}
 }
 
 // pollAnswer reads a pollQuery's answer for branches and prs into a,

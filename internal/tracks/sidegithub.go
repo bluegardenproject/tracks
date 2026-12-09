@@ -28,28 +28,21 @@ var (
 	eventWords = map[string]string{
 		settings.EventConflicts:     "conflicts",
 		settings.EventCIFailed:      "a CI failure",
-		settings.EventReviewThreads: "review threads",
+		settings.EventReviewThreads: "comments",
 		instructionRestack:          "a restack",
 	}
 )
 
 // githubEvent tells of e, on a PR of t, a Work track: open, or a side
 // track that ended with its PR still open. A track that isn't a side
-// track hears it itself, @github's event waking its agent. A side
-// track's events go to its main track, which keeps track of the work,
-// and the side track hears only what its main track's policy has Tracks
-// tell it: an agent told a fact acts on it, so it would act before the
-// main track decided (see docs/design/trains.md, "Side tracks and
-// GitHub's events").
+// track hears it itself (see tellOwn). A side track's events go to its
+// main track, which keeps track of the work, and the side track hears
+// only what its main track's policy has Tracks tell it: an agent told a
+// fact acts on it, so it would act before the main track decided (see
+// docs/design/trains.md, "Side tracks and GitHub's events").
 func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) error {
-	if e.PR.Attached() || !side.Is(t) {
-		if !t.Open() {
-			return nil
-		}
-		return s.postGitHub(ctx, t.ID, e.Body, relay.Event, e.PR.URL)
-	}
-	// Under Report's lock, read again: a side track ending meanwhile
-	// hands its instructions over, and none may be queued after.
+	// Under Report's lock, read again: a track ending meanwhile hands its
+	// instructions over or drops them, and none may be queued after.
 	s.reporting.Lock()
 	defer s.reporting.Unlock()
 	now, err := s.Store.Track(ctx, t.ID)
@@ -61,6 +54,9 @@ func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) err
 		return err
 	}
 	t = now
+	if e.PR.Attached() || !side.Is(t) {
+		return s.tellOwn(ctx, t, e)
+	}
 	// What waits about an earlier event of its kind, under the policy
 	// then, gives way to what this one's says now.
 	if err := s.Store.DropInstructions(ctx, e.PR.URL, instructionKinds(e.Kind)...); err != nil {
@@ -78,10 +74,7 @@ func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) err
 	case errors.Is(err, store.ErrNotFound) || err == nil && !main.Open():
 		// No main track to decide: an open side track hears it, as any
 		// track.
-		if !t.Open() {
-			return nil
-		}
-		return s.postGitHub(ctx, t.ID, e.Body, relay.Event, e.PR.URL)
+		return s.tellOwn(ctx, t, e)
 	case err != nil:
 		return err
 	}
@@ -100,7 +93,7 @@ func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) err
 	}
 	switch policy {
 	case settings.PolicyAuto:
-		body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies())
+		body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies(), true)
 		if !ok {
 			break
 		}
@@ -116,6 +109,56 @@ func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) err
 	}
 	// The main track decides: the event wakes its agent.
 	return s.postGitHub(ctx, main.ID, named, relay.Event, e.PR.URL)
+}
+
+// tellOwn tells open track t of e, on a PR it has no main track to
+// decide about: a track that isn't a side track, a side track whose main
+// track is gone, or a PR it only watches. Its agent hears it as an event,
+// which wakes it and which it decides on itself. Comments on its own PR
+// are the exception under the auto policy: Tracks types it the
+// instruction to work through them, once its agent is free (a side track
+// would have its main track told, and reports to it), and the event is a
+// notice, which wakes no one a second time. The other policies keep the
+// event: there's no main track to decide or to ask the user.
+func (s *Service) tellOwn(ctx context.Context, t track.Track, e ghEvent) error {
+	if !t.Open() {
+		return nil
+	}
+	if e.Kind == settings.EventReviewThreads && !e.PR.Attached() {
+		// What waits about an earlier count, under the policy then, gives
+		// way to what this one's says now.
+		if err := s.Store.DropInstructions(ctx, e.PR.URL, instructionKinds(e.Kind)...); err != nil {
+			return err
+		}
+		if gh, err := s.githubSettings(); err == nil && gh.Policy(e.Kind) == settings.PolicyAuto {
+			if body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies(), false); ok {
+				if err := s.instruct(ctx, t.ID, e.Kind, e.PR.URL, body); err != nil {
+					return err
+				}
+				return s.postGitHub(ctx, t.ID, e.Body+" Tracks tells your agent to handle it, once it's free.", relay.Notice, e.PR.URL)
+			}
+		}
+	}
+	return s.postGitHub(ctx, t.ID, e.Body, relay.Event, e.PR.URL)
+}
+
+// dropOwnComments drops the instructions about comments that still wait
+// for track t's agent, which has ended: resumed, it would be told of
+// comments that may have been answered since. The next count that rises
+// tells it of new ones.
+func (s *Service) dropOwnComments(ctx context.Context, t track.Track) error {
+	waiting, err := s.Store.WaitingInstructions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, in := range waiting {
+		if in.TrackID == t.ID && in.Kind == settings.EventReviewThreads {
+			if err := s.Store.DropInstruction(ctx, in.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // githubSettings is Settings → GitHub as the user set it.
@@ -135,9 +178,10 @@ func (s *Service) asksBeforeHumanReplies() bool {
 	return err != nil || g.AsksBeforeHumanReplies()
 }
 
-// sideInstruction is what Tracks types into side track t's agent for
-// e, ask as actions.Prompt's; false for an event it has no prompt for.
-func sideInstruction(t track.Track, e ghEvent, ask bool) (string, bool) {
+// sideInstruction is what Tracks types into track t's agent for e, ask
+// as actions.Prompt's; report says t has a main track to report the
+// comments' outcome to. False for an event it has no prompt for.
+func sideInstruction(t track.Track, e ghEvent, ask, report bool) (string, bool) {
 	pr := fmt.Sprintf("%s#%d", e.PR.Repo, e.PR.Number)
 	h := e.PR.Health
 	switch e.Kind {
@@ -150,7 +194,7 @@ func sideInstruction(t track.Track, e ghEvent, ask bool) (string, bool) {
 		}
 		return actions.SideCIFailed(pr, head, failing(h.Failing)), true
 	case settings.EventReviewThreads:
-		return actions.SideThreads(t.Engine, pr, e.PR.URL, e.Threads, ask)
+		return actions.SideThreads(t.Engine, pr, e.PR.URL, e.Threads, ask, report)
 	}
 	return "", false
 }
