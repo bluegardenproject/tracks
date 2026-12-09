@@ -1,8 +1,9 @@
 # Software factory
 
-**Status:** planning (2026-12-09). Nothing here is decided yet; the order
-below is a proposal. Builds on trains.md's Phase 3 (autonomous side
-tracks) and protocol.md's plugin trains.
+**Status:** planning (2026-12-09). Step 1 of the order below is built;
+nothing else here is decided yet, and the order is a proposal. Builds on
+trains.md's Phase 3 (autonomous side tracks) and protocol.md's plugin
+trains.
 
 ## Goal
 
@@ -37,7 +38,7 @@ stays the user's (or a merge plan's they approved).
 | What happened | Who acted | What would let the main track handle it |
 |---|---|---|
 | A plugin train stopped on Claude's trust question for its plugin folder, on every train | the user, in the train's pane | fixed: read rules instead of `--add-dir` (#355) |
-| A plugin train sat on that question for 10 minutes and nobody heard of it | nobody | step 1: trains' states wake the main track, as side tracks' do |
+| A plugin train sat on that question for 10 minutes and nobody heard of it | nobody | fixed: step 1, trains' states wake the main track, as side tracks' do |
 | A side track's agent was marked exited by a test leaking into the real tmux; its relay pointers stopped | the user noticed, the main track restarted it | fixed (#350); step 1 also makes a stale state visible |
 | Review comments on PRs waited for the user's OK to reply to people | the user | in progress: comments handled on their own, a report to the main track (Settings → GitHub, `review_threads: auto`) |
 | The main track waited for CI with `gh pr checks --watch`, blocking its turn | the main track | step 2 (built): checks passing is an event too |
@@ -47,11 +48,15 @@ stays the user's (or a merge plan's they approved).
 
 ## Order (proposal)
 
-1. **Trains' states wake the main track.** A plugin train (or a side
-   track's train) that waits on a prompt, exits without a report, or
-   errors sends @tracks → @track an event, once per episode, after about
-   a minute, as side tracks' states do. The main track ends and restarts
-   it, or asks the user when the prompt is theirs.
+1. **Trains' states wake the main track.** *Built.* A plugin train (on a
+   track or a side track) that waits on a prompt or exits without a
+   report sends @tracks → @track an event, once per episode, a waiting
+   one after about a minute, as side tracks' states do (both through
+   `episode/`). The track ends it and starts another, or asks the user
+   when the prompt is theirs. Left for later: a restart of a train (its
+   token and prompt are made as it starts), an exit code for a train
+   (tmux's pane status isn't read, so a failed exit shows as exited), and
+   the reviewer's own states, which don't reach its track yet.
 2. **Checks passing is an event** (built). A PR whose checks pass on a
    head commit they weren't passing on (a push, or a failure fixed) tells
    its track: @github posts "CI passed on PR acme/api#231 (0123abc)." once

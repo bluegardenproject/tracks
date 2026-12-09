@@ -16,11 +16,11 @@ import (
 	"github.com/bluegardenproject/tracks/internal/actions"
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/decision"
+	"github.com/bluegardenproject/tracks/internal/episode"
 	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/procs"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
-	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/tmux"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -267,10 +267,13 @@ type Service struct {
 	// reporting keeps one Report reading and writing a state at a time.
 	reporting sync.Mutex
 	// episodes are the open side tracks' statuses since they last
-	// changed, and whether their main tracks heard of them; episodeMu
-	// guards them.
-	episodeMu sync.Mutex
-	episodes  map[string]side.Episode
+	// changed, and whether their main tracks heard of them; trainEpisodes
+	// the open plugin trains', by run, and trainsWatched when the first
+	// pass read them. episodeMu guards them.
+	episodeMu     sync.Mutex
+	episodes      map[string]episode.Episode
+	trainEpisodes map[string]episode.Episode
+	trainsWatched time.Time
 	// siblingMu keeps one side track's message to another counting and
 	// adding at a time, so a pair never passes its limit.
 	siblingMu sync.Mutex

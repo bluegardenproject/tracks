@@ -251,6 +251,19 @@ other notices it goes even while the track is on screen, since the
 overlay isn't, and the notifier's quiet time per track doesn't hold it
 back. They open the overlay to answer.
 
+**The track hears of a plugin train that needs someone** (the Software
+factory's step 1, factory.md), as it does of a side track (Phase 2,
+below): an event from `@tracks` to `@track`, once per episode, that wakes
+its agent. A train that exited without a report (`agent exited`) is told
+at once; one waiting on the user (`action required`) once it has waited
+about a minute. The event says what the track can do: end it
+(`tracks train end <name>`) and start another (`tracks train start`), or,
+for a prompt, tell the user. There's no restart of a train: its token and
+prompt are made as it starts. Nothing is told of a train that reported
+(`done`) or was ended, and the reviewer's own states aren't told yet: its
+track waits on `tracks review`. The logic, `episode/`, is a side track's
+too.
+
 ### The overlay
 
 A click on a train's name opens it over the track: `tracks train show
@@ -643,6 +656,8 @@ own. "Side track" is always two words: "sidetracked" means something else.
   its agent, once each time: as its agent exits (exited or error), and
   once it has waited about a minute for an answer in its window (action
   required, outcome `needs-input`), which only the user can give there.
+  A plugin train's states are told to its track the same way, with the
+  same code (`episode/`; see Status).
 - **No nesting**: a side track starts no side tracks of its own.
 
 ### Pull requests
