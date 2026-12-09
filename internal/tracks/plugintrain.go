@@ -171,7 +171,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		pr = &resolved
 	}
 	var realGH string
-	if kind.Git != "" {
+	if kind.Git != "" || strings.TrimSpace(req.PR) != "" {
 		if err := s.checkGitVersion(ctx); err != nil {
 			return TrainStarted{}, err
 		}

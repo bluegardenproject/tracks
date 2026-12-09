@@ -114,21 +114,36 @@ func (c *PrimaryRepoClient) AddWorktreeDetached(ctx context.Context, path, start
 	return err
 }
 
-// AddWorktreeDetachedPlain is AddWorktreeDetached for code that isn't the
-// user's: symlinks are checked out as plain files holding their target
-// text (core.symlinks=false), so a link committed to point at a file
-// outside the worktree can't be followed when something reads the
-// worktree. It runs:
+// emptyTree is git's empty tree, which as the attribute source leaves a
+// checkout with no attributes to pick a filter by.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// AddWorktreeDetachedUntrusted is AddWorktreeDetached for code that isn't
+// the user's, which the checkout itself must not give anything to run:
+//   - symlinks are checked out as plain files holding their target text
+//     (core.symlinks=false), so a link committed to point outside the
+//     worktree can't be followed when something reads it;
+//   - no hook runs (core.hooksPath=/dev/null: a repo that keeps its hooks
+//     in the tree, as husky does, would run the pull request's own) and
+//     no file system monitor does;
+//   - the attributes come from the empty tree (--attr-source, git 2.40),
+//     so the pull request's .gitattributes can't name a smudge filter.
 //
-//	git -c core.symlinks=false worktree add --detach -- <path> <start>
-func (c *PrimaryRepoClient) AddWorktreeDetachedPlain(ctx context.Context, path, start string) error {
+// It runs:
+//
+//	git --attr-source=<empty tree> -c core.symlinks=false -c core.hooksPath=/dev/null
+//	    -c core.fsmonitor=false -c core.attributesFile=/dev/null
+//	    worktree add --detach -- <path> <start>
+func (c *PrimaryRepoClient) AddWorktreeDetachedUntrusted(ctx context.Context, path, start string) error {
 	if path == "" || start == "" {
-		return errors.New("AddWorktreeDetachedPlain: path/start required")
+		return errors.New("AddWorktreeDetachedUntrusted: path/start required")
 	}
 	if strings.HasPrefix(start, "-") {
-		return fmt.Errorf("AddWorktreeDetachedPlain: invalid start %q", start)
+		return fmt.Errorf("AddWorktreeDetachedUntrusted: invalid start %q", start)
 	}
-	_, _, err := c.Runner.Run(ctx, "-c", "core.symlinks=false", "worktree", "add", "--detach", "--", path, start)
+	_, _, err := c.Runner.Run(ctx, "--attr-source="+emptyTree,
+		"-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.attributesFile=/dev/null",
+		"worktree", "add", "--detach", "--", path, start)
 	return err
 }
 
