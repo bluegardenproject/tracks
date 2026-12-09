@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.22.1](https://github.com/bluegardenproject/tracks/compare/v3.22.0...v3.22.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **plugins:** let Claude plugin trains read their folder without a trust prompt ([db692be](https://github.com/bluegardenproject/tracks/commit/db692be89229dac9eb85e18cdc1b6ed0b026c206))
+
+
+### Code Refactoring
+
+* **plugins:** let ReadRules clean and dedupe the plugin folders ([8477f96](https://github.com/bluegardenproject/tracks/commit/8477f962e811f088c2011607e5795aa3f412469e))
+
 ## [3.22.0](https://github.com/bluegardenproject/tracks/compare/v3.21.0...v3.22.0) (2026-12-08)
 
 
