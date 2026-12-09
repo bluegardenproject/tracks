@@ -25,7 +25,7 @@ stays the user's (or a merge plan's they approved).
 | Relay | trains.md | tracks, side tracks and trains talk; reports, questions, events |
 | Side tracks | trains.md, Phase 2 | the main track starts writers in their own worktrees, each with a review and a PR |
 | Side tracks' states as events | Phase 3 step 1 | a side track that waits, exits or errors wakes the main track; `tracks side restart` |
-| GitHub's events | Phase 3 step 2, Settings → GitHub | merges, conflicts, failed CI and review threads reach the main track or the side track, by policy |
+| GitHub's events | Phase 3 step 2, Settings → GitHub | merges, conflicts, failed and passing CI, and review threads reach the main track or the side track, by policy (passing CI always the main track) |
 | Decision inbox | Phase 3 step 3 | the main track asks the user in the Relay Station, not in its chat |
 | Merge plans | Phase 3 step 4 | an ordered list of PRs the user approves once; Tracks merges them |
 | Checks Tracks runs | Phase 3 step 5 | a repo's tests run outside the agent's sandbox |
@@ -40,7 +40,7 @@ stays the user's (or a merge plan's they approved).
 | A plugin train sat on that question for 10 minutes and nobody heard of it | nobody | step 1: trains' states wake the main track, as side tracks' do |
 | A side track's agent was marked exited by a test leaking into the real tmux; its relay pointers stopped | the user noticed, the main track restarted it | fixed (#350); step 1 also makes a stale state visible |
 | Review comments on PRs waited for the user's OK to reply to people | the user | in progress: comments handled on their own, a report to the main track (Settings → GitHub, `review_threads: auto`) |
-| The main track waited for CI with `gh pr checks --watch`, blocking its turn | the main track | step 2: checks passing is an event too |
+| The main track waited for CI with `gh pr checks --watch`, blocking its turn | the main track | step 2 (built): checks passing is an event too |
 | A side track couldn't run a live check (a real agent CLI, a real browser) | the main track did it | step 4: the main track's checklist says which checks are its own |
 | "Is it done?" was put together by hand from side tracks, PRs and CI | the main track | step 3: a task groups them and ends with one report |
 | Installing a plugin needs the user's terminal | the user | stays: approving code that runs as the user is theirs |
@@ -52,11 +52,20 @@ stays the user's (or a merge plan's they approved).
    errors sends @tracks → @track an event, once per episode, after about
    a minute, as side tracks' states do. The main track ends and restarts
    it, or asks the user when the prompt is theirs.
-2. **Checks passing is an event.** Today only failed CI is one. A PR whose
-   checks pass after a push tells its track (a side track's goes to its
-   main track), so the main track marks it ready without polling. With
-   `review_threads: auto` this closes the PR loop: review, comments, CI,
-   ready.
+2. **Checks passing is an event** (built). A PR whose checks pass on a
+   head commit they weren't passing on (a push, or a failure fixed) tells
+   its track: @github posts "CI passed on PR acme/api#231 (0123abc)." once
+   per such change, so the main track marks the PR ready without polling.
+   - Routed as merged and closed are, not by policy: a side track's goes
+     to its main track as an event, which wakes it; a track without a
+     main track hears it itself. It's information, not a task, so there's
+     no setting in Settings → GitHub and nothing is typed into the side
+     track.
+   - Drafts too. Several checks count as passing only when Health says
+     they all do. A PR first seen already passing, merged or closed has
+     none.
+   - With `review_threads: auto` this closes the PR loop: review,
+     comments, CI, ready.
 3. **Tasks.** The main track opens a task when the user hands one over:
    a title, the agreed description, and the side tracks, trains and PRs
    started for it. The Relay Station shows a task's state; when its last

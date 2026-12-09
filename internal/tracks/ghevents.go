@@ -16,24 +16,28 @@ import (
 const maxFailing = 5
 
 // ghEvent is one of @github's events on PR: Kind is a settings.Event*
-// for those a policy is set for, eventMerged or eventClosed; Body says
-// it. Threads counts a review threads event's open threads.
+// for those a policy is set for, or eventMerged, eventClosed or
+// eventCIPassed; Body says it. Threads counts a review threads event's open threads.
 type ghEvent struct {
 	Kind, Body string
 	PR         track.PR
 	Threads    int
 }
 
-// The events no policy is set for: the main track decides.
+// The events no policy is set for: the main track decides. CI passing
+// is information for it, not a task for a side track.
 const (
-	eventMerged = "merged"
-	eventClosed = "closed"
+	eventMerged   = "merged"
+	eventClosed   = "closed"
+	eventCIPassed = "ci_passed"
 )
 
 // prEvents are @github's events on pr, which was in state was with
 // health before: it merged or closed, has conflicts with its base, or
-// its checks failed on a commit they hadn't failed on. A PR first seen
-// already merged or closed has none.
+// its checks failed on a commit they hadn't failed on, or passed on a
+// commit they hadn't passed on, a new push or a failure fixed. A PR
+// first seen already merged or closed has none, nor one first seen
+// already passing.
 func prEvents(pr track.PR, was track.PRState, before track.Health) []ghEvent {
 	name := prName(pr)
 	base := baseOf(pr)
@@ -54,6 +58,10 @@ func prEvents(pr track.PR, was track.PRState, before track.Health) []ghEvent {
 	if h.Checks == track.ChecksFailing && (before.Checks != track.ChecksFailing || before.Head != h.Head) {
 		events = append(events, ghEvent{Kind: settings.EventCIFailed, PR: pr,
 			Body: "CI failed on " + name + onCommit(h.Head) + ": " + failing(h.Failing) + "."})
+	}
+	// Never read before is no head: a PR first seen passing is no news.
+	if h.Checks == track.ChecksPassing && before.Head != "" && (before.Checks != track.ChecksPassing || before.Head != h.Head) {
+		events = append(events, ghEvent{Kind: eventCIPassed, PR: pr, Body: "CI passed on " + name + passedCommit(h.Head) + "."})
 	}
 	return events
 }
@@ -96,6 +104,14 @@ func (s *Service) postGitHub(ctx context.Context, id, body string, kind relay.Ki
 }
 
 func prName(pr track.PR) string { return fmt.Sprintf("PR %s#%d", pr.Repo, pr.Number) }
+
+// passedCommit is the commit a passing event names, in parentheses.
+func passedCommit(head string) string {
+	if len(head) < 7 {
+		return ""
+	}
+	return " (" + gitHubText(head[:7]) + ")"
+}
 
 func onCommit(head string) string {
 	if len(head) < 7 {

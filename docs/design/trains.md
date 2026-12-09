@@ -815,6 +815,16 @@ track's policy has Tracks tell it (built, step 4).
   `ask` as a notice, and Tracks has its agent ask the user. Merged and
   closed aren't a setting: the main track decides (restack the next side
   track, promote, tell the user).
+- **CI passed** is such an event too, and no setting: when a PR's checks
+  become passing on a head commit they weren't passing on (a push, a
+  failure fixed), `@github` posts "CI passed on PR acme/api#231
+  (0123abc)." once, for drafts too. It goes to the main track as an
+  event, which wakes its agent: it's what lets the main track mark the PR
+  ready or merge by plan without polling `gh pr checks`. It's
+  information, not a task, so the side track is told nothing, and no
+  policy could make it one. A track without a main track hears it
+  itself. A PR first seen already passing, or merged or closed, has none
+  (built; factory.md, step 2).
 - **Tracks types the instructions** into the agent, as the Signals'
   PR comments button does: the user's authority, not a relay message
   (which stays data, never instructions). They're Tracks' own words,
