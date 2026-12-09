@@ -43,6 +43,7 @@ func (f *fakePRGitHub) ReviewPR(context.Context, track.PR) (review.PR, string, [
 	return review.PR{}, "", nil, nil
 }
 func (f *fakePRGitHub) PRTitle(context.Context, track.PR) (string, error) { return "", nil }
+func (f *fakePRGitHub) PRBase(context.Context, track.PR) (string, error)  { return "", nil }
 func (f *fakePRGitHub) PRComment(_ context.Context, _ track.PR, body string) (string, error) {
 	f.commentBody = body
 	return "https://github.com/acme/api/pull/7#issuecomment-1", nil

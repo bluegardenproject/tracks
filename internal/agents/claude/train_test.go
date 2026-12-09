@@ -161,7 +161,7 @@ func TestMCPToolLimits(t *testing.T) {
 }
 
 func TestTrainLine(t *testing.T) {
-	cmd := string(TrainLine("claude", "sonnet", "/tmp/settings.json", "/tmp/mcp.json", "/tmp/brief.md", "investigate errors", "read", []string{"mcp__claude_ai_Slack", "mcp__figma"}))
+	cmd := string(TrainLine("claude", "sonnet", "/tmp/settings.json", "/tmp/mcp.json", "/tmp/brief.md", "investigate errors", "read", false, []string{"mcp__claude_ai_Slack", "mcp__figma"}))
 	for _, want := range []string{
 		"'claude'",
 		"'investigate errors'",
@@ -185,5 +185,21 @@ func TestTrainLine(t *testing.T) {
 	}
 	if strings.Contains(cmd, "--permission-mode 'plan'") {
 		t.Errorf("TrainLine must not use plan mode:\n%s", cmd)
+	}
+}
+
+func TestTrainLineWithAShell(t *testing.T) {
+	cmd := string(TrainLine("claude", "sonnet", "/tmp/settings.json", "/tmp/mcp.json", "/tmp/brief.md", "review", "read", true, []string{"mcp__figma"}))
+	for _, want := range []string{
+		"--tools 'Read,Grep,Glob,ToolSearch,Bash'",
+		"--disallowedTools 'Edit,Write,NotebookEdit,ExitPlanMode,mcp__figma'",
+		"--permission-mode 'default'",
+	} {
+		if !strings.Contains(cmd, want) {
+			t.Errorf("TrainLine with a shell missing %q:\n%s", want, cmd)
+		}
+	}
+	if strings.Contains(cmd, "Bash,ExitPlanMode") {
+		t.Errorf("Bash is still denied:\n%s", cmd)
 	}
 }

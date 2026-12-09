@@ -344,7 +344,7 @@ func (s *Service) dropReview(ctx context.Context, id, why string) error {
 		if err := s.leftNotice(ctx, id, st.Dir, why); err != nil {
 			return err
 		}
-		if err := os.RemoveAll(st.Dir); err != nil {
+		if err := s.removeTrainFolder(ctx, st.Dir); err != nil {
 			return err
 		}
 	}

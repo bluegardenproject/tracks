@@ -129,6 +129,16 @@ only the servers it names. To limit it to some of a server's tools, write
 approve the list, and the train's other calls to that server are refused,
 though the model still sees those tools.
 
+A read-only train can also read git (`git: read`, protocol 1.5): it gets a shell
+that accepts only plain read commands (`git log`, `diff`, `show`, `blame`,
+`grep`, …) and refuses everything else, with a reason. `git: pr` adds GitHub's
+pull request reads (`gh pr view`, `gh pr diff`, `gh pr checks`, `gh api` GET)
+through your `gh` login; the approval says so. Start such a train on a pull
+request with `tracks train start --pr <url>` (or `train_start`'s `pr`): it runs
+in a detached worktree of the pull request's head, with the base fetched, which
+is removed when the train ends. The repo must be on the Repositories tab. Claude
+only, and git 2.40 or newer.
+
 A plugin repo's CI can run just the checker. Each release carries
 `tracks-plugin-check-<os>-<arch>`, a small program with the same arguments and
 output, and the repo has a GitHub Action around it: it downloads the checker

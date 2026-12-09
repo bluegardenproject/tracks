@@ -32,7 +32,7 @@ func newTrainCmd() *cobra.Command {
 }
 
 func newTrainStartCmd() *cobra.Command {
-	var task, taskFile, title string
+	var task, taskFile, title, pr string
 	cmd := &cobra.Command{
 		Use:   "start <plugin>/<train>",
 		Short: "start a plugin train on this track",
@@ -50,7 +50,7 @@ func newTrainStartCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			started, err := client.TrainStart(c.Context(), id, args[0], body, title)
+			started, err := client.TrainStart(c.Context(), id, args[0], body, title, pr)
 			if err != nil {
 				return err
 			}
@@ -60,6 +60,7 @@ func newTrainStartCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&task, "task", "", "the train's task")
 	cmd.Flags().StringVar(&taskFile, "task-file", "", "read the task from a file, - for stdin")
+	cmd.Flags().StringVar(&pr, "pr", "", "a GitHub pull request link: the train runs in a checkout of its head, with its base fetched, whoever's it is (its repo must be on the Repositories tab)")
 	cmd.Flags().StringVar(&title, "title", "", "a short name for what this train is for, with the ticket key when there is one (up to 60 characters); the train's handle is made from it")
 	return cmd
 }

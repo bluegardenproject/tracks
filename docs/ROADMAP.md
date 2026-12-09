@@ -27,7 +27,8 @@ the v2.0.0 release; git history keeps them.
   (relay, proxy, panes, checks, merge plans, PRs), the envelope's `outcome`
   and `refs`, the plugin store and manifest, the Plugins tab, settings with
   descriptions, `tracks plugin check` and the manifest's JSON Schema, and
-  plugin trains: `train_start`, read-only, `requires_mcp`, Claude only.
+  plugin trains: `train_start`, read-only, `requires_mcp`, read-only git and
+  a pull request to review (protocol 1.5), Claude only.
   The order is in protocol.md, "Order".
   - **In progress:** plugin train follow-ups (a `message` relay kind wakes
     an idle plugin train); passing an agent's first prompt through a file

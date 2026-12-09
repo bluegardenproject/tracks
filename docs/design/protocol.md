@@ -60,7 +60,7 @@ programmable messages are still ideas. Built on the relay and the trains of
 A plugin is a folder with a `plugin.yaml`:
 
 ```yaml
-protocol: 1.4                   # Tracks refuses another major, warns on a newer minor
+protocol: 1.5                   # Tracks refuses another major, warns on a newer minor
 name: acme-planning
 display_name: Acme Planning     # optional, protocol 1.3
 engines: [claude, cursor]       # for engine assets; omitted means both
@@ -82,6 +82,7 @@ components:
     name: research
     lifecycle: one-shot         # or long-running
     permissions: read           # read | commands | write (write only as a side track)
+    git: read                   # protocol 1.5: read | pr; read-only git (and gh), below
     hosts: ["*.atlassian.net"]
     brief: briefs/research.md
     mcp: [servers/jira]         # its own MCP servers, through the gateway
@@ -164,6 +165,187 @@ to hide. Checked with a real `claude -p` run against a throwaway MCP
 server: the refused tool never reached it. Tracks doesn't check that a
 listed tool exists: it can't know a connector's tools offline, so a
 misspelt name is a tool the train can't call.
+
+### Read-only git for a train (protocol 1.5)
+
+A `permissions: read` train has Read, Grep and Glob and no shell, so it
+can't see a diff, and it runs in its track's first repo, so a train
+started from a track on another repo sees the wrong code. Protocol 1.5
+gives it read-only git, and a pull request to look at.
+
+**Manifest.** A train component may say `git:` (a track type may not, and
+it needs `permissions: read`; a `commands` or `write` train has a shell
+already):
+
+| `git` | The train may run |
+|---|---|
+| (none) | no shell, as today |
+| `read` | the read-only git commands below, on the files on disk and the repo's history, nothing else |
+| `pr` | `read`, and GitHub's read commands for pull requests, through the user's own `gh` login |
+
+`gh` is its own level because it leaves the machine and reads whatever the
+user's login can, which the approval screen must say. `pr` includes `read`.
+`tracks plugin check` refuses `git` on a track component, with another
+permission, with another value, or in a manifest older than 1.5; the JSON
+Schema gets the enum. The approval text says it: `git: read-only (log,
+diff, show, …)`, or `git: read-only, and pull request reads through your
+gh login`. It is part of the approval, ranked none < `read` < `pr`: a
+raised level is reported as widening (`research: git pr, was read`). An
+approval stored before 1.5 has none, and still matches.
+
+**Enforcement.** The train gets Bash (`--tools` adds it, and it leaves
+`--disallowedTools`), and a second `PreToolUse` hook, matcher `Bash`,
+decides every call: `tracks hook --git-gate <file>`, the MCP gate's
+sibling, reading a file of the train's folder (the level, the GitHub repos
+it may name). Its reply is `allow` or `deny` with a reason that says what
+to do instead, never a prompt, which would stall a hidden pane. A gate
+that can't read its file or the call's input denies. The gate doesn't
+trust the shell: it reads the command itself, and refuses what it can't
+read exactly as the shell would.
+
+- **Plain commands only.** At most 4 KB, one line, then words. A word is
+  unquoted from `A-Za-z0-9 _ . / : @ % + = , ~ -` (`~` only after another
+  character, and no word starts with `=`), or single-quoted (any
+  character but `'` and control characters). Everything else is
+  refused wherever it stands: `; & | < > ( ) { } $ ! # * ? [ ] "`, the
+  backtick, the backslash, newline and control characters. So no compound command,
+  pipe, redirect, substitution, expansion, glob, comment or here-document;
+  `HEAD^` is written `'HEAD^'`. Why: a shell would run what the gate
+  never read.
+- **The first word is `git` or `gh`**, not a path, not `env`, not an
+  assignment: no `GIT_*` in front. The second word is the subcommand: no
+  `-c`, `-C`, `--git-dir`, `--work-tree`, `--exec-path`, `--paginate`
+  before it, which is where `git -c core.pager=…` and `core.fsmonitor`
+  run code.
+- **Subcommands (`read`):** `diff diff-tree log show blame grep ls-files
+  ls-tree cat-file rev-parse rev-list merge-base status`. Everything else
+  is refused: fetch, pull, checkout, switch, reset, commit, push, config,
+  branch, tag, stash, apply, am, rebase, clean, gc, worktree, submodule,
+  remote, bisect, `archive` (writes a file), `difftool` and `mergetool`
+  (run programs).
+- **Flags are an exact list, per subcommand, never a blocklist**, because
+  git accepts any unambiguous abbreviation of a long flag (`--ext` is
+  `--ext-diff`, `--out` is `--output`): a flag not on the list is refused,
+  so an abbreviation of a bad one is too. Attached values only
+  (`--max-count=5`, `-U3`); a separate word is a revision or a path, and
+  every word starting with `-` is checked. After a `--` words are paths.
+  - Shared by diff, diff-tree, log, show: the flags that choose how a
+    diff reads (`-p`, `--stat`, `--name-only`, `-w`, `-M`, `-U<n>`,
+    `--word-diff`, `--color[=]`, …), plus `--no-ext-diff` and
+    `--no-textconv`. Also diff: `--cached --staged --merge-base`. Also log,
+    show, rev-list: how a commit reads and what log walks (`--oneline`,
+    `--format=`, `-n<n>`, `--since=`, `--author=`, `--grep=`,
+    `--first-parent`, `-S`, `-G`, `-L`, …). blame, grep, ls-files, ls-tree,
+    cat-file, rev-parse, merge-base and status each have a short list of
+    their own (the lists are in `internal/gitgate/git.go`).
+  - Refused on purpose, among what the lists leave out: `--ext-diff`,
+    `--textconv`, `--filters` (run configured programs), `--output=` (writes
+    a file), `-O` and `--open-files-in-pager` (a pager is a program),
+    `--no-index`, `--contents`, `--ignore-revs-file`, `-f` of grep, `-x`,
+    `-X`, `--exclude-from` (read files outside the repo), `--upload-pack`,
+    `--receive-pack`, `--exec`, `--recurse-submodules`, `--batch*`,
+    `--git-dir`, `--work-tree`, `--config*`. A path or revision word that
+    is absolute or has `..` is refused too: git would read it as a file
+    outside the repo (`git diff` of two paths is `--no-index`).
+  - **diff drivers are switched off by the gate.** `diff.external` and
+    `diff.<name>.textconv` run a program the repo's config names, and no
+    environment variable can disable them. So for diff, diff-tree, log and
+    show the gate adds `--no-ext-diff --no-textconv` after the subcommand,
+    in the call's `updatedInput` (the hook's reply carries the whole input
+    with the new command; a call that already has them is unchanged). This
+    rests on Claude Code applying `updatedInput` of a PreToolUse hook: it
+    is in the version this was built against (2.1.340, found in its
+    binary; a live run of it is still to do). A test covers the gate's
+    reply. If a Claude Code version stopped applying `updatedInput`, the
+    original command would run, and `diff.external` would be the one
+    driver the environment doesn't hold; the fallback is to refuse these
+    four subcommands unless the call carries the two flags itself.
+- **`gh` (`pr`)** only these, flags exact as above: `gh pr view <pr>
+  [--comments] [--json <fields>]`, `gh pr diff <pr> [--name-only]
+  [--patch]`, `gh pr checks <pr>`, `gh pr list [--state= --limit= --json
+  --search= --author=]`, and `gh api <endpoint>` with GET only: no `-X`,
+  `--method`, `-f`, `-F`, `--field`, `--raw-field`, `--input` (each makes it
+  a write), `-H` (a header can change what a call does), `--hostname`; the
+  endpoint is `repos/<owner>/<name>/<pulls|issues|commits|compare|check-runs|
+  check-suites|statuses|contents|git>/…`, so no `graphql`, `user`,
+  notifications or other part of the account. `--jq`, `--paginate` and
+  `--template` are fine: they run in `gh` itself, on what it read.
+  `<pr>` is a number (the repo of the train's folder), a pull request URL
+  or `-R <owner>/<name>`; the repos must be among those the train may name:
+  the pull request's repo when the train was started with one, and the
+  origins of its track's repos. `gh auth`, `gh pr checkout`, `gh pr
+  comment`, `merge`, `review`, `close`, `edit`, `ready` and every other
+  `gh` command are refused.
+- **The pane's environment**: before `claude`, the train's command unsets
+  every `GIT_*` it inherited and `GH_REPO`, and sets
+  `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_SYSTEM=/dev/null`,
+  `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`,
+  `GIT_PAGER=cat`, `GIT_PAGER_IN_USE=1`, `GH_PROMPT_DISABLED=1`,
+  `GH_PAGER=cat` and `GH_NO_UPDATE_NOTIFIER=1`, so a global diff driver,
+  hook path or pager of the user's never runs on a pull request's files.
+  The repo's own `.git/config` stays, which the user wrote and a train
+  can't change (`config` is refused), and a pull request's files can
+  name programs in it through `.gitattributes`. These are closed in the
+  environment, where they beat the repo's config:
+  - `GIT_ATTR_SOURCE=<the empty tree>` reads attributes from a tree with
+    none, so a `.gitattributes` in the pull request can't select a
+    `textconv` or a `filter` driver (clean and smudge run on `status`,
+    `diff` and `blame`). It is from git 2.40: Tracks reads `git --version`
+    when such a train starts and refuses an older one, since an older git
+    would ignore the variable silently.
+  - `GIT_CONFIG_COUNT=8` with `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`:
+    `core.fsmonitor=false` (a program git runs when it reads the index, so
+    on `status` and `diff`), `core.hooksPath=/dev/null`, `core.pager=cat`,
+    `core.attributesFile=/dev/null` and `core.excludesFile=/dev/null` (the
+    user's own files, belt and braces), `log.showSignature=false` (runs
+    gpg per commit), `gc.auto=0` and `maintenance.auto=false` (a read
+    must not start a background run).
+  - `diff.external` is the one key the environment can't turn off (an
+    empty value is an error), which is why the gate adds the flags above.
+  Tests run real git in a repo that configures each of these, and check
+  that none of the programs run in the pane's environment, and that they
+  do without it.
+  So `status` and `blame` stay on the list: with the above, nothing
+  configured in the repo runs for them.
+- A call with `dangerouslyDisableSandbox` set is refused. The MCP gate is
+  unchanged.
+
+**Which code it sees.** `train_start` and `tracks train start` take an
+optional pull request, `pr` (`--pr <url>`): a `github.com` pull request
+link, as `tracks side new --pr` takes. With one, Tracks:
+
+1. finds the repo on the Repositories tab whose origin is the link's
+   `owner/name` (as a Review track does);
+2. fetches `pull/<n>/head` and the PR's base branch (asked of GitHub, as a
+   PR's title is), and adds a detached worktree at the head, in the train's
+   own folder (`trains/<handle>/code/<repo>`), so the base is
+   `origin/<base>` and `git diff origin/<base>...HEAD` is the pull
+   request's change, whoever's it is: fork pull requests too, whose head
+   lives on the base repo's origin;
+3. runs the train there, and says so in its prompt (the link as data, the
+   base, that its working directory is the head);
+4. removes the worktree when the train ends, in the one place that removes
+   its folder (End train, the track's end, a settled PR, a failed start):
+   `git worktree remove --force` through the repo's primary checkout, then
+   the folder. A crash leaves a stale entry, which `git worktree prune` in
+   that repo clears the next time a train starts on it.
+
+A train may take `pr` with any `git` level, `git` unset included: the code
+on disk is its own. Without `pr` it runs where it does today (its track's
+first repo). When the repo isn't on the Repositories tab, the train
+doesn't start: `No repo on the Repositories tab has <owner>/<name> as its
+origin: add it there first.` Tracks doesn't clone one, because that would
+be a choice of where to put the user's code; and a train that thinks it
+reviews a pull request it can't see is worse than none. The same when the
+fetch fails (no access, no such PR), with git's reason.
+
+The folder is new to Claude Code, so its pane may ask whether to trust it,
+shown as `asks to trust the worktree` as for any train. Tracks doesn't edit
+Claude's own config to avoid it; the question is answered once per
+train.
+
+**Claude only**, as plugin trains are today: a train on another engine
+doesn't start, `git` or not.
 
 ### Install, update, trust
 
@@ -506,6 +688,9 @@ across its versions.
      execution with live-loaded manifests/briefs, approval checks on
      start, per-instance train tokens (`agent_tokens.holder`), and
      `requires_mcp` matching/blocking. Track types are next.
+   - Protocol 1.5: `git: read|pr` on train components, the Bash
+     gate and a pull request for `train_start`, as in "Read-only git for a
+     train". Claude only.
 5. On 2 and 4: the gateway for plugins' MCP servers, then context
    providers, then event handlers.
 6. The first plugins, in `tracks-plugins`: the Investigator, the

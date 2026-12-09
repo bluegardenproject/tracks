@@ -3,6 +3,8 @@ package hooks
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/bluegardenproject/tracks/internal/gitgate"
 )
 
 // MCPServer is the name a track's agent knows Tracks' MCP server by.
@@ -14,7 +16,7 @@ const MCPServer = "tracks"
 // and, for Claude, its --mcp-config file; Cursor's server is in the
 // plugin. The reviewer gets Install's hooks only, and no server.
 func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfig string, err error) {
-	return InstallTrain(dir, engine, command, socket, program, nil, nil)
+	return InstallTrain(dir, engine, command, socket, program, nil, nil, nil)
 }
 
 // InstallTrain is InstallAgent for a plugin train. With a gate, Claude
@@ -22,8 +24,10 @@ func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfi
 // PreToolUse hook, whose allowlist is in dir, and a SessionStart hook
 // holds the first turn (MCPWait) until its claude.ai connectors are up.
 // Claude is also allowed the permission rules in readRules, such as the
-// reads of the plugin's folder.
-func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules []string) (hooks, mcpConfig string, err error) {
+// reads of the plugin's folder. With a git policy, Claude also gets a
+// PreToolUse hook that decides every Bash call (see gitgate), whose
+// policy is in dir.
+func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules []string, git *gitgate.Policy) (hooks, mcpConfig string, err error) {
 	allow := []string{"mcp__" + MCPServer}
 	var extra trainHooks
 	if gate != nil && engine == "claude" {
@@ -38,6 +42,12 @@ func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, r
 	}
 	if engine == "claude" {
 		allow = append(allow, readRules...)
+		if git != nil {
+			if err = writeJSON(filepath.Join(dir, gitGateFile), git); err != nil {
+				return "", "", err
+			}
+			extra.git = GitGateCommand(program, dir)
+		}
 	}
 	if hooks, err = install(dir, engine, command, socket, allow, extra); err != nil {
 		return "", "", err

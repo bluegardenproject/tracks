@@ -21,7 +21,7 @@ const File = "plugin.yaml"
 // The protocol version this Tracks speaks.
 const (
 	ProtocolMajor = 1
-	ProtocolMinor = 4
+	ProtocolMinor = 5
 )
 
 // Engines a plugin may name; a manifest without engines is for all of
@@ -112,6 +112,7 @@ type Component struct {
 	// A train's.
 	Lifecycle   string           `yaml:"lifecycle,omitempty"`
 	Permissions string           `yaml:"permissions,omitempty"`
+	Git         string           `yaml:"git,omitempty"` // read-only git, protocol 1.5
 	Hosts       []string         `yaml:"hosts,omitempty"`
 	MCP         []string         `yaml:"mcp,omitempty"` // MCP servers it ships, code
 	RequiresMCP []MCPRequirement `yaml:"requires_mcp,omitempty"`

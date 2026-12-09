@@ -511,7 +511,7 @@ func (s *Service) CloseReviewer(ctx context.Context, id, handle string) (string,
 	if !ok {
 		return t.Name, errors.Join(closeErr, dropErr)
 	}
-	return t.Name, errors.Join(closeErr, dropErr, s.leftNotice(ctx, id, st.Dir, "it was ended"), os.RemoveAll(st.Dir))
+	return t.Name, errors.Join(closeErr, dropErr, s.leftNotice(ctx, id, st.Dir, "it was ended"), s.removeTrainFolder(ctx, st.Dir))
 }
 
 // markReplyRead marks the reviewer's reply, message msg on track id's

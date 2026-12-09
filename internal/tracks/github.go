@@ -28,6 +28,8 @@ type GitHub interface {
 	ReviewPR(ctx context.Context, pr track.PR) (review.PR, string, []string, error)
 	// PRTitle is pr's title.
 	PRTitle(ctx context.Context, pr track.PR) (string, error)
+	// PRBase is the name of the branch pr is to be merged into.
+	PRBase(ctx context.Context, pr track.PR) (string, error)
 	// PRComment posts a watermarked top-level comment on pr and returns
 	// its URL.
 	PRComment(ctx context.Context, pr track.PR, body string) (string, error)

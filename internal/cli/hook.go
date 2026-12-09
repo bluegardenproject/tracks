@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bluegardenproject/tracks/internal/gitgate"
 	"github.com/bluegardenproject/tracks/internal/hooks"
 	"github.com/bluegardenproject/tracks/internal/platform"
 	"github.com/bluegardenproject/tracks/internal/review"
@@ -22,11 +23,11 @@ const hookWait = time.Second
 
 // newHookCmd is what the agents' hooks run. The status hooks never get
 // in the agent's way: they always succeed, answer as if there were no
-// hook, and log what went wrong. A plugin train's two are the exception:
-// --mcp-gate denies the MCP calls its allowlist refuses, and --mcp-wait
-// holds the first turn.
+// hook, and log what went wrong. A plugin train's three are the exception:
+// --mcp-gate denies the MCP calls its allowlist refuses, --git-gate decides
+// its Bash calls, and --mcp-wait holds the first turn.
 func newHookCmd() *cobra.Command {
-	var engine, id, reviewer, replyFile, gateFile string
+	var engine, id, reviewer, replyFile, gateFile, gitGateFile string
 	var answer bool
 	var mcpWait int
 	cmd := &cobra.Command{
@@ -40,6 +41,10 @@ func newHookCmd() *cobra.Command {
 			}
 			if gateFile != "" {
 				runMCPGate(os.Stdin, c.OutOrStdout(), gateFile)
+				return nil
+			}
+			if gitGateFile != "" {
+				runGitGate(os.Stdin, c.OutOrStdout(), gitGateFile)
 				return nil
 			}
 			paths, err := platform.Resolve()
@@ -67,6 +72,7 @@ func newHookCmd() *cobra.Command {
 	cmd.Flags().StringVar(&reviewer, "reviewer", "", "the review run, for the hooks of a track's reviewer")
 	cmd.Flags().StringVar(&replyFile, "reply-file", "", "with --reviewer: a file holding the reviewer's reply")
 	cmd.Flags().StringVar(&gateFile, "mcp-gate", "", "a plugin train's MCP allowlist file: deny every MCP tool call it doesn't allow")
+	cmd.Flags().StringVar(&gitGateFile, "git-gate", "", "a plugin train's git policy file: allow the read-only git commands it names, and deny every other Bash call")
 	cmd.Flags().IntVar(&mcpWait, "mcp-wait", 0, "a plugin train's SessionStart hook: wait this many seconds for its MCP connectors, then continue")
 	cmd.Flags().BoolVar(&answer, "answer", false, "with --reply-file: the reply answers a question, not a review")
 	return cmd
@@ -118,6 +124,21 @@ func runMCPGate(in io.Reader, out io.Writer, gateFile string) {
 		return
 	}
 	fmt.Fprint(out, g.Decide(p))
+}
+
+// runGitGate answers a plugin train's PreToolUse hook for Bash from the
+// policy in policyFile. It fails closed like the MCP gate: a policy or an
+// input it can't read allows nothing.
+func runGitGate(in io.Reader, out io.Writer, policyFile string) {
+	pol, err := hooks.LoadGitPolicy(policyFile)
+	if err != nil {
+		pol = gitgate.Policy{}
+	}
+	p, err := hooks.Read(in)
+	if err != nil {
+		p = hooks.Payload{}
+	}
+	fmt.Fprint(out, hooks.DecideGit(pol, p))
 }
 
 // reviewReplyWait is how long a reviewer's hook waits for the daemon

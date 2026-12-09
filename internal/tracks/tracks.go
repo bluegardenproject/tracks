@@ -204,6 +204,11 @@ type Service struct {
 	Reviewers ReviewerPanes
 	// ListMCP lists an engine's MCP servers; nil calls agents.ListMCP.
 	ListMCP func(ctx context.Context, program string) ([]agents.MCPServer, error)
+	// CheckoutPR adds the detached worktree of a pull request for a
+	// train; nil calls workspace.AddPRCheckout.
+	CheckoutPR func(ctx context.Context, repoPath, dest string, number int, base string, progress func(string)) error
+	// GitVersion is the output of `git --version`; nil runs git.
+	GitVersion func(ctx context.Context) (string, error)
 	// Setups runs the repos' setups; nil runs none.
 	Setups SetupPanes
 	// Servers runs the repos' dev servers; nil runs none.
