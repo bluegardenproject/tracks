@@ -152,6 +152,10 @@ func MCPToolLimits(limits map[string][]string, servers []agents.MCPServer) map[s
 // --add-dir, which makes Claude Code ask whether to trust it on every
 // start; the train's settings allow reading it instead (ReadRules).
 //
+// --setting-sources user keeps a repo's own settings (hooks, env, MCP
+// servers) from loading in a train: its hooks and MCP config come through
+// --settings and --mcp-config, which don't depend on it.
+//
 // With shell, the train also has Bash, for the git commands its PreToolUse
 // hook (internal/gitgate) allows: the hook decides every call, and
 // denies the rest with a reason, so Bash is never left to a prompt.
@@ -159,6 +163,7 @@ func TrainLine(program, model, settingsFile, mcpConfig, brief, promptFile, permi
 	line := agents.NewLine(program)
 	line.PromptArg(promptFile)
 	line.Set("--permission-mode", "default")
+	line.Set("--setting-sources", "user")
 	var disallowed []string
 	if permissions == "read" {
 		tools, shut := "Read,Grep,Glob,ToolSearch", []string{"Edit", "Write", "NotebookEdit", "Bash", "ExitPlanMode"}

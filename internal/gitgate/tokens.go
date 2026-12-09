@@ -78,8 +78,8 @@ func tokenize(command string) ([]word, error) {
 			if !plain(c) {
 				return nil, fmt.Errorf("%q can't stand unquoted", c)
 			}
-			if c == '=' && i == w.start {
-				return nil, errors.New("a word can't start with = unquoted (some shells expand it to a command's path)")
+			if c == '=' && text.Len() == 0 {
+				return nil, errors.New("a word can't start with = (some shells expand it to a command's path, even after an empty quote)")
 			}
 			if c == '~' && (text.Len() == 0 || !wordChar(text.String()[text.Len()-1])) {
 				return nil, errors.New("~ is expanded to a home folder here; quote the word, as in '@~2'")

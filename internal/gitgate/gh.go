@@ -9,25 +9,30 @@ import (
 // ghFlag is a gh flag; value says it takes one, given as the next word,
 // attached with = (long) or right after it (short).
 type ghFlag struct {
-	value bool
-	repo  bool // its value is a repo, owner/name, which must be allowed
+	value  bool
+	repo   bool // its value is a repo, owner/name, which must be allowed
+	strict bool // its value goes into a search: plain characters only
+	jq     bool // its value is a jq program, which may not read the environment
 }
 
 // ghFlags are the flags of each gh command a train may run. Left out on
 // purpose: --web, which opens a browser, --watch, which never ends, and
 // for api every flag that makes it a write (-X, --method, -f, -F, --field,
-// --raw-field, --input), a header (-H) and --hostname.
+// --raw-field, --input), a header (-H), --hostname and --cache (it writes
+// files), and for pr list --search, whose text goes to GitHub's search
+// as it is.
 var ghFlags = map[string]map[string]ghFlag{
-	"pr view":   ghSet("--comments -c --json* --jq* -q* --template* -t* --repo*R"),
+	"pr view":   ghSet("--comments -c --json* --jq*J -q*J --template* -t* --repo*R"),
 	"pr diff":   ghSet("--name-only --patch --color* --repo*R"),
-	"pr checks": ghSet("--required --json* --jq* -q* --template* -t* --repo*R"),
-	"pr list": ghSet("--state* -s* --limit* -L* --json* --jq* -q* --template* -t* --search* -S* --author* -A* " +
-		"--base* -B* --head* -H* --label* -l* --draft -d --repo*R"),
-	"api": ghSet("--jq* -q* --template* -t* --paginate --slurp --cache* --include -i --silent"),
+	"pr checks": ghSet("--required --json* --jq*J -q*J --template* -t* --repo*R"),
+	"pr list": ghSet("--state*S -s*S --limit*S -L*S --json* --jq*J -q*J --template* -t* --author*S -A*S " +
+		"--base*S -B*S --head*S -H*S --label*S -l*S --draft -d --repo*R"),
+	"api": ghSet("--jq*J -q*J --template* -t* --paginate --slurp --include -i --silent"),
 }
 
 // ghSet reads flags: a name alone is a flag, name* one with a value, name*R
-// one whose value is a repo, and names given with a - and a letter in
+// one whose value is a repo, name*S one whose value is plain (it goes into
+// a search), name*J one whose value is a jq program, and names given with a - and a letter in
 // the same list are the same flag's short form.
 func ghSet(s string) map[string]ghFlag {
 	out := map[string]ghFlag{}
@@ -36,6 +41,10 @@ func ghSet(s string) map[string]ghFlag {
 		switch {
 		case strings.HasSuffix(f, "*R"):
 			f, fl = strings.TrimSuffix(f, "*R"), ghFlag{value: true, repo: true}
+		case strings.HasSuffix(f, "*S"):
+			f, fl = strings.TrimSuffix(f, "*S"), ghFlag{value: true, strict: true}
+		case strings.HasSuffix(f, "*J"):
+			f, fl = strings.TrimSuffix(f, "*J"), ghFlag{value: true, jq: true}
 		case strings.HasSuffix(f, "*"):
 			f, fl = strings.TrimSuffix(f, "*"), ghFlag{value: true}
 		}
@@ -52,6 +61,10 @@ func init() {
 		}
 	}
 }
+
+// searchValue is what a flag's value may hold when gh puts it into a
+// search query.
+var searchValue = regexp.MustCompile(`^[A-Za-z0-9._/@-]+$`)
 
 var (
 	prURLRe = regexp.MustCompile(`^(?:https?://)?(?:www\.)?github\.com/([^/]+/[^/]+)/pull/\d+(?:[/?#].*)?$`)
@@ -109,6 +122,12 @@ func (p Policy) checkGH(command string, words []word) Verdict {
 			}
 			i++
 			attached = args[i].text
+		}
+		if f.strict && !searchValue.MatchString(attached) {
+			return deny("gh %s %s takes a plain value (letters, digits, . _ / @ -): it goes into a search, where anything else could widen it to other repos.", key, name)
+		}
+		if f.jq && strings.Contains(strings.ToLower(attached), "env") {
+			return deny("gh %s %s: a jq program naming env or $ENV could read the environment, and is refused; leave it out.", key, name)
 		}
 		if f.repo && !p.repoAllowed(attached) {
 			return deny("gh %s names the repo %s, which this train may not: it may name %s.", key, attached, p.reposText())

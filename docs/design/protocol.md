@@ -205,7 +205,9 @@ read exactly as the shell would.
 
 - **Plain commands only.** At most 4 KB, one line, then words. A word is
   unquoted from `A-Za-z0-9 _ . / : @ % + = , ~ -` (`~` only after another
-  character, and no word starts with `=`), or single-quoted (any
+  character, and no word starts with `=`, even after an empty quote: zsh
+  expands `''=gpg` to the path of gpg, and git would read it as a file
+  outside the repo), or single-quoted (any
   character but `'` and control characters). Everything else is
   refused wherever it stands: `; & | < > ( ) { } $ ! # * ? [ ] "`, the
   backtick, the backslash, newline and control characters. So no compound command,
@@ -238,6 +240,11 @@ read exactly as the shell would.
     `--first-parent`, `-S`, `-G`, `-L`, …). blame, grep, ls-files, ls-tree,
     cat-file, rev-parse, merge-base and status each have a short list of
     their own (the lists are in `internal/gitgate/git.go`).
+  - A `--format=` or `--pretty=` value with `%G` is refused: the signature
+    placeholders (`%GG`, `%G?`, `%GS`, `%GK`) run gpg on the commit's
+    signature header, which a pull request chooses, and the program is the
+    repo config's `gpg.program`. The environment sets those programs to
+    `false` as well (below).
   - Refused on purpose, among what the lists leave out: `--ext-diff`,
     `--textconv`, `--filters` (run configured programs), `--output=` (writes
     a file), `-O` and `--open-files-in-pager` (a pager is a program),
@@ -268,8 +275,16 @@ read exactly as the shell would.
   a write), `-H` (a header can change what a call does), `--hostname`; the
   endpoint is `repos/<owner>/<name>/<pulls|issues|commits|compare|check-runs|
   check-suites|statuses|contents|git>/…`, so no `graphql`, `user`,
-  notifications or other part of the account. `--jq`, `--paginate` and
-  `--template` are fine: they run in `gh` itself, on what it read.
+  notifications or other part of the account; no `#` or `..` in it
+  (a compare range, `main...feature`, is fine). `--jq`, `--paginate` and
+  `--template` run in `gh` itself, on what it read, with two limits.
+  gh's `--jq` reads the whole environment (`$ENV`, `env`), so a jq
+  program naming `env` in any case is refused, and `gh` runs with a cleared
+  environment (below). `--cache` is not allowed (it writes files). For `gh
+  pr list`, `--search` is refused, and the values of `--state`, `--author`,
+  `--base`, `--head`, `--label` and `--limit` take plain characters only
+  (letters, digits, `. _ / @ -`): they go into GitHub's search query,
+  where `repo:other/secret` would widen it past the repos above.
   `<pr>` is a number (the repo of the train's folder), a pull request URL
   or `-R <owner>/<name>`; the repos must be among those the train may name:
   the pull request's repo when the train was started with one, and the
@@ -280,6 +295,8 @@ read exactly as the shell would.
   every `GIT_*` it inherited and `GH_REPO`, and sets
   `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_SYSTEM=/dev/null`,
   `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`,
+  `GIT_NO_LAZY_FETCH=1` (a partial clone would fetch a missing object on
+  `show` or `cat-file`, running ssh or a credential helper),
   `GIT_PAGER=cat`, `GIT_PAGER_IN_USE=1`, `GH_PROMPT_DISABLED=1`,
   `GH_PAGER=cat` and `GH_NO_UPDATE_NOTIFIER=1`, so a global diff driver,
   hook path or pager of the user's never runs on a pull request's files.
@@ -293,22 +310,41 @@ read exactly as the shell would.
     `diff` and `blame`). It is from git 2.40: Tracks reads `git --version`
     when such a train starts and refuses an older one, since an older git
     would ignore the variable silently.
-  - `GIT_CONFIG_COUNT=8` with `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`:
+  - `GIT_CONFIG_COUNT=12` with `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`:
     `core.fsmonitor=false` (a program git runs when it reads the index, so
     on `status` and `diff`), `core.hooksPath=/dev/null`, `core.pager=cat`,
     `core.attributesFile=/dev/null` and `core.excludesFile=/dev/null` (the
     user's own files, belt and braces), `log.showSignature=false` (runs
     gpg per commit), `gc.auto=0` and `maintenance.auto=false` (a read
-    must not start a background run).
+    must not start a background run), and `gpg.program`,
+    `gpg.openpgp.program`, `gpg.x509.program` and `gpg.ssh.program` set to
+    `false` (a signature check runs the program the config names).
   - `diff.external` is the one key the environment can't turn off (an
     empty value is an error), which is why the gate adds the flags above.
   Tests run real git in a repo that configures each of these, and check
   that none of the programs run in the pane's environment, and that they
   do without it.
+  - **`gh` runs through a wrapper.** With `git: pr`, the train's folder
+    holds `bin/gh`, first on the pane's PATH (the gate only ever sees the
+    word `gh`, never a path or an assignment, so the model can't pick
+    another). It runs the real gh under `env -i`, keeping `PATH HOME USER
+    LOGNAME TMPDIR LANG LC_ALL TERM`, the `XDG_*` folders, `GH_CONFIG_DIR`,
+    the TLS and proxy variables and the git variables above, and nothing
+    else: no token, no key, nothing a `$ENV` could print. `GH_TOKEN` and
+    `GITHUB_TOKEN` are not kept, so gh must be logged in through its own
+    config folder (`gh auth login`); a login that lives only in `GH_TOKEN`
+    doesn't work for the train. A proxy address with a password in it is
+    kept, so it can be read: don't. `GH_HOST` is not kept: github.com only.
+    The refusal of `env` in a jq program is the second layer, for a shell
+    whose startup file puts another gh or PATH first.
   So `status` and `blame` stay on the list: with the above, nothing
   configured in the repo runs for them.
 - A call with `dangerouslyDisableSandbox` set is refused. The MCP gate is
   unchanged.
+- **What a read still writes.** `git diff`, `status` and the like may
+  refresh the stat data in the checkout's own index (`GIT_OPTIONAL_LOCKS`
+  doesn't stop it); that index is the train's worktree's, never the
+  user's. Nothing else a command here does writes.
 
 **Which code it sees.** `train_start` and `tracks train start` take an
 optional pull request, `pr` (`--pr <url>`): a `github.com` pull request
@@ -322,8 +358,15 @@ link, as `tracks side new --pr` takes. With one, Tracks:
    `origin/<base>` and `git diff origin/<base>...HEAD` is the pull
    request's change, whoever's it is: fork pull requests too, whose head
    lives on the base repo's origin;
-3. runs the train there, and says so in its prompt (the link as data, the
-   base, that its working directory is the head);
+3. does not run the train there (below): it runs where it does today, git
+   is pointed at the worktree by the pane's environment (`GIT_DIR` its
+   git directory, `GIT_WORK_TREE` the worktree, so a plain `git diff`
+   reads it from any working directory, and `gh`, which asks git for the
+   repo, finds the PR's repo through the same variables), and the
+   train's settings let it Read the worktree by absolute path
+   (`Read(//<worktree>/**)`, with the path it resolves to, as for the
+   plugin's own folder). Its prompt says so: the link as data, the
+   worktree's path, the base;
 4. removes the worktree when the train ends, in the one place that removes
    its folder (End train, the track's end, a settled PR, a failed start):
    `git worktree remove --force` through the repo's primary checkout, then
@@ -339,10 +382,22 @@ be a choice of where to put the user's code; and a train that thinks it
 reviews a pull request it can't see is worse than none. The same when the
 fetch fails (no access, no such PR), with git's reason.
 
-The folder is new to Claude Code, so its pane may ask whether to trust it,
-shown as `asks to trust the worktree` as for any train. Tracks doesn't edit
-Claude's own config to avoid it; the question is answered once per
-train.
+**Why the train doesn't run in the checkout.** A pull request is someone
+else's files. Claude Code loads, from its working directory, the
+project's `.claude/settings.json` (hooks are arbitrary commands, `env`
+can set `GIT_CONFIG_COUNT` or `GIT_EXTERNAL_DIFF` over the pane's
+environment), `.mcp.json`, skills and `CLAUDE.md`, once the folder is
+trusted, and a new folder asks for that trust, which would also stall
+every such train in a hidden pane. So the working directory is where it
+always was, and what the pull request holds is only ever read as data.
+Plugin trains also start with `--setting-sources user`, so a repo's own
+project and local settings don't load in any train; the hooks and the MCP
+config of a train come through `--settings` and `--mcp-config`, which
+that doesn't touch. (Claude Code applying the two as described is from its
+documentation, not from a live run.) A symlink in a pull request that
+points out of the worktree is not covered by the read rule, so reading it
+asks, and a hidden pane waits: the train stalls, it doesn't read the
+target.
 
 **Claude only**, as plugin trains are today: a train on another engine
 doesn't start, `git` or not.

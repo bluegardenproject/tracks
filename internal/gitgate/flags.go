@@ -215,6 +215,10 @@ func valueOutside(arg string) string {
 		if i := strings.LastIndexByte(arg, ':'); i >= 0 {
 			path = arg[i+1:]
 		}
+	case strings.HasPrefix(arg, "--format="), strings.HasPrefix(arg, "--pretty="):
+		if strings.Contains(arg, "%G") {
+			return "uses a %G placeholder, which runs gpg on the signatures of a pull request's commits"
+		}
 	}
 	if outside(path) {
 		return "names a path outside the working directory"

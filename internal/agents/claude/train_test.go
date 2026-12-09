@@ -166,6 +166,7 @@ func TestTrainLine(t *testing.T) {
 		"'claude'",
 		"'investigate errors'",
 		"--permission-mode 'default'",
+		"--setting-sources 'user'",
 		"--tools 'Read,Grep,Glob,ToolSearch'",
 		"--disallowedTools 'Edit,Write,NotebookEdit,Bash,ExitPlanMode,mcp__claude_ai_Slack,mcp__figma'",
 		"--mcp-config '/tmp/mcp.json'",
