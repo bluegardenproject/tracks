@@ -136,7 +136,7 @@ func readSettings(t *testing.T, path string) (allow []string, preToolUse []strin
 
 func TestInstallSideAllowsItsOwnForcePush(t *testing.T) {
 	dir := t.TempDir()
-	settings, _, err := InstallSide(dir, "claude", "hook-cmd", "", "/bin/tracks")
+	settings, _, err := InstallSide(dir, "claude", "hook-cmd", "", "/bin/tracks", []string{"/state/worktrees/t1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestInstallSideAllowsItsOwnForcePush(t *testing.T) {
 			t.Errorf("a side track isn't allowed %q: %q", r, allow)
 		}
 	}
-	if !slices.Contains(pre, "Bash '/bin/tracks' hook --push-gate") {
+	if !slices.Contains(pre, "Bash '/bin/tracks' hook --push-gate --within '/state/worktrees/t1'") {
 		t.Errorf("no push gate on Bash: %q", pre)
 	}
 
@@ -166,11 +166,43 @@ func TestInstallSideAllowsItsOwnForcePush(t *testing.T) {
 		}
 	}
 
-	cursor, _, err := InstallSide(t.TempDir(), "cursor", "hook-cmd", "", "/bin/tracks")
+	cursor, _, err := InstallSide(t.TempDir(), "cursor", "hook-cmd", "", "/bin/tracks", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(cursor, "hooks", "hooks.json")); strings.Contains(string(b), "push-gate") {
 		t.Errorf("Cursor's side track got a push gate: %s", b)
+	}
+}
+
+func TestWithin(t *testing.T) {
+	root := t.TempDir()
+	inside := filepath.Join(root, "api")
+	if err := os.Mkdir(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(inside, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		dir     string
+		folders []string
+		want    bool
+	}{
+		{root, []string{root}, true},
+		{inside, []string{root}, true},
+		{filepath.Join(root, "missing", "deep"), []string{root}, true},
+		{link, []string{root}, true},
+		{filepath.Join(root, "..", "elsewhere"), []string{root}, false},
+		{root + "-sibling", []string{root}, false},
+		{t.TempDir(), []string{root}, false},
+		{inside, nil, false},
+		{inside, []string{""}, false},
+		{"", []string{root}, false},
+	} {
+		if got := Within(tt.dir, tt.folders); got != tt.want {
+			t.Errorf("Within(%q, %q) = %v, want %v", tt.dir, tt.folders, got, tt.want)
+		}
 	}
 }
