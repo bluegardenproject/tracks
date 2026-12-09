@@ -96,7 +96,7 @@ func TestASideTracksEventsAreOneMessageEach(t *testing.T) {
 		}
 	}
 	got := fromGitHub(t, f, main.ID)[len(want):]
-	if threads := "event: @" + st.Side + ", side track relay-store: 3 review threads on PR acme/api#231 wait for an answer, 2 of them new."; len(got) != 1 || got[0] != threads {
+	if threads := "notice: @" + st.Side + ", side track relay-store: 3 comments on PR acme/api#231 wait for an answer, 2 of them new. Tracks tells it to handle it, once its agent is free."; len(got) != 1 || got[0] != threads {
 		t.Errorf("after review threads, the main track's relay adds %q; want only\n%s", got, threads)
 	}
 

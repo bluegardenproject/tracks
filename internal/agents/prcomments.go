@@ -44,9 +44,9 @@ query($owner: String!, $name: String!, $number: Int!) {
 ` + "```" + `
 
 A thread is open when it isn't resolved and its last comment isn't the
-viewer's. Also read the PR's top-level comments
-(` + "`gh pr view <url> --comments`" + `) and keep those that ask for a change and
-have no answer from the viewer yet.
+viewer's. Also read the PR's top-level comments and
+the bodies of its reviews (` + "`gh pr view <url> --json comments,reviews`" + `) and keep
+those that ask for a change and have no answer from the viewer yet.
 
 Sort the authors: a **bot** has ` + "`__typename`" + ` ` + "`Bot`" + ` or a login ending in
 ` + "`[bot]`" + ` (Copilot, CodeRabbit, …); everyone else is a **person**.
@@ -109,8 +109,9 @@ commit hashes: amending and rebasing change them.
 Reply to a review thread with ` + "`tracks pr reply <thread-id> --body '…'`" + `
 (add ` + "`--resolve`" + ` for a bot's thread), or the ` + "`pr_reply`" + ` MCP tool.
 
-Answer a top-level comment with ` + "`tracks pr comment <url> --body '…'`" + `
-(or the ` + "`pr_comment`" + ` MCP tool), quoting the line you answer.
+Answer a top-level comment, or a review's body, with
+` + "`tracks pr comment <url> --body '…'`" + ` (or the ` + "`pr_comment`" + ` MCP tool),
+quoting the line you answer.
 
 Always use ` + "`tracks pr`" + ` (or its MCP tools) to post PR comments so Tracks
 marks them as its own; never call ` + "`gh pr comment`" + ` or the reply mutation

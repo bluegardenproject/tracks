@@ -1,15 +1,20 @@
 package settings
 
 // GitHub is Settings → GitHub: what Tracks does with @github's events on
-// a side track's PR (see docs/design/trains.md, "Side tracks and
+// a track's PR (see docs/design/trains.md, "Side tracks and
 // GitHub's events"). Each is its default unless set.
 type GitHub struct {
 	Conflicts     Policy `yaml:"conflicts,omitempty"`
 	CIFailed      Policy `yaml:"ci_failed,omitempty"`
 	ReviewThreads Policy `yaml:"review_threads,omitempty"`
 	// AskBeforeHumanReplies has the PR comments flow show the user its
-	// replies to people before posting them; nil means on.
+	// replies to people before posting them; nil means off.
 	AskBeforeHumanReplies *bool `yaml:"ask_before_human_replies,omitempty"`
+	// IgnoreCommenters are logins, with a trailing * to match any ending,
+	// of bots that only report on a PR (CI, scanners, previews) and whose
+	// top-level comments and reviews wait for no answer, besides the
+	// built-in ones (see internal/remarks).
+	IgnoreCommenters []string `yaml:"ignore_commenters,omitempty"`
 	// EndOnMerge has Tracks end a side track once its PR merges, when
 	// nothing else keeps it open; nil means on.
 	EndOnMerge *bool `yaml:"end_on_merge,omitempty"`
@@ -27,17 +32,18 @@ func (g GitHub) MergesPlans() bool { return g.MergePlans }
 func (g GitHub) EndsOnMerge() bool { return g.EndOnMerge == nil || *g.EndOnMerge }
 
 // AsksBeforeHumanReplies reports whether the PR comments flow asks the
-// user before it replies to a person. A bot's comments never ask.
+// user before it replies to a person. Off by default. A bot's comments
+// never ask.
 func (g GitHub) AsksBeforeHumanReplies() bool {
-	return g.AskBeforeHumanReplies == nil || *g.AskBeforeHumanReplies
+	return g.AskBeforeHumanReplies != nil && *g.AskBeforeHumanReplies
 }
 
 // Policy is what happens on an event.
 type Policy string
 
 const (
-	// PolicyAuto: Tracks tells the side track to handle it, and the
-	// main track, as information.
+	// PolicyAuto: Tracks tells the track's agent to handle it, and a side
+	// track's main track, as information.
 	PolicyAuto Policy = "auto"
 	// PolicyMain: the main track's agent decides, and may ask the user.
 	PolicyMain Policy = "main"
@@ -62,7 +68,7 @@ func (g GitHub) Policy(event string) Policy {
 	case EventCIFailed:
 		set, def = g.CIFailed, PolicyAuto
 	case EventReviewThreads:
-		set, def = g.ReviewThreads, PolicyMain
+		set, def = g.ReviewThreads, PolicyAuto
 	default:
 		return PolicyMain
 	}

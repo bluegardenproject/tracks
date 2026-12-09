@@ -22,19 +22,25 @@ func SideCIFailed(pr, head, checks string) string {
 	return fill("side-ci-failed", "{pr}", pr, "{head}", head, "{checks}", checks)
 }
 
-// SideThreads has a side track on engine work through the n review
-// threads on its PR pr, at url, as the PR comments button does, ask as
-// Prompt's; false when engine has no prompt for that.
-func SideThreads(engine, pr, url string, n int, ask bool) (string, bool) {
+// SideThreads has a track's agent on engine work through the n comments
+// on its PR pr, at url, as the PR comments button does, ask as Prompt's.
+// A side track reports to its main track once it's done: report says
+// there's one; false for a track with no main track. False when engine
+// has no prompt for that.
+func SideThreads(engine, pr, url string, n int, ask, report bool) (string, bool) {
 	work, ok := Prompt(engine, url, ask)
 	if !ok {
 		return "", false
 	}
-	threads, wait := fmt.Sprintf("%d review threads", n), "wait"
+	comments, wait := fmt.Sprintf("%d comments", n), "wait"
 	if n == 1 {
-		threads, wait = "1 review thread", "waits"
+		comments, wait = "1 comment", "waits"
 	}
-	return fill("side-threads", "{threads}", threads, "{pr}", pr, "{wait}", wait, "{work}", work), true
+	text := fill("side-threads", "{comments}", comments, "{pr}", pr, "{wait}", wait, "{work}", work)
+	if report {
+		text += " " + fill("side-threads-report", "{url}", url)
+	}
+	return text, true
 }
 
 // AskMain has a main track ask the user what its side track, handle

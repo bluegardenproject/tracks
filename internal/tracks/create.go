@@ -228,7 +228,7 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 		owned.CheckedAt = s.now()
 		if _, err := s.Store.AddPR(undo, t.ID, owned, owned.CheckedAt); err == nil {
 			_, _ = s.Store.SavePRHealth(undo, t.ID, owned.URL, owned.Health)
-			_, _, _ = s.Store.SavePRThreads(undo, t.ID, owned.URL, takenPR.Threads)
+			_, _, _ = s.Store.SavePRThreads(undo, t.ID, owned.URL, s.waiting(*takenPR))
 		}
 		// If the main track had the PR attached, detach it (one owner).
 		if curMain, err := s.Store.Track(undo, main.ID); err == nil {

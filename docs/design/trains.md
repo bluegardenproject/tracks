@@ -751,7 +751,8 @@ while it sleeps. The polling gets cheaper and its news reaches the agents:
 
 - **Polling** (built): one GraphQL query a minute reads every branch's
   PRs and every PR not merged or closed (state, mergeability, CI checks,
-  open review threads), in aliases of 25 per call, where there were a
+  open review threads, top-level comments and review bodies), in aliases
+  of 25 per call, where there were a
   `gh pr list` per branch, a `gh pr view` per PR and a threads query per
   PR. Signals' PR buttons count from the same answer. A repo's GitHub
   name is asked of gh once per checkout. GitHub charges a query by the
@@ -771,18 +772,36 @@ while it sleeps. The polling gets cheaper and its news reaches the agents:
   was merged into main", "… was closed without merging", "PR
   acme/api#234 has conflicts with main", "CI failed on PR acme/api#234
   at 0123abc: lint, test" (again after a push that fails again), "3
-  review threads on PR acme/api#234 wait for an answer, 2 of them new".
+  comments on PR acme/api#234 wait for an answer, 2 of them new".
   Unlike notices, they wake the agent: delivery points it to them, so it
   can rebase, fix the check or answer the comments on its own. The Relay
   Station shows them. What the poll last read of each PR (mergeability,
-  checks and their commit, open threads) is kept in the store, so a
-  restart repeats none; the first count of a PR's threads posts nothing,
+  checks and their commit, comments that wait) is kept in the store, so a
+  restart repeats none; the first count of a PR's comments posts nothing,
   as they may have waited long.
   Held back, as a train's messages are, they offer Collect messages under
   Signals' Relay Station.
 - **Facts only**: `@github` posts what Tracks reads (states, counts, check
   names), never a comment's text, which the agent reads on GitHub through
   the comments flow, under the same fenced-data rule.
+- **What waits for an answer** (built): an open review thread whose last
+  comment isn't the gh user's; and a top-level comment or a review's body
+  (a review that comments or requests changes, not an approval, a draft
+  or a dismissed one, and not an empty one: its inline comments are
+  threads) from someone other than the PR's author, newer than the
+  author's last word on the PR. The author's last word is their latest
+  top-level comment, review body or reply in a thread, or any comment
+  that carries Tracks' watermark, so an agent's reply, which the comments
+  flow posts through `tracks pr`, answers what came before it, and a
+  push or a reply never makes a comment wait. Bots that only report (CI,
+  scanners, coverage, previews, releases and the review bots whose
+  findings are threads already) don't wake anyone: a small built-in list
+  (`internal/remarks`) and `github.ignore_commenters` in `settings.yaml`,
+  logins with a trailing `*` as a wildcard, for the repo's own. The list
+  holds for top-level comments and review bodies, not for threads. Not a
+  setting in the Settings tab: a list of names is easier to edit as text.
+  Comments are one event, `review_threads`, whose policy below covers
+  them all.
 - **With side tracks**: a side track's PR merging tells its main track it
   can restack the next; a conflict goes to the side tracks it concerns.
 
@@ -807,7 +826,7 @@ track's policy has Tracks tell it (built, step 4).
   |---|---|---|---|---|
   | Conflicts with its base | Tracks tells the side track to rebase and solve them | | | Handle automatically |
   | CI failed | Tracks tells the side track to investigate the checks, naming them | | | Handle automatically |
-  | New review threads | Tracks tells the side track to work through them | The main track's agent chooses, and may ask the user | The main track asks the user with its question tool | Main track decides |
+  | New comments (`review_threads`) | Tracks tells the side track to work through them, and to report to the main track | The main track's agent chooses, and may ask the user | The main track asks the user with its question tool | Handle automatically |
 
   Each row offers the three. On `auto` the main track gets the fact as a
   notice ("… Tracks tells it to handle it, once its agent is free"),
@@ -837,8 +856,15 @@ track's policy has Tracks tell it (built, step 4).
     track with `tracks relay send --to track` what fails, what likely
     causes it, and why your changes don't." Re-running checks is left to
     the user, for now.
-  - Review threads: "3 review threads on your PR acme/api#231 wait for an
-    answer." and the PR comments button's prompt.
+  - Comments: "3 comments on your PR acme/api#231 wait for an answer.",
+    the PR comments button's prompt, and, for a side track with a main
+    track: "When you have worked through them, report to your main track
+    once with `tracks relay send --to track --kind report`: the PR's link
+    <url>, then one line per comment with its author, "fixed" or
+    "declined", and why in a few words." The report is a relay message
+    from the side track, so the main track reads it in the Relay Station
+    under the `@github` notice, and the user hears of the comments from
+    the main track alone.
   - Ask me, to the main track: "@side-000123, your side track relay-cli:
     <the fact> Ask the user with your question tool whether and how it
     should handle this, then tell it with `tracks relay send --to
@@ -849,28 +875,40 @@ track's policy has Tracks tell it (built, step 4).
   draft or scrollback, as a pointer waits; it's pasted as a pointer is,
   before the pointer, alone in its tick, and starts the agent's turn.
   One made moot meanwhile is dropped: conflicts' once the PR merges
-  cleanly, a CI failure's once its checks don't fail, review threads'
+  cleanly, a CI failure's once its checks don't fail, comments'
   once they're answered or the user clicked Signals' button, all of a
   PR's once it's merged or closed.
 - **An ended side track** with an open PR still tells its main track,
   which decides: there's no agent to instruct.
-- **Ask before replying to human comments on PRs**, on by default: the
-  comments flow (the PR comments skill and its prompt) asks the user
-  before it replies to a person, as it does now; off, it replies on its
-  own. A bot's comments never ask. Built: `github.ask_before_human_replies`
-  in `settings.yaml`, a toggle in Settings → GitHub. The skill and rule
-  ask unless the prompt that sent the agent there says it may reply on
-  its own; the PR comments prompt, the button's and a side track's
-  instruction, says so when the setting is off, so a change takes effect
-  on the next prompt.
+- **Ask before replying to human comments on PRs**, off by default: the
+  comments flow (the PR comments skill and its prompt) replies to people
+  on its own, as it does to bots; on, it asks the user before it replies
+  to a person. A bot's comments never ask. Built:
+  `github.ask_before_human_replies` in `settings.yaml`, a toggle in
+  Settings → GitHub. The skill and rule ask unless the prompt that sent
+  the agent there says it may reply on its own; the PR comments prompt,
+  the button's and a side track's instruction, says so when the setting
+  is off, so a change takes effect on the next prompt. A settings.yaml
+  that doesn't read counts as on.
 - **Policies are rules Tracks runs**: a trigger (an `@github` event on a
   side track's PR), and an effect (instruct the side track, tell the main
   track, have the main track ask the user). A fixed table in Tracks, not
   a language: the first of the programmable messages of
   [protocol.md](protocol.md), built so that a plugin can later declare
   them (there: "Plugins, settings and policies").
-- **A track that isn't a side track** keeps today's events: facts that
-  wake its own agent, which decides, and usually acts.
+- **A track with no main track** (a main track's own PRs, a plain Work
+  track, a side track whose main track ended) hears its events itself:
+  facts that wake its own agent, which decides, and usually acts. The
+  exception is comments on its own PR under `auto`, which is the default:
+  Tracks queues the same instruction as for a side track, less the
+  report (there's no one to report to), and posts the fact as a notice
+  instead of an event, so the agent isn't woken twice. A PR it only
+  watches, and the `main` and `ask` policies, keep the event: with no main
+  track there is no one else to decide or to ask the user.
+- **No loops**: nothing the agent does makes a comment wait. Its replies
+  are the author's, so they answer; a push changes no comment; and an
+  instruction goes out once per count that rises, not for comments
+  already counted or answered.
 - **To keep in mind**: facts-only messages carry implicit instructions.
   `@github`'s "has conflicts" alone had an agent rebase. Nothing prevents
   it now, and for a track's own PRs it's what's wanted; any message that

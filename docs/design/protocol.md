@@ -464,7 +464,7 @@ decide what happens on an event. A plugin needs both, through the
 interface, in both directions:
 
 - **Plugin → Tracks, in its manifest**: its settings as a schema (name,
-  type, values, default: `ask_before_human_replies: bool = true`), which
+  type, values, default: `ask_before_human_replies: bool = false`), which
   Tracks draws in the Plugins tab under the plugin's name; the events it
   subscribes to (`github.conflicts`, `github.ci_failed`,
   `github.review_threads`, `review.requested`, …); and the effects it

@@ -59,6 +59,11 @@ func (s *Service) Report(ctx context.Context, id string, e track.Event) error {
 			return err
 		}
 	}
+	if (e == track.Ended || e == track.Archived) && !side.Is(t) {
+		if err := s.dropOwnComments(context.WithoutCancel(ctx), t); err != nil {
+			return err
+		}
+	}
 	if on := next.Status().Attention; on != t.Status().Attention && next.Open() {
 		return s.markWindow(id, on)
 	}

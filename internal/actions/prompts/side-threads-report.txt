@@ -1,0 +1,1 @@
+When you have worked through them, report to your main track once with `tracks relay send --to track --kind report`: the PR's link {url}, then one line per comment with its author, "fixed" or "declined", and why in a few words.

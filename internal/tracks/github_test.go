@@ -9,7 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/bluegardenproject/tracks/internal/remarks"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -25,21 +27,37 @@ func fakeGH(t *testing.T, script string) GH {
 
 // pollAnswerJSON is a GraphQL answer to a poll for branch feat/x of
 // a/b and PRs 4 and 9: the branch has PR 3, merged; PR 4 conflicts and
-// fails its checks, with two threads waiting; PR 9's repo wasn't found.
+// fails its checks, with two threads waiting and these comments: alice's,
+// a coverage bot's, the author's own answer (stamped), bob's after it, a
+// blank one of carol's; the reviews: alice's, bob's approval, a draft of
+// carol's, dave's requested changes and eve's dismissed one; PR 9's repo
+// wasn't found.
 const pollAnswerJSON = `{"data":{"viewer":{"login":"me"},
 "b0":{"pullRequests":{"nodes":[{"url":"https://github.com/a/b/pull/3","state":"MERGED","isDraft":false,
   "mergeable":"UNKNOWN","baseRefName":"main","headRefOid":"aaa","commits":{"nodes":[]}}]}},
 "p0":{"pullRequest":{"url":"https://github.com/a/b/pull/4","state":"OPEN","isDraft":true,"mergeable":"CONFLICTING",
-  "baseRefName":"main","headRefOid":"0123456789abcdef","headRefName":"feat/rates","commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[
+  "baseRefName":"main","headRefOid":"0123456789abcdef","headRefName":"feat/rates","author":{"login":"me"},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[
     {"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"FAILURE"},
     {"__typename":"CheckRun","name":"test","status":"IN_PROGRESS","conclusion":null},
     {"__typename":"StatusContext","context":"ci/deploy","state":"ERROR"}]}}}}]},
   "reviewThreads":{"nodes":[
     {"isResolved":false,"comments":{"nodes":[{"author":{"login":"copilot-pull-request-reviewer"}}]}},
-    {"isResolved":false,"comments":{"nodes":[{"author":{"login":"me"}}]}},
+    {"isResolved":false,"comments":{"nodes":[{"author":{"login":"me"},"createdAt":"2026-12-09T10:05:00Z"}]}},
     {"isResolved":true,"comments":{"nodes":[{"author":{"login":"alice"}}]}},
     {"isResolved":false,"comments":{"nodes":[{"author":null}]}},
-    {"isResolved":false,"comments":{"nodes":[]}}]}}},
+    {"isResolved":false,"comments":{"nodes":[]}}]},
+  "talk":{"nodes":[
+    {"author":{"login":"alice"},"createdAt":"2026-12-09T10:01:00Z","body":"Why not cache this?"},
+    {"author":{"login":"github-actions"},"createdAt":"2026-12-09T10:02:00Z","body":"Coverage: 80%"},
+    {"author":{"login":"someone-else"},"createdAt":"2026-12-09T10:06:00Z","body":"Cached it. <!-- tracks -->"},
+    {"author":{"login":"bob"},"createdAt":"2026-12-09T10:07:00Z","body":"Nit: rename it."},
+    {"author":{"login":"carol"},"createdAt":"2026-12-09T10:08:00Z","body":"   "}]},
+  "reviews":{"nodes":[
+    {"author":{"login":"alice"},"state":"COMMENTED","submittedAt":"2026-12-09T10:03:00Z","body":"A few things."},
+    {"author":{"login":"bob"},"state":"APPROVED","submittedAt":"2026-12-09T10:09:00Z","body":"LGTM"},
+    {"author":{"login":"carol"},"state":"PENDING","submittedAt":"2026-12-09T10:09:30Z","body":"Draft."},
+    {"author":{"login":"dave"},"state":"CHANGES_REQUESTED","submittedAt":"2026-12-09T10:10:00Z","body":"Please split it."},
+    {"author":{"login":"eve"},"state":"DISMISSED","submittedAt":"2026-12-09T10:11:00Z","body":"Old."}]}}},
 "p1":null},
 "errors":[{"type":"NOT_FOUND","path":["p1"],"message":"Could not resolve to a Repository with the name c/d."}]}`
 
@@ -63,12 +81,24 @@ esac`)
 	if got := a.Branches[branch]; len(got) != 1 || got[0].URL != "https://github.com/a/b/pull/3" || got[0].State != track.PRMerged {
 		t.Errorf("the branch's PRs = %+v; want #3 merged", got)
 	}
-	want := PRFacts{PR: four, Threads: 2}
+	at := func(m int) time.Time { return time.Date(2026, 12, 9, 10, m, 0, 0, time.UTC) }
+	want := PRFacts{PR: four, Threads: 2, Remarks: []remarks.Remark{
+		{Author: "me", At: at(5), Own: true},
+		{Author: "alice", At: at(1)},
+		{Author: "github-actions", At: at(2)},
+		{Author: "someone-else", At: at(6), Own: true},
+		{Author: "bob", At: at(7)},
+		{Author: "alice", At: at(3)},
+		{Author: "dave", At: at(10)},
+	}}
 	want.State = track.PRDraft
 	want.Health = track.Health{Base: "main", Head: "0123456789abcdef", HeadBranch: "feat/rates", Mergeable: track.MergeConflicts,
 		Checks: track.ChecksFailing, Failing: []string{"lint", "ci/deploy"}}
 	if got := a.PRs[four.URL]; !reflect.DeepEqual(got, want) {
 		t.Errorf("PR 4 = %+v\nwant %+v: threads by others, a deleted user's included", got, want)
+	}
+	if n := remarks.Waiting(a.PRs[four.URL].Remarks, nil); n != 2 {
+		t.Errorf("%d remarks wait on PR 4; want bob's comment and dave's review, the rest answered, empty, approving, a draft, dismissed or a status bot's", n)
 	}
 	if _, ok := a.PRs[nine.URL]; ok {
 		t.Error("PR 9, which GitHub didn't find, is in the answer")

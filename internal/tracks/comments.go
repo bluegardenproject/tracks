@@ -8,17 +8,19 @@ import (
 	"strconv"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/remarks"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
-// CountComments counts the review threads that wait on each open
-// track's agent, per PR not merged or closed, as PollPRs last read
-// them; the Platform's Signals shows a button for each PR with some,
-// and the change feed tells it when they changed. More of them on a
-// Work track's PR is @github's event on its relay. A PR the poll
-// couldn't read keeps its last count.
+// CountComments counts the comments that wait on each open track's
+// agent (open review threads, and top-level comments and review bodies
+// of others, newer than the author's last word), per PR not merged or
+// closed, as PollPRs last read them; the Platform's Signals shows a
+// button for each PR with some, and the change feed tells it when they
+// changed. More of them on a Work track's PR is @github's event on its
+// relay. A PR the poll couldn't read keeps its last count.
 func (s *Service) CountComments(ctx context.Context) error {
 	if s.GitHub == nil {
 		return nil
@@ -140,6 +142,23 @@ func (s *Service) threadsEvents(ctx context.Context, t track.Track, counts map[s
 		}
 	}
 	return nil
+}
+
+// waiting is how many comments on f's PR wait for an answer: its open
+// review threads, and the top-level comments and review bodies that do,
+// as remarks.Waiting says, with the status bots Settings → GitHub names
+// left out.
+func (s *Service) waiting(f PRFacts) int { return waitingOn(f, s.ignoredCommenters()) }
+
+// ignoredCommenters are the status bots Settings → GitHub names; with a
+// settings.yaml that doesn't read, none: the built-in ones only.
+func (s *Service) ignoredCommenters() []string {
+	g, _ := s.githubSettings()
+	return g.IgnoreCommenters
+}
+
+func waitingOn(f PRFacts, ignored []string) int {
+	return f.Threads + remarks.Waiting(f.Remarks, ignored)
 }
 
 // polledThreads are the open threads on each of t's unsettled PRs the

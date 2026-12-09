@@ -138,7 +138,7 @@ func (s *Service) AttachPR(ctx context.Context, id, rawURL string) (AttachResult
 	}
 	if !attached.State.Settled() {
 		_, _ = s.Store.SavePRHealth(ctx, id, attached.URL, attached.Health)
-		_, _, _ = s.Store.SavePRThreads(ctx, id, attached.URL, f.Threads)
+		_, _, _ = s.Store.SavePRThreads(ctx, id, attached.URL, s.waiting(f))
 	}
 	var others []PRHolder
 	if holders, err := s.Store.PRTracks(ctx, attached.URL); err == nil {

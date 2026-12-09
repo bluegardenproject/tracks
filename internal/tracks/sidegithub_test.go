@@ -51,7 +51,7 @@ func TestSideTracksGitHubEvents(t *testing.T) {
 	pr.Health = track.Health{Base: "main", Head: "0123456789", Checks: track.ChecksFailing, Failing: []string{"lint"}}
 	conflicts := ghEvent{Kind: settings.EventConflicts, PR: pr, Body: "PR acme/api#231 has conflicts with main."}
 	ci := ghEvent{Kind: settings.EventCIFailed, PR: pr, Body: "CI failed on PR acme/api#231 at 0123456: lint."}
-	threads := ghEvent{Kind: settings.EventReviewThreads, PR: pr, Threads: 3, Body: "3 review threads on PR acme/api#231 wait for an answer."}
+	threads := ghEvent{Kind: settings.EventReviewThreads, PR: pr, Threads: 3, Body: "3 comments on PR acme/api#231 wait for an answer."}
 	merged := ghEvent{Kind: eventMerged, PR: pr, Body: "PR acme/api#231 was merged into main."}
 
 	t.Run("defaults", func(t *testing.T) {
@@ -68,15 +68,17 @@ func TestSideTracksGitHubEvents(t *testing.T) {
 		want := []string{
 			"notice: " + named + conflicts.Body + " Tracks tells it to handle it, once its agent is free.",
 			"notice: " + named + ci.Body + " Tracks tells it to handle it, once its agent is free.",
-			"event: " + named + threads.Body,
+			"notice: " + named + threads.Body + " Tracks tells it to handle it, once its agent is free.",
 			"event: " + named + merged.Body,
 		}
 		if got := fromGitHub(t, f, main.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("the main track's relay:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
+		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false, true)
 		want = []string{
 			"conflicts: " + actions.SideConflicts("acme/api#231", "main"),
 			"ci_failed: " + actions.SideCIFailed("acme/api#231", "0123456", "lint"),
+			"review_threads: " + work,
 		}
 		if got := waitingFor(t, f, st.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("waiting for the side track: %q, want %q", got, want)
@@ -97,7 +99,7 @@ func TestSideTracksGitHubEvents(t *testing.T) {
 		if got := waitingFor(t, f, main.ID); len(got) != 1 || got[0] != "ask:conflicts: "+actions.AskMain(st.Side, "relay-store", conflicts.Body) {
 			t.Errorf("waiting for the main track: %q; want it to ask the user", got)
 		}
-		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false)
+		work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, false, true)
 		if got := waitingFor(t, f, st.ID); len(got) != 1 || got[0] != "review_threads: "+work {
 			t.Errorf("waiting for the side track: %q; want the threads' prompt, replying to people on its own", got)
 		}
@@ -282,7 +284,7 @@ func TestAnEndedSideTracksThreadsGoToItsMainTrack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := fromGitHub(t, f, main.ID); len(got) != 1 || !strings.Contains(got[0], "2 review threads") {
+	if got := fromGitHub(t, f, main.ID); len(got) != 1 || !strings.Contains(got[0], "2 comments") {
 		t.Errorf("the main track's relay: %q; want the new threads", got)
 	}
 }
@@ -457,7 +459,7 @@ func TestAPolicyChangeDropsWhatWaits(t *testing.T) {
 	ctx := context.Background()
 	f, main, st := sideFixture(t)
 	pr, _ := track.ParsePR("https://github.com/acme/api/pull/231")
-	e := ghEvent{Kind: settings.EventReviewThreads, PR: pr, Threads: 2, Body: "2 review threads on PR acme/api#231 wait for an answer."}
+	e := ghEvent{Kind: settings.EventReviewThreads, PR: pr, Threads: 2, Body: "2 comments on PR acme/api#231 wait for an answer."}
 	f.svc.Settings = func() (settings.Settings, error) {
 		return settings.Settings{GitHub: settings.GitHub{ReviewThreads: settings.PolicyAuto}}, nil
 	}
