@@ -363,8 +363,8 @@ link, as `tracks side new --pr` takes. With one, Tracks:
    `origin/<base>` and `git diff origin/<base>...HEAD` is the pull
    request's change, whoever's it is: fork pull requests too, whose head
    lives on the base repo's origin;
-3. does not run the train there (below): it runs in an empty folder of
-   its own, `trains/<handle>/cwd`, git
+3. does not run the train there (below): it runs in an empty folder,
+   the same for every such train (`<hooks>/empty-cwd`), git
    is pointed at the worktree by the pane's environment (`GIT_DIR` its
    git directory, `GIT_WORK_TREE` the worktree, so a plain `git diff`
    reads it from any working directory, and `gh`, which asks git for the
@@ -398,11 +398,18 @@ working directory is not the checkout, and what the pull request holds
 is only ever read as data. It isn't the track's repo either: Tracks
 copies `.env` files into a work track's worktrees, and Read of the working
 directory needs no permission, so a prompt injection in a stranger's pull
-request could have the train read one and quote it in its report. It is an
-empty folder in the train's own folder (a train without a pull request runs
-where it did before). Claude Code may ask whether to trust that new
-folder, shown as `asks to trust the worktree` like any train's question;
-it is answered once per train, and the folder holds nothing.
+request could have the train read one and quote it in its report. It is
+one empty folder, `empty-cwd` in Tracks' hooks folder, created once and
+read-only (a train without a pull request runs where it did before). It is
+the same for every such train, not one per train, so Claude Code's trust
+question for it is asked at most once ever, not on each train (a new
+folder per train would stall every one in a hidden pane until the user
+answered, which the plugin folders' read rules were made to avoid). Nothing
+can write to it: a train has no Write or Edit, and the gate allows no
+redirect, `tee`, or any program but the read-only git and gh commands; it
+is also mode 0500, and a train doesn't start if it finds anything in it.
+It is not the home folder, where Read needs no permission and holds the
+user's files.
 Plugin trains also start with `--setting-sources user`, so a repo's own
 project and local settings don't load in any train; the hooks and the MCP
 config of a train come through `--settings` and `--mcp-config`, which

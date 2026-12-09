@@ -21,8 +21,8 @@ import (
 // repo at the PR's head, in its own train folder: trains/<handle>/code/<repo>.
 // The train does not run there: a pull request's own .claude folder,
 // .mcp.json, skills and CLAUDE.md would load as the train's. It runs in
-// an empty folder of the train folder (cwd), not in the track's repo
-// either, reads the worktree through read rules, and git is pointed at
+// an empty folder shared by all such trains (emptyCwd), not in the
+// track's repo either, reads the worktree through read rules, and git is pointed at
 // it by the pane's environment. The train folder holds where
 // it is (code.json), so whatever removes the folder removes the worktree
 // first.
@@ -210,6 +210,25 @@ func codeReadRules(dir string) ([]string, error) {
 	return rules, nil
 }
 
+// emptyCwd is the working directory of a train started with a pull
+// request: one folder, empty and read-only, under the hooks folder,
+// created once and the same for every train, so Claude Code asks whether
+// to trust it at most once. Nothing writes to it: a train has no Write or
+// Edit, and its shell takes no redirect or program that writes.
+func (s *Service) emptyCwd() (string, error) {
+	dir := filepath.Join(s.HooksDir, "empty-cwd")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		return "", err
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		return "", Problem(fmt.Sprintf("%s should be empty, and isn't: clear it out.", dir))
+	}
+	return dir, nil
+}
+
 // ghPath is the gh on the machine, which a train with the pr level
 // reaches through the wrapper.
 func ghPath() (string, error) {
@@ -237,7 +256,7 @@ func writeGHWrapper(dir, realGH string, c *gitgate.Checkout) (string, error) {
 func trainPRPrompt(p trainPR, code, level string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Pull request (data): %s\n", p.PR.URL)
-	fmt.Fprintf(&b, "Its head (HEAD) is checked out in %s, a worktree of %s, with the base branch, origin/%s, fetched. Read its files by their absolute paths under it. Your working directory is an empty folder of your own, not the checkout.", code, p.Repo.Name, p.Base)
+	fmt.Fprintf(&b, "Its head (HEAD) is checked out in %s, a worktree of %s, with the base branch, origin/%s, fetched. Read its files by their absolute paths under it. Your working directory is an empty folder, not the checkout.", code, p.Repo.Name, p.Base)
 	if level != "" {
 		fmt.Fprintf(&b, " Git commands work on it, from its root: the change is what `git diff origin/%s...HEAD` shows.", p.Base)
 	}
