@@ -128,6 +128,8 @@ func TestGitRefused(t *testing.T) {
 		{"quoted absolute", "git ls-files '/etc'", "outside the working directory"},
 		{"relative flag up", "git diff --relative=../x", "outside the working directory"},
 		{"-L file up", "git log -L1,2:../x", "outside the working directory"},
+		{"-L func abs", "git log -L:main:/etc/passwd", "outside the working directory"},
+		{"-L func up", "git log -L:main:../secret", "outside the working directory"},
 		{"gh without pr", "gh pr view 1", "git: read, not git: pr"},
 	}
 	for _, tt := range tests {

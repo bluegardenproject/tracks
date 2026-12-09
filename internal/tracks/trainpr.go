@@ -174,7 +174,10 @@ func (s *Service) checkGitVersion(ctx context.Context) error {
 func trainPRPrompt(p trainPR, level string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Pull request (data): %s\n", p.PR.URL)
-	fmt.Fprintf(&b, "Your working directory is a checkout of its head (HEAD), in %s; its base branch, origin/%s, is fetched. The change is what `git diff origin/%s...HEAD` shows.", p.Repo.Name, p.Base, p.Base)
+	fmt.Fprintf(&b, "Your working directory is a checkout of its head (HEAD), in %s; its base branch, origin/%s, is fetched.", p.Repo.Name, p.Base)
+	if level != "" {
+		fmt.Fprintf(&b, " The change is what `git diff origin/%s...HEAD` shows.", p.Base)
+	}
 	switch level {
 	case gitgate.Read:
 		b.WriteString("\nYou may run read-only git commands, one plain command at a time (no pipes, redirects or substitutions); a refused command's reason says what to do instead.")

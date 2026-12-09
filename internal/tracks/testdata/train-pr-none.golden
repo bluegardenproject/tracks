@@ -1,2 +1,2 @@
 Pull request (data): https://github.com/acme/widgets/pull/7
-Your working directory is a checkout of its head (HEAD), in widgets; its base branch, origin/main, is fetched. The change is what `git diff origin/main...HEAD` shows.
+Your working directory is a checkout of its head (HEAD), in widgets; its base branch, origin/main, is fetched.

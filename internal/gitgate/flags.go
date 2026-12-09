@@ -212,7 +212,9 @@ func valueOutside(arg string) string {
 	case strings.HasPrefix(arg, "--relative="):
 		path = strings.TrimPrefix(arg, "--relative=")
 	case strings.HasPrefix(arg, "-L"):
-		_, path, _ = strings.Cut(arg, ":")
+		if i := strings.LastIndexByte(arg, ':'); i >= 0 {
+			path = arg[i+1:]
+		}
 	}
 	if outside(path) {
 		return "names a path outside the working directory"
