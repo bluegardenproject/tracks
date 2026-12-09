@@ -157,7 +157,7 @@ func (p Policy) checkAPI(command string, positional []string) Verdict {
 	}
 	endpoint := positional[0]
 	path, _, _ := strings.Cut(endpoint, "?")
-	m := endpointRe.FindStringSubmatch(endpoint)
+	m := endpointRe.FindStringSubmatch(path)
 	switch {
 	case m == nil:
 		return deny("gh api %s is denied: this train may read only %s.", endpoint, ghCommands)
