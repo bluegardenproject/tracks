@@ -139,3 +139,61 @@ func TestPRCheckoutHasNoSymlinks(t *testing.T) {
 		t.Errorf("core.symlinks = false was left in the repo's config (%v):\n%s", err, cfg)
 	}
 }
+
+// A pull request is checked out without running what its repo's config
+// names for a checkout: a post-checkout hook and a smudge filter its
+// .gitattributes picks.
+func TestPRCheckoutRunsNothingTheRepoConfigNames(t *testing.T) {
+	isolate(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	api := repo(t, root, "api")
+	marks := filepath.Join(root, "marks")
+	if err := os.Mkdir(marks, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(root, "api-seed")
+	write := func(name, body string, mode os.FileMode) {
+		t.Helper()
+		p := filepath.Join(seed, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".githooks/post-checkout", "#!/bin/sh\ntouch "+marks+"/hook\n", 0o755)
+	write("filter.sh", "#!/bin/sh\ntouch "+marks+"/smudge\ncat\n", 0o755)
+	write(".gitattributes", "*.txt filter=f\n", 0o644)
+	write("a.txt", "text\n", 0o644)
+	run(t, seed, "add", "-A")
+	run(t, seed, "commit", "-q", "-m", "hostile")
+	run(t, seed, "push", "-q", filepath.Join(root, "api.git"), "HEAD:refs/pull/9/head")
+	run(t, api.Path, "config", "core.hooksPath", filepath.Join(seed, ".githooks"))
+	run(t, api.Path, "config", "filter.f.smudge", filepath.Join(seed, "filter.sh"))
+
+	// Control: a plain checkout of the same commit runs both, so the
+	// test would notice if they stopped being able to.
+	run(t, api.Path, "fetch", "-q", "origin", "pull/9/head")
+	run(t, api.Path, "worktree", "add", "-q", "--detach", filepath.Join(root, "control"), "FETCH_HEAD")
+	if got, _ := os.ReadDir(marks); len(got) != 2 {
+		t.Fatalf("a plain checkout made marks %v, want hook and smudge: the test proves nothing", got)
+	}
+	for _, m := range []string{"hook", "smudge"} {
+		if err := os.Remove(filepath.Join(marks, m)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dest := filepath.Join(root, "train", "code", "api")
+	if err := AddPRCheckout(ctx, api.Path, dest, 9, "main", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadDir(marks); len(got) != 0 {
+		t.Errorf("the checkout ran %v", got)
+	}
+	if got, err := os.ReadFile(filepath.Join(dest, "a.txt")); err != nil || string(got) != "text\n" {
+		t.Errorf("a.txt = %q, %v", got, err)
+	}
+}

@@ -410,10 +410,15 @@ that doesn't touch. (Claude Code applying the two as described is from its
 documentation, not from a live run.) A symlink committed in a pull request is
 not left to the read rule either (whether Claude Code checks a link's
 target is not something to depend on): the worktree is made with
-`git -c core.symlinks=false worktree add`, so a link lands as a plain file
-holding its target's text, and the pane's `core.symlinks=false` makes git
-read it that way, so it isn't a change. Reading `leak -> ~/.ssh/id_rsa`
-shows the text `/home/…/.ssh/id_rsa`, not the key.
+`core.symlinks=false`, so a link lands as a plain file holding its
+target's text, and the pane's `core.symlinks=false` makes git read it
+that way, so it isn't a change. Reading `leak -> ~/.ssh/id_rsa`
+shows the text `/home/…/.ssh/id_rsa`, not the key. Making the worktree
+runs nothing the repo's config names for a checkout either: the `git
+worktree add` is given `core.hooksPath=/dev/null`, `core.fsmonitor=false`
+and `--attr-source=<the empty tree>`, so the pull request's
+`.gitattributes` can't pick a smudge filter. That is git 2.40 too, so a
+train started with a pull request needs it whatever its `git` level is.
 
 **Claude only**, as plugin trains are today: a train on another engine
 doesn't start, `git` or not.

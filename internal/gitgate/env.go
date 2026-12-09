@@ -131,7 +131,7 @@ func CheckVersion(out string) error {
 		return fmt.Errorf("can't tell git's version from %q", strings.TrimSpace(out))
 	}
 	if major < 2 || (major == 2 && minor < 40) {
-		return fmt.Errorf("git %s is older than %s, which a train with git needs to keep a pull request's attributes from naming programs to run", f[2], MinGit)
+		return fmt.Errorf("git %s is older than %s, which a train with git or a pull request needs to keep a pull request's attributes from naming programs to run", f[2], MinGit)
 	}
 	return nil
 }
