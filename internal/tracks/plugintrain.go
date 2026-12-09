@@ -163,7 +163,7 @@ func (s *Service) StartTrain(ctx context.Context, req TrainStartRequest) (TrainS
 		return TrainStarted{}, Problem(fmt.Sprintf("Plugin %s's folder can't be read: %v", kind.Plugin, err))
 	}
 	briefPath := filepath.Join(resolvedPluginDir, filepath.FromSlash(kind.Brief))
-	readRules, err := claude.ReadRules(slices.Compact([]string{resolvedPluginDir, filepath.Clean(kind.Dir)})...)
+	readRules, err := claude.ReadRules(resolvedPluginDir, kind.Dir)
 	if err != nil {
 		return TrainStarted{}, Problem(fmt.Sprintf("Plugin %s's folder can't be read by a train: %v.", kind.Plugin, err))
 	}
