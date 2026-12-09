@@ -1,5 +1,41 @@
 # Changelog
 
+## [3.24.0](https://github.com/bluegardenproject/tracks/compare/v3.23.0...v3.24.0) (2026-12-09)
+
+
+### Features
+
+* **github:** handle PR comments without the user ([2b1edc9](https://github.com/bluegardenproject/tracks/commit/2b1edc9ef7d42e20ce0298940cfa7592cfa589b5))
+* **plugins:** protocol 1.5, read-only git for a plugin train and a pull request to review ([9153ef8](https://github.com/bluegardenproject/tracks/commit/9153ef8baeb6ff45e04571c7a6fbea1c08f0807c))
+* **review:** the reviewer reads the review rules repos keep for coding agents ([bfc9b03](https://github.com/bluegardenproject/tracks/commit/bfc9b03d68585949a960ae86853dbc7e95a63ecf))
+* **side:** update branches by merging the base in where the repo allows it ([0dc1281](https://github.com/bluegardenproject/tracks/commit/0dc1281ce5fecc346ea33fdbd5e08c215bc27b66))
+* **tracks:** tell the main track when a PR's checks pass ([032fca0](https://github.com/bluegardenproject/tracks/commit/032fca07901db4b591d3239426e04dcd90a8c5fb))
+* **trains:** tell a plugin train's track when the train needs someone ([3bd828a](https://github.com/bluegardenproject/tracks/commit/3bd828a733ac09d18a739339c11a6aed314fd361))
+* **trains:** tell the track of a reviewer that needs someone too ([e281fec](https://github.com/bluegardenproject/tracks/commit/e281fecd3498b8a906a9dce570ba7109a166ae46))
+
+
+### Bug Fixes
+
+* **plugins:** accept a relative gitdir, bring the --pr help and the gh refusal in line with the design ([f0bda96](https://github.com/bluegardenproject/tracks/commit/f0bda9650e0cccdf422ad2488ffb51be4a5f9b2f))
+* **plugins:** allow gh api compare ranges, keep the flags the call already has, recheck the track after a fetch ([d848fb2](https://github.com/bluegardenproject/tracks/commit/d848fb2d72df8a7a93377181455b11c0f00c0fba))
+* **plugins:** check a pull request out as untrusted code: no hook, fsmonitor or smudge filter runs ([0956244](https://github.com/bluegardenproject/tracks/commit/095624499da82569469320ea60101aec7263554d))
+* **plugins:** harden the git gate after an adversarial review, and keep a pull request's files out of the train's settings ([0993b2a](https://github.com/bluegardenproject/tracks/commit/0993b2a7492e09cd7a7017d81fda8af0a799c9e2))
+* **plugins:** match the gh api endpoint on its path ([89e4adc](https://github.com/bluegardenproject/tracks/commit/89e4adcaa63ea2d33df623e3483a0fc332b18d43))
+* **plugins:** one shared empty working directory for pull request trains, so the trust question is asked once ([5ec18b8](https://github.com/bluegardenproject/tracks/commit/5ec18b834c48bd457115ccdcbd50637619f4a65e))
+* **plugins:** refuse a fragment in a gh api endpoint ([ee7ebb8](https://github.com/bluegardenproject/tracks/commit/ee7ebb81784f540f2a29cc0a6a1b11718b001745))
+* **plugins:** release the review lock around a train's fetches, check -L function paths ([6eeac50](https://github.com/bluegardenproject/tracks/commit/6eeac504c9fdfa3a722329396c447f583d46de57))
+* **plugins:** second hardening round: %G modifiers, an empty working directory, symlinks as plain files, gh through the wrapper's path ([e6d228b](https://github.com/bluegardenproject/tracks/commit/e6d228b9c93564331fed53d48ed69564759d1d02))
+* **side:** fetch before the rebase in the unknown-mode restack, ignore quoted mentions in the push gate ([e32fddd](https://github.com/bluegardenproject/tracks/commit/e32fddd37c30f3dfe5d28326fbe9e75a33466cdb))
+* **side:** hand a rebase's force-push to the main track, drop the push gate ([a97e176](https://github.com/bluegardenproject/tracks/commit/a97e176e6808007476ca183181b895e7652f1169))
+* **side:** the push gate needs the remote and the branch named, an unknown mode checks ([3ae464f](https://github.com/bluegardenproject/tracks/commit/3ae464f19e940f92826c9240ea537e85f3e40f25))
+* **side:** the push gate only allows pushes from the track's own worktrees ([c468f1a](https://github.com/bluegardenproject/tracks/commit/c468f1a9c302bc071ee3ead87ecd8e639ef779a3))
+* **trains:** start watching on the first pass, and not twice for a reviewer ([4a6b354](https://github.com/bluegardenproject/tracks/commit/4a6b35487401a555473e208487065523830e66d0))
+
+
+### Documentation
+
+* **plugins:** say where a pull request train runs, in help and comments ([67e5754](https://github.com/bluegardenproject/tracks/commit/67e5754f2f519127e859ff6502d6deac44ce59c6))
+
 ## [3.23.0](https://github.com/bluegardenproject/tracks/compare/v3.22.1...v3.23.0) (2026-12-09)
 
 
