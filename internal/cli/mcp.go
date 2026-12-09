@@ -68,7 +68,7 @@ type mcpEnv struct {
 const trainTitleHelp = `a short name for what this train is for, with the ticket key when there is one, such as "daily errors" or "LIVE-12345 bug report"; give one each time`
 
 // trainPRHelp describes train_start's pr to the agent.
-const trainPRHelp = `a GitHub pull request link, such as https://github.com/owner/repo/pull/123: a checkout of its head, with its base branch fetched, whoever's the pull request is, is what the train's git and reads point at; the train itself still runs where it does. Its repo must be on the Repositories tab. Without it the train works in this track's first repo`
+const trainPRHelp = `a GitHub pull request link, such as https://github.com/owner/repo/pull/123: a checkout of its head, with its base branch fetched, whoever's the pull request is, is what the train's git and reads point at, and the train runs in an empty folder of its own, not in the checkout or this track's repo. Its repo must be on the Repositories tab. Without it the train works in this track's first repo`
 
 // mcpTools are the tools for env's agent, which reach the daemon on
 // socket and the track's window on tmuxSocket: none without a token,

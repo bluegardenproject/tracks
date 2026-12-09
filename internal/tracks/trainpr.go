@@ -20,9 +20,10 @@ import (
 // A train started with a pull request gets a detached worktree of its
 // repo at the PR's head, in its own train folder: trains/<handle>/code/<repo>.
 // The train does not run there: a pull request's own .claude folder,
-// .mcp.json, skills and CLAUDE.md would load as the train's. It runs
-// where it always did, reads the worktree through read rules, and git
-// is pointed at it by the pane's environment. The train folder holds where
+// .mcp.json, skills and CLAUDE.md would load as the train's. It runs in
+// an empty folder of the train folder (cwd), not in the track's repo
+// either, reads the worktree through read rules, and git is pointed at
+// it by the pane's environment. The train folder holds where
 // it is (code.json), so whatever removes the folder removes the worktree
 // first.
 
