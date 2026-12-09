@@ -146,6 +146,6 @@ the v2.0.0 release; git history keeps them.
 - **Track actions** (the PR comment buttons, moving to the sidebar's
   Signals with [trains](design/trains.md)): more buttons beside "open
   comments", such as failing CI; the prompts they send editable in Settings,
-  and a setting for whether review fixes are amended (force-pushed) or added
-  as new commits; a key to run them without the mouse. Now and then an
+  (whether review fixes are amended or added as new commits now follows the
+  repo's merge methods, see [trains](design/trains.md), "Branch updates"); a key to run them without the mouse. Now and then an
   uplifting message in the row instead of the track's info, behind a setting.

@@ -69,9 +69,21 @@ For each open comment:
 - **Decide:** fix it, fix it differently (say how), or leave the code as it
   is. Not every comment needs a change.
 
-Make the fixes and run the tests. Fold each fix into the commit it belongs
-to instead of adding a new one. After `git fetch origin`, the branch's own
-commits are those in `git log origin/<baseRefName>..HEAD`, with the PR's
+Make the fixes and run the tests. How a fix is committed follows how the
+repo has branches updated. The prompt that sent you here says which; when
+it doesn't, read the repo's merge methods:
+
+```bash
+gh api repos/OWNER/NAME --jq '{squash: .allow_squash_merge, merge: .allow_merge_commit, rebase: .allow_rebase_merge}'
+```
+
+**Merge mode**, when squash or merge is true (the usual case): each fix is
+a new commit with a conventional message (`fix(scope): subject`). Never
+`--amend`, never a fixup or an autosquash rebase, never a force-push.
+
+**Rebase mode**, when only rebase is true: fold each fix into the commit it
+belongs to instead of adding a new one. After `git fetch origin`, the branch's
+own commits are those in `git log origin/<baseRefName>..HEAD`, with the PR's
 `baseRefName` from step 1: on a stacked PR that's the branch below, not
 `main`.
 
@@ -83,7 +95,8 @@ commits are those in `git log origin/<baseRefName>..HEAD`, with the PR's
 
 ## 4. Push before answering
 
-Run the pre-push review your track's instructions ask for, then
+Run the pre-push review your track's instructions ask for. In merge mode,
+push with a plain `git push`. In rebase mode, push with
 `git push --force-with-lease --force-if-includes`. Never use plain `--force`.
 **Answer nothing until the push succeeded.** A reply that promises a fix the
 branch doesn't have gets flagged again by the next review. If the push is

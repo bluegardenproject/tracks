@@ -262,7 +262,7 @@ func (s *Service) RunAction(ctx context.Context, id, button string) (string, err
 	if pr.Attached() {
 		return t.Name, Problem("PR #" + strconv.Itoa(pr.Number) + " is only attached (watching).")
 	}
-	prompt, ok := actions.Prompt(t.Engine, pr.URL, s.asksBeforeHumanReplies())
+	prompt, ok := actions.Prompt(t.Engine, pr.URL, s.asksBeforeHumanReplies(), s.branchUpdate(pr.Repo))
 	if !ok {
 		return t.Name, Problem(t.Name + "'s engine has no prompt for this.")
 	}

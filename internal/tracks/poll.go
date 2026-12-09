@@ -317,7 +317,26 @@ func (s *Service) keepThreads(a Answer) {
 		} else {
 			s.threads[f.URL] = waiting[f.URL]
 		}
+		s.keepMethods(f.Repo, f.Allowed)
 	}
+}
+
+// keepMethods keeps the merge methods repo allows. The caller holds s.mu.
+func (s *Service) keepMethods(repo string, allowed mergeplan.AllowedMethods) {
+	if s.methods == nil {
+		s.methods = map[string]mergeplan.AllowedMethods{}
+	}
+	s.methods[strings.ToLower(repo)] = allowed
+}
+
+// branchUpdate is how an agent updates a branch in GitHub repo: merging
+// the base in, rebasing, or checking first when no poll has read the
+// repo's merge methods.
+func (s *Service) branchUpdate(repo string) mergeplan.Update {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	allowed, known := s.methods[strings.ToLower(repo)]
+	return mergeplan.BranchUpdate(allowed, known)
 }
 
 // gitHubRepo is the GitHub repo of the checkout at path, asked of gh once.

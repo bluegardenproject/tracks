@@ -6,28 +6,55 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/golden"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
+
+var updates = []mergeplan.Update{mergeplan.UpdateMerge, mergeplan.UpdateRebase, mergeplan.UpdateCheck}
+
+const checkCommand = "gh api repos/<owner>/<name> --jq '{squash: .allow_squash_merge, merge: .allow_merge_commit, rebase: .allow_rebase_merge}'"
 
 func TestPromptsMatchGolden(t *testing.T) {
 	const url = "https://github.com/acme/api/pull/23"
 	for _, engine := range []string{"claude", "cursor"} {
-		text, ok := Prompt(engine, url, true)
-		if !ok {
-			t.Fatalf("no prompt for %s", engine)
+		for _, update := range updates {
+			name := engine + "." + string(update)
+			text, ok := Prompt(engine, url, true, update)
+			if !ok {
+				t.Fatalf("no prompt for %s", engine)
+			}
+			if !strings.Contains(text, url) {
+				t.Errorf("the %s prompt doesn't name the PR: %q", name, text)
+			}
+			golden.Check(t, "testdata/pr-comments."+name+".golden", text)
+			own, _ := Prompt(engine, url, false, update)
+			if !strings.HasPrefix(own, text+" ") {
+				t.Errorf("the %s prompt replying on its own should be the asking one and more: %q", name, own)
+			}
+			if update == mergeplan.UpdateMerge {
+				golden.Check(t, "testdata/pr-comments."+engine+".own-replies.golden", own)
+			}
 		}
-		if !strings.Contains(text, url) {
-			t.Errorf("the %s prompt doesn't name the PR: %q", engine, text)
-		}
-		golden.Check(t, "testdata/pr-comments."+engine+".golden", text)
-		own, _ := Prompt(engine, url, false)
-		if !strings.HasPrefix(own, text+" ") {
-			t.Errorf("the %s prompt replying on its own should be the asking one and more: %q", engine, own)
-		}
-		golden.Check(t, "testdata/pr-comments."+engine+".own-replies.golden", own)
 	}
-	if _, ok := Prompt("codex", url, true); ok {
+	if _, ok := Prompt("codex", url, true, mergeplan.UpdateMerge); ok {
 		t.Error("an engine without a prompt got one")
+	}
+}
+
+func TestPromptsSayHowToUpdate(t *testing.T) {
+	const url = "https://github.com/acme/api/pull/23"
+	merge, _ := Prompt("claude", url, true, mergeplan.UpdateMerge)
+	for _, want := range []string{"new commit", "no `--amend`", "no force-push", "plain `git push`"} {
+		if !strings.Contains(merge, want) {
+			t.Errorf("merge mode lacks %q: %q", want, merge)
+		}
+	}
+	rebase, _ := Prompt("claude", url, true, mergeplan.UpdateRebase)
+	if !strings.Contains(rebase, "--force-with-lease") || strings.Contains(rebase, "plain `git push`") {
+		t.Errorf("rebase mode: %q", rebase)
+	}
+	if check, _ := Prompt("claude", url, true, mergeplan.UpdateCheck); !strings.Contains(check, checkCommand) {
+		t.Errorf("unknown mode doesn't have the agent check the repo: %q", check)
 	}
 }
 

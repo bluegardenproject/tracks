@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -99,7 +100,7 @@ func TestCountCommentsAndRunAction(t *testing.T) {
 	if err := run(actions.Range(1)); err != nil {
 		t.Fatal(err)
 	}
-	want, _ := actions.Prompt("claude", second, false)
+	want, _ := actions.Prompt("claude", second, false, mergeplan.UpdateMerge)
 	if !slices.Equal(f.windows.prompts, []string{window + " " + want}) {
 		t.Errorf("typed %q, want the prompt for PR 2 into %s", f.windows.prompts, window)
 	}
@@ -116,7 +117,7 @@ func TestCountCommentsAndRunAction(t *testing.T) {
 	if err := run(actions.Range(0)); err != nil {
 		t.Fatal(err)
 	}
-	if ask, _ := actions.Prompt("claude", first, true); len(f.windows.prompts) != 2 || f.windows.prompts[1] != window+" "+ask {
+	if ask, _ := actions.Prompt("claude", first, true, mergeplan.UpdateMerge); len(f.windows.prompts) != 2 || f.windows.prompts[1] != window+" "+ask {
 		t.Errorf("typed %q; want PR 1's prompt asking before replying to people", f.windows.prompts)
 	}
 
@@ -129,7 +130,7 @@ func TestCountCommentsAndRunAction(t *testing.T) {
 	if err := run(actions.Range(1)); err != nil {
 		t.Fatal(err)
 	}
-	if ask, _ := actions.Prompt("claude", second, true); len(f.windows.prompts) != 3 || f.windows.prompts[2] != window+" "+ask {
+	if ask, _ := actions.Prompt("claude", second, true, mergeplan.UpdateMerge); len(f.windows.prompts) != 3 || f.windows.prompts[2] != window+" "+ask {
 		t.Errorf("typed %q; want PR 2's prompt asking first, settings.yaml not read", f.windows.prompts)
 	}
 	gh.threads = map[string]int{}

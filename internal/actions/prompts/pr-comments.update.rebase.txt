@@ -1,0 +1,1 @@
+This repo allows only rebase merges, so update the branch by rebasing: fold each fix into its commit and push with `--force-with-lease --force-if-includes`, as the steps say.

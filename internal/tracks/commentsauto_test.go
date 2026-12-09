@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/remarks"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -113,7 +114,7 @@ func TestAnsweredCommentsAreNotSentAgain(t *testing.T) {
 	f, id, url, gh, count := commentsFixture(t)
 	count(0)
 	count(0, said("alice", 1))
-	work, _ := actions.SideThreads("claude", "acme/api#1", url, 1, false, false)
+	work, _ := actions.SideThreads("claude", "acme/api#1", url, 1, false, false, mergeplan.UpdateMerge)
 	if got := waitingFor(t, f, id); len(got) != 1 || got[0] != "review_threads: "+work {
 		t.Fatalf("waiting for the track: %q; want the instruction for the comment", got)
 	}
@@ -177,7 +178,7 @@ func TestTracksWithoutAMainTrackWorkThroughComments(t *testing.T) {
 	ci := ghEvent{Kind: settings.EventCIFailed, PR: pr, Body: "CI failed on PR acme/api#231 at 0123456: lint."}
 	on, off := true, false
 	own := func(ask, report bool) string {
-		s, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, ask, report)
+		s, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 3, ask, report, mergeplan.UpdateCheck)
 		return "review_threads: " + s
 	}
 	notice := "notice: " + threads.Body + " Tracks tells your agent to handle it, once it's free."
@@ -297,7 +298,7 @@ func TestSideTracksThreadsFollowThePolicy(t *testing.T) {
 			if got := fromGitHub(t, f, st.ID); len(got) != 0 {
 				t.Errorf("the side track heard the facts itself: %q", got)
 			}
-			work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 2, false, true)
+			work, _ := actions.SideThreads("claude", "acme/api#231", pr.URL, 2, false, true, mergeplan.UpdateCheck)
 			got := waitingFor(t, f, st.ID)
 			switch {
 			case tc.sideWaits && !slices.Equal(got, []string{"review_threads: " + work}):

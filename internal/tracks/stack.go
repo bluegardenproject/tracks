@@ -238,7 +238,7 @@ func (s *Service) restackOne(ctx context.Context, id, name, mainID string, pr tr
 	if !upper.Open() {
 		return s.postGitHub(ctx, mainID, named+" It has ended: you decide.", relay.Event, pr.URL)
 	}
-	if err := s.instruct(ctx, upper.ID, instructionRestack, pr.URL, actions.SideRestack(ref, gitHubText(lowerName), base, head)); err != nil {
+	if err := s.instruct(ctx, upper.ID, instructionRestack, pr.URL, actions.SideRestack(ref, gitHubText(lowerName), base, head, s.branchUpdate(pr.Repo))); err != nil {
 		return err
 	}
 	return s.postGitHub(ctx, mainID, named+" Tracks tells it to restack, once its agent is free.", relay.Notice, pr.URL)

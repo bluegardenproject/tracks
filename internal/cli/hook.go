@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,10 +25,11 @@ const hookWait = time.Second
 // in the agent's way: they always succeed, answer as if there were no
 // hook, and log what went wrong. A plugin train's two are the exception:
 // --mcp-gate denies the MCP calls its allowlist refuses, and --mcp-wait
-// holds the first turn.
+// holds the first turn. A side track's --push-gate answers its
+// force-pushes: allowed for its own branch, denied for any other.
 func newHookCmd() *cobra.Command {
 	var engine, id, reviewer, replyFile, gateFile string
-	var answer bool
+	var answer, pushGate bool
 	var mcpWait int
 	cmd := &cobra.Command{
 		Use:    "hook",
@@ -36,6 +38,10 @@ func newHookCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			if mcpWait > 0 {
 				holdFor(c.Context(), time.Duration(mcpWait)*time.Second)
+				return nil
+			}
+			if pushGate {
+				runPushGate(os.Stdin, c.OutOrStdout())
 				return nil
 			}
 			if gateFile != "" {
@@ -67,6 +73,7 @@ func newHookCmd() *cobra.Command {
 	cmd.Flags().StringVar(&reviewer, "reviewer", "", "the review run, for the hooks of a track's reviewer")
 	cmd.Flags().StringVar(&replyFile, "reply-file", "", "with --reviewer: a file holding the reviewer's reply")
 	cmd.Flags().StringVar(&gateFile, "mcp-gate", "", "a plugin train's MCP allowlist file: deny every MCP tool call it doesn't allow")
+	cmd.Flags().BoolVar(&pushGate, "push-gate", false, "a side track's PreToolUse hook: allow its own force-push with a lease, deny any other")
 	cmd.Flags().IntVar(&mcpWait, "mcp-wait", 0, "a plugin train's SessionStart hook: wait this many seconds for its MCP connectors, then continue")
 	cmd.Flags().BoolVar(&answer, "answer", false, "with --reply-file: the reply answers a question, not a review")
 	return cmd
@@ -118,6 +125,24 @@ func runMCPGate(in io.Reader, out io.Writer, gateFile string) {
 		return
 	}
 	fmt.Fprint(out, g.Decide(p))
+}
+
+// runPushGate answers a side track's PreToolUse hook for Bash. Like the
+// MCP gate it fails closed on an input it can't read; a call that isn't
+// a force-push with a lease gets no reply, and the engine decides.
+func runPushGate(in io.Reader, out io.Writer) {
+	p, err := hooks.Read(in)
+	if err != nil {
+		fmt.Fprint(out, hooks.DenyUnreadablePush())
+		return
+	}
+	branch := ""
+	if hooks.IsForcePush(hooks.BashCommand(p)) && p.Cwd != "" {
+		if b, err := exec.Command("git", "-C", p.Cwd, "branch", "--show-current").Output(); err == nil {
+			branch = strings.TrimSpace(string(b))
+		}
+	}
+	fmt.Fprint(out, hooks.DecidePush(p, branch))
 }
 
 // reviewReplyWait is how long a reviewer's hook waits for the daemon

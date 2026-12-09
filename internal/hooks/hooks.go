@@ -16,8 +16,10 @@ const MaxPayload = 1 << 20
 // Payload is the part of a hook's input Tracks reads. Claude and Cursor
 // both name the event in hook_event_name.
 type Payload struct {
-	Event            string `json:"hook_event_name"`
-	Tool             string `json:"tool_name"`
+	Event string `json:"hook_event_name"`
+	Tool  string `json:"tool_name"`
+	// Cwd is the directory the agent's session runs in.
+	Cwd              string `json:"cwd"`
 	NotificationType string `json:"notification_type"`
 	// Agent is set when the hook fires inside a Claude subagent.
 	Agent string `json:"agent_id"`

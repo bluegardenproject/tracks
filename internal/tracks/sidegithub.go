@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/actions"
+	"github.com/bluegardenproject/tracks/internal/mergeplan"
 	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/side"
@@ -93,7 +94,7 @@ func (s *Service) githubEvent(ctx context.Context, t track.Track, e ghEvent) err
 	}
 	switch policy {
 	case settings.PolicyAuto:
-		body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies(), true)
+		body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies(), true, s.branchUpdate(e.PR.Repo))
 		if !ok {
 			break
 		}
@@ -131,7 +132,7 @@ func (s *Service) tellOwn(ctx context.Context, t track.Track, e ghEvent) error {
 			return err
 		}
 		if gh, err := s.githubSettings(); err == nil && gh.Policy(e.Kind) == settings.PolicyAuto {
-			if body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies(), false); ok {
+			if body, ok := sideInstruction(t, e, gh.AsksBeforeHumanReplies(), false, s.branchUpdate(e.PR.Repo)); ok {
 				if err := s.instruct(ctx, t.ID, e.Kind, e.PR.URL, body); err != nil {
 					return err
 				}
@@ -181,12 +182,12 @@ func (s *Service) asksBeforeHumanReplies() bool {
 // sideInstruction is what Tracks types into track t's agent for e, ask
 // as actions.Prompt's; report says t has a main track to report the
 // comments' outcome to. False for an event it has no prompt for.
-func sideInstruction(t track.Track, e ghEvent, ask, report bool) (string, bool) {
+func sideInstruction(t track.Track, e ghEvent, ask, report bool, update mergeplan.Update) (string, bool) {
 	pr := fmt.Sprintf("%s#%d", e.PR.Repo, e.PR.Number)
 	h := e.PR.Health
 	switch e.Kind {
 	case settings.EventConflicts:
-		return actions.SideConflicts(pr, baseOf(e.PR)), true
+		return actions.SideConflicts(pr, baseOf(e.PR), update), true
 	case settings.EventCIFailed:
 		head := "its head"
 		if len(h.Head) >= 7 {
@@ -194,7 +195,7 @@ func sideInstruction(t track.Track, e ghEvent, ask, report bool) (string, bool) 
 		}
 		return actions.SideCIFailed(pr, head, failing(h.Failing)), true
 	case settings.EventReviewThreads:
-		return actions.SideThreads(t.Engine, pr, e.PR.URL, e.Threads, ask, report)
+		return actions.SideThreads(t.Engine, pr, e.PR.URL, e.Threads, ask, report, update)
 	}
 	return "", false
 }
