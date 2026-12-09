@@ -26,7 +26,7 @@ func TestRunPushGate(t *testing.T) {
 		name, input, want string // want: "allow", "deny", or "" for no reply
 	}{
 		{"its own branch", bash(repo, "git push --force-with-lease --force-if-includes origin feat/side-work"), "allow"},
-		{"no refspec", bash(repo, "git push --force-with-lease"), "allow"},
+		{"no remote or branch named", bash(repo, "git push --force-with-lease"), "deny"},
 		{"another branch", bash(repo, "git push --force-with-lease origin feat/other"), "deny"},
 		{"not a force-push", bash(repo, "git push origin feat/other"), ""},
 		{"only a mention", bash(repo, `git commit -m "never git push --force-with-lease origin x"`), ""},

@@ -73,3 +73,15 @@ func TestSidePromptsMatchGolden(t *testing.T) {
 	}
 	golden.Check(t, "testdata/ask-main.golden", AskMain("side-000123", "relay-cli", "3 review threads on PR acme/api#231 wait for an answer."))
 }
+
+func TestAnUnknownModeChecks(t *testing.T) {
+	if got, want := SideConflicts("acme/api#231", "main", ""), SideConflicts("acme/api#231", "main", mergeplan.UpdateCheck); got != want {
+		t.Errorf("conflicts with no mode: %q", got)
+	}
+	if got, want := SideRestack("acme/api#232", "relay-store", "main", "0123abc", "x"), SideRestack("acme/api#232", "relay-store", "main", "0123abc", mergeplan.UpdateCheck); got != want {
+		t.Errorf("restack with a bad mode: %q", got)
+	}
+	if got, _ := Prompt("claude", "https://github.com/acme/api/pull/23", true, ""); !strings.Contains(got, checkCommand) {
+		t.Errorf("comments with no mode: %q", got)
+	}
+}

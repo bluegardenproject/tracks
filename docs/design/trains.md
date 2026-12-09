@@ -772,9 +772,12 @@ use), as a pure function (`mergeplan.BranchUpdate`):
   `--force-with-lease` was refused. Tracks gives a side track's Claude two
   allow rules (`Bash(git push --force-with-lease:*)`, `…--force-if-includes:*`)
   and a PreToolUse hook on Bash (`tracks hook --push-gate`) that denies
-  everything but `git push` with only those two flags, to `origin` and to
-  the branch the worktree has checked out; the hook also answers allow
-  for such a push. Plain `--force`, `-f`, a `+` refspec, another remote or
+  everything but `git push` with only those two flags, naming `origin`
+  and the branch the worktree has checked out (a bare push goes where
+  git's config says, which may be the base); the hook also answers allow
+  for such a push. A quoted mention in a commit message or PR body isn't
+  taken for a push, unless the command has a backslash, a backtick or
+  `$(`, where quoted text may run. Plain `--force`, `-f`, a `+` refspec, another remote or
   branch, `git -C`, chaining and quoting all stay denied (hook deny wins
   over an allow rule). Cursor has no such gate: its permission hooks are
   left alone.

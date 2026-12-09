@@ -37,13 +37,14 @@ func TestDecidePushAllowsOnlyTheOwnBranch(t *testing.T) {
 		command string
 		want    string // "" no opinion, allow, deny
 	}{
-		{"git push --force-with-lease", "allow"},
-		{"git push --force-with-lease --force-if-includes", "allow"},
+		{"git push --force-with-lease", "deny"},
+		{"git push --force-with-lease origin", "deny"},
 		{"git push --force-with-lease --force-if-includes origin " + branch, "allow"},
+		{"git push --force-with-lease --force-if-includes", "deny"},
 		{"git push --force-with-lease origin HEAD", "allow"},
 		{"git push --force-with-lease origin HEAD:" + branch, "allow"},
 		{"git push --force-with-lease=" + branch + " origin " + branch, "allow"},
-		{"git push --force-with-lease=" + branch + ":0123abc origin", "allow"},
+		{"git push --force-with-lease=" + branch + ":0123abc origin HEAD", "allow"},
 		{"git push --force-with-lease origin main", "deny"},
 		{"git push --force-with-lease origin HEAD:main", "deny"},
 		{"git push --force-with-lease=main origin " + branch, "deny"},
