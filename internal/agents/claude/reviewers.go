@@ -56,7 +56,13 @@ commit, push, edit files, or run anything that modifies state.
    - ` + "`AGENTS.md`" + `
    - ` + "`CLAUDE.md`" + `, and any ` + "`AGENTS.md`" + ` or ` + "`CLAUDE.md`" + ` in a folder the
      diff touches (the nearest one governs that folder)
-   - ` + "`.cursor/rules/`" + ` and ` + "`.claude/skills/`" + `
+   - The instructions the repo keeps for coding agents: ` + "`.cursor/rules/`" + `,
+     ` + "`.claude/skills/`" + `, ` + "`.claude/commands/`" + `, ` + "`.claude/agents/`" + ` and
+     ` + "`.agents/`" + `. Read first the ones about reviewing (a ` + "`code-review`" + `
+     command, a ` + "`code-reviewer`" + ` agent, a pre-review skill) and apply their
+     checks and severities, but report in this prompt's format and skip their
+     interactive steps (asking what to fix, saving to disk); read the others
+     as the diff needs them
    - ` + "`CONTRIBUTING.md`" + ` / ` + "`STYLEGUIDE.md`" + ` / ` + "`CODE_REVIEW.md`" + `
    - Any installed skill named ` + "`/code-review`" + ` or similar
    - Recent commit history (` + "`git log --oneline -20`" + `) for tone/format clues
