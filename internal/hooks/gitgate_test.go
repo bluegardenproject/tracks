@@ -153,3 +153,60 @@ func TestInstallTrainGitGate(t *testing.T) {
 		t.Error("a policy was written for Cursor")
 	}
 }
+
+func TestInstallTrainGHExclusion(t *testing.T) {
+	excluded := func(t *testing.T, pol *gitgate.Policy, socket string) []string {
+		t.Helper()
+		settings, _, err := InstallTrain(t.TempDir(), "claude", "", socket, "/bin/tracks", nil, nil, pol)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var st struct {
+			Sandbox map[string]json.RawMessage `json:"sandbox"`
+		}
+		readJSON(t, settings, &st)
+		if _, ok := st.Sandbox["network"]; ok != (socket != "") {
+			t.Errorf("sandbox = %v, want the socket exception exactly when there is a socket", st.Sandbox)
+		}
+		var got []string
+		if raw, ok := st.Sandbox["excludedCommands"]; ok {
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, ok := st.Sandbox["allowUnsandboxedCommands"]; ok {
+			t.Errorf("sandbox = %v, allowUnsandboxedCommands must stay unset", st.Sandbox)
+		}
+		return got
+	}
+
+	t.Run("pr excludes the wrapper with its arguments", func(t *testing.T) {
+		got := excluded(t, &gitgate.Policy{Level: gitgate.PR, GH: "/state/trains/t1/bin/gh"}, "/state/daemon.sock")
+		if len(got) != 1 || got[0] != "/state/trains/t1/bin/gh *" {
+			t.Errorf("excludedCommands = %v, want the wrapper and ` *`", got)
+		}
+	})
+	t.Run("the entry is the command as the gate writes it", func(t *testing.T) {
+		gh := "/state/my trains/t1/bin/gh"
+		got := excluded(t, &gitgate.Policy{Level: gitgate.PR, GH: gh}, "")
+		cmd := (gitgate.Policy{Level: gitgate.PR, GH: gh}).Check("gh pr view 1").Command
+		if len(got) != 1 || !strings.HasPrefix(cmd+" ", strings.TrimSuffix(got[0], "*")) {
+			t.Errorf("excludedCommands = %v does not match the command %q", got, cmd)
+		}
+	})
+	t.Run("read and no git exclude nothing", func(t *testing.T) {
+		for name, pol := range map[string]*gitgate.Policy{
+			"read":   {Level: gitgate.Read, GH: "/state/bin/gh"},
+			"no git": nil,
+		} {
+			if got := excluded(t, pol, "/state/daemon.sock"); got != nil {
+				t.Errorf("%s: excludedCommands = %v", name, got)
+			}
+		}
+	})
+	t.Run("pr without a wrapper excludes nothing", func(t *testing.T) {
+		if got := excluded(t, &gitgate.Policy{Level: gitgate.PR}, ""); got != nil {
+			t.Errorf("excludedCommands = %v", got)
+		}
+	})
+}

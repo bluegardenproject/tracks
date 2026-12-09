@@ -53,10 +53,12 @@ func Install(dir, engine, command, socket string) (string, error) {
 
 // trainHooks are the extra Claude hooks of a plugin train: the command
 // that denies the MCP tools its gate refuses, the one that decides its
-// Bash calls, and the one that holds the first turn for wait seconds. Empty ones are left out.
+// Bash calls, the one that holds the first turn for wait seconds, and gh,
+// the wrapper that runs outside the sandbox. Empty ones are left out.
 type trainHooks struct {
 	gate     string
 	git      string
+	gh       string
 	wait     string
 	waitSecs int
 }
@@ -99,6 +101,9 @@ type claudeMatcher struct {
 // claudeSettings are the hooks and, with a socket, a sandbox exception
 // for it: Claude's sandbox blocks Unix sockets, so the agent's tracks
 // commands couldn't reach the daemon.
+// With a gh wrapper (git: pr), the wrapper and its arguments run outside
+// the sandbox: inside it gh can't read its login. The entry matches the
+// command as the git gate rewrote it, and a chain stays sandboxed.
 func claudeSettings(command, socket string, extra trainHooks) map[string]any {
 	settings := map[string]any{}
 	hooks := map[string][]claudeMatcher{}
@@ -123,8 +128,15 @@ func claudeSettings(command, socket string, extra trainHooks) map[string]any {
 	if len(hooks) > 0 {
 		settings["hooks"] = hooks
 	}
+	sandbox := map[string]any{}
 	if socket != "" {
-		settings["sandbox"] = map[string]any{"network": map[string]any{"allowUnixSockets": []string{socket}}}
+		sandbox["network"] = map[string]any{"allowUnixSockets": []string{socket}}
+	}
+	if extra.gh != "" {
+		sandbox["excludedCommands"] = []string{shellx.QuoteIfNeeded(extra.gh) + " *"}
+	}
+	if len(sandbox) > 0 {
+		settings["sandbox"] = sandbox
 	}
 	return settings
 }
