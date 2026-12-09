@@ -66,7 +66,7 @@ func Prompt(engine, url string, ask bool, update mergeplan.Update) (string, bool
 	if err != nil {
 		return "", false
 	}
-	text := strings.ReplaceAll(strings.TrimSpace(string(b)), "{pr}", url) + " " + fill("pr-comments.update."+string(update))
+	text := strings.ReplaceAll(strings.TrimSpace(string(b)), "{pr}", url) + " " + fill("pr-comments.update."+string(known(update)))
 	if !ask {
 		text += " " + fill("pr-comments-own-replies")
 	}

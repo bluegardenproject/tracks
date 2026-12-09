@@ -85,7 +85,7 @@ func IsForcePush(command string) bool {
 // CheckPush says why command, a force-push with a lease, isn't the
 // side track's own, nil when it is: one plain `git push` command with
 // only --force-with-lease and --force-if-includes, to origin, of the
-// branch the worktree has checked out. branch is that branch.
+// branch the worktree has checked out, both named. branch is that branch.
 func CheckPush(command, branch string) error {
 	words := strings.Split(strings.TrimSpace(command), " ")
 	for _, w := range words {
@@ -119,13 +119,15 @@ func CheckPush(command, branch string) error {
 			}
 		}
 	}
-	if len(rest) > 2 {
-		return fmt.Errorf("it takes at most `origin %s`", branch)
+	// Without a remote and a branch, git pushes where its config says
+	// (push.default, the upstream), which may be the base branch.
+	if len(rest) != 2 {
+		return fmt.Errorf("it must name the remote and the branch: `origin %s`", branch)
 	}
-	if len(rest) >= 1 && rest[0] != "origin" {
+	if rest[0] != "origin" {
 		return fmt.Errorf("it pushes to origin only, not %q", rest[0])
 	}
-	if len(rest) == 2 && !slices.Contains([]string{branch, "HEAD", "HEAD:" + branch}, rest[1]) {
+	if !slices.Contains([]string{branch, "HEAD", "HEAD:" + branch}, rest[1]) {
 		return fmt.Errorf("it pushes this worktree's branch %q only, not %q", branch, rest[1])
 	}
 	return nil
@@ -154,7 +156,7 @@ func DecidePush(p Payload, branch string) string {
 		return ""
 	}
 	if err := CheckPush(command, branch); err != nil {
-		return denyReply("This force-push is denied: a side track may only run `git push --force-with-lease [--force-if-includes] [origin [<its branch>]]` for its own branch, and " + err.Error() + ". If the command only mentions a push in text, such as a commit message or a PR body, put that text in a file (`git commit -F`, `gh pr create --body-file`).")
+		return denyReply("This force-push is denied: a side track may only run `git push --force-with-lease [--force-if-includes] [origin [<its branch>]]` for its own branch, named: `git push --force-with-lease --force-if-includes origin <branch>`; this one is denied because " + err.Error() + ". If the command only mentions a push in text, such as a commit message or a PR body, put that text in a file (`git commit -F`, `gh pr create --body-file`).")
 	}
 	return preToolUseReply("allow", "a side track's own force-push, with a lease, to origin")
 }

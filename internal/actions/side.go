@@ -15,7 +15,7 @@ import (
 // SideConflicts has a side track bring its PR pr (owner/name#n) up to
 // date with base, as update says, and solve the conflicts.
 func SideConflicts(pr, base string, update mergeplan.Update) string {
-	return fill("side-conflicts."+string(update), "{pr}", pr, "{base}", base)
+	return fill("side-conflicts."+string(known(update)), "{pr}", pr, "{base}", base)
 }
 
 // SideCIFailed has a side track look into the checks that failed on
@@ -63,5 +63,15 @@ func fill(prompt string, pairs ...string) string {
 // name, merged into base at commit head, bring its branch up to date
 // with base, as update says.
 func SideRestack(pr, name, base, head string, update mergeplan.Update) string {
-	return fill("side-restack."+string(update), "{pr}", pr, "{name}", name, "{base}", base, "{head}", head)
+	return fill("side-restack."+string(known(update)), "{pr}", pr, "{name}", name, "{base}", base, "{head}", head)
+}
+
+// known is update, or UpdateCheck for one that's none of the three: the
+// agent then reads the repo's merge methods itself.
+func known(update mergeplan.Update) mergeplan.Update {
+	switch update {
+	case mergeplan.UpdateMerge, mergeplan.UpdateRebase:
+		return update
+	}
+	return mergeplan.UpdateCheck
 }
