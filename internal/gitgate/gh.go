@@ -142,6 +142,8 @@ func (p Policy) checkAPI(command string, positional []string) Verdict {
 	switch {
 	case m == nil:
 		return deny("gh api %s is denied: this train may read only %s.", endpoint, ghCommands)
+	case strings.Contains(endpoint, "#"):
+		return deny("gh api %s is denied: an endpoint has no fragment.", endpoint)
 	case goesUp(path) || strings.Contains(strings.TrimPrefix(path, "/"), "//"):
 		return deny("gh api %s is denied: an endpoint can't go up or hold empty parts.", endpoint)
 	case !p.repoAllowed(m[1]):

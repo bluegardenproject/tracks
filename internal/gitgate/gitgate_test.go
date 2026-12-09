@@ -220,6 +220,7 @@ func TestGHRefused(t *testing.T) {
 		{"gh api repos/acme/widgets/pulls/%2e%2e/%2e%2e/x", "can't go up"},
 		{"gh api repos/acme/widgets/pulls/..%2f..%2fx", "can't go up"},
 		{"gh api repos/acme/widgets/contents/./x", "can't go up"},
+		{"gh api 'repos/acme/widgets/pulls/..#x'", "no fragment"},
 		{"gh pr checks 12 --watch", "isn't allowed"},
 		{"gh api repos/acme/widgets/pulls/12 -X POST", "isn't allowed"},
 		{"gh api repos/acme/widgets/pulls/12 --method DELETE", "isn't allowed"},
