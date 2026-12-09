@@ -66,6 +66,13 @@ func TestDecidePushAllowsOnlyTheOwnBranch(t *testing.T) {
 		{"git push --force origin main", ""},
 		{"git log --oneline", ""},
 		{"grep -rn force-with-lease docs", ""},
+		{`git commit -m "allow git push --force-with-lease"`, ""},
+		{`gh pr create --body 'run git push --force-with-lease --force-if-includes'`, ""},
+		{`git commit -m 'x' && git push --force-with-lease origin other-branch`, "deny"},
+		{`git push --force-with-lease origin "` + branch + `"`, "deny"},
+		{"echo \\\"; git push --force-with-lease origin other-branch; echo \\\"", "deny"},
+		{"git commit -m \"$(cat <<'EOF'\nuse git push --force-with-lease\nEOF\n)\"", "deny"},
+		{`git commit -m "open quote git push --force-with-lease`, "deny"},
 		{`echo "git push --force-with-lease"`, ""},
 	}
 	for _, tt := range tests {
