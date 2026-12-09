@@ -532,7 +532,7 @@ Each step a PR of its own.
 5. Delivery: the pointer, the blockers, the tick, the stall check,
    notifications.
 6. The Platform: the pane, the list, the badges; the Reviewer in it.
-   Built: `tracks platform` in a pane `PlatformWidth` (26) wide on the
+   Built: `tracks platform` in a pane `PlatformWidth` (34) wide on the
    window's left, opened and closed by the daemon's tick
    (`SyncTrains`), which also tells the change feed when a track's
    trains changed, since their status comes from tmux and their runs,
