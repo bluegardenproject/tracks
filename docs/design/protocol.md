@@ -270,7 +270,7 @@ read exactly as the shell would.
 - **`gh` (`pr`)** only these, flags exact as above: `gh pr view <pr>
   [--comments] [--json <fields>]`, `gh pr diff <pr> [--name-only]
   [--patch]`, `gh pr checks <pr>`, `gh pr list [--state= --limit= --json
-  --search= --author=]`, and `gh api <endpoint>` with GET only: no `-X`,
+  --author= --base= --head= --label=]`, and `gh api <endpoint>` with GET only: no `-X`,
   `--method`, `-f`, `-F`, `--field`, `--raw-field`, `--input` (each makes it
   a write), `-H` (a header can change what a call does), `--hostname`; the
   endpoint is `repos/<owner>/<name>/<pulls|issues|commits|compare|check-runs|
