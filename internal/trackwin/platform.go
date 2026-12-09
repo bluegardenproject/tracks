@@ -11,9 +11,9 @@ import (
 // column.
 const RolePlatform = "platform"
 
-// PlatformWidth is the Platform's width: its frame, and a badge as wide
-// as "action required" inside.
-const PlatformWidth = 26
+// PlatformWidth is the Platform's width: its frame, a badge as wide as
+// "action required" inside, and room for trains' titles and handles.
+const PlatformWidth = 34
 
 // OpenPlatform opens window's Platform: p in a pane PlatformWidth wide
 // on the window's left, full height, in dir. The agent pane keeps focus.
