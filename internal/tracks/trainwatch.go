@@ -12,7 +12,7 @@ import (
 )
 
 // watchTrains tells track t, with an event that wakes its agent, when
-// one of its plugin trains needs someone: it exited without a report, or
+// one of its trains needs someone: it exited without a report, or
 // has waited for an answer in its pane for episode.Wait. Once an
 // episode, as episode.Step decides, as for side tracks. A train that
 // reported, or was ended, is no one's concern: it's Done, or gone. It
@@ -34,7 +34,7 @@ func (s *Service) watchTrains(ctx context.Context, t track.Track, trains []train
 	var firstErr error
 	for _, tr := range trains {
 		run := runOf(runs, tr.Handle)
-		if !tr.Agent.Watched() || run == "" {
+		if run == "" {
 			continue
 		}
 		seen[run] = true
@@ -43,11 +43,12 @@ func (s *Service) watchTrains(ctx context.Context, t track.Track, trains []train
 		if t.ID == "" || recs == nil {
 			continue
 		}
-		rec := recs[tr.Handle]
+		rec, hasRec := recs[tr.Handle]
 		ep, ok := s.trainEpisodes[run]
 		if !ok {
 			ep = episode.Began(tr.Status, now)
-			if rec.At.Before(s.trainsWatched) {
+			// A reviewer has no record: it's taken for a new one.
+			if hasRec && rec.At.Before(s.trainsWatched) {
 				// Started before Tracks looked: an exit was told then.
 				ep = episode.Found(tr.Status, now)
 			}
