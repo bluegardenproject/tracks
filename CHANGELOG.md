@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.24.3](https://github.com/bluegardenproject/tracks/compare/v3.24.2...v3.24.3) (2026-12-10)
+
+
+### Documentation
+
+* record remaining 2026-11 audit follow-ups ([9b7dec4](https://github.com/bluegardenproject/tracks/commit/9b7dec49f5df2255791fd4ce712666f1d73afcfb))
+
 ## [3.24.2](https://github.com/bluegardenproject/tracks/compare/v3.24.1...v3.24.2) (2026-12-10)
 
 
