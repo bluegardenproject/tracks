@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.24.2](https://github.com/bluegardenproject/tracks/compare/v3.24.1...v3.24.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ui:** sanitize terminal text, fix width panics, clipboard paste, and live-reload state ([28eac4d](https://github.com/bluegardenproject/tracks/commit/28eac4d464fa2d58e4c7bcc7db9ed05367fda91c))
+
 ## [3.24.1](https://github.com/bluegardenproject/tracks/compare/v3.24.0...v3.24.1) (2026-12-10)
 
 
