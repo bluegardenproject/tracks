@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.24.1](https://github.com/bluegardenproject/tracks/compare/v3.24.0...v3.24.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **plugins:** run gh outside Claude's sandbox in a git: pr train ([c411582](https://github.com/bluegardenproject/tracks/commit/c41158275a64f474a354417d77150f3a453e9cdb))
+
 ## [3.24.0](https://github.com/bluegardenproject/tracks/compare/v3.23.0...v3.24.0) (2026-12-09)
 
 
