@@ -101,6 +101,10 @@ the v2.0.0 release; git history keeps them.
   daemon's fetches honour `core.sshCommand` and `remote.*.uploadpack`.
   The lasting fix: narrow the agent's sandbox to the primary repo's
   `objects/`, `refs/`, `logs/` and its own `worktrees/<name>`.
+- **2026-11 codebase audit follow-ups**
+  ([docs/design/audit-follow-ups.md](design/audit-follow-ups.md)): the remaining
+  security, prompt/permission, concurrency/reliability, and architecture items
+  after #263, #266 and #275.
 - Proxy and dev servers ([docs/design/proxy.md](design/proxy.md)):
   - A track window closed outside Tracks leaves its dev servers only tmux's
     SIGHUP; nothing cleans up servers orphaned by a crash.
