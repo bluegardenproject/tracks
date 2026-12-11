@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.24.4](https://github.com/bluegardenproject/tracks/compare/v3.24.3...v3.24.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump modernc.org/sqlite ([d0ec3d5](https://github.com/bluegardenproject/tracks/commit/d0ec3d51ea4e047b4545813f6ef0d81cc5ed21c1))
+
 ## [3.24.3](https://github.com/bluegardenproject/tracks/compare/v3.24.2...v3.24.3) (2026-12-10)
 
 
