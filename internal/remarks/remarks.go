@@ -22,8 +22,11 @@ type Remark struct {
 
 // reportOnly are the logins of bots that report and don't ask: CI,
 // scanners, coverage, previews and releases, and the review bots whose
-// findings are review threads, which count on their own. Compared with
-// Name's form of a login; a trailing * matches any ending.
+// findings are review threads, which count on their own. The scanners
+// are the security and dependency ones whose PR summary comment sends
+// to the vendor's own login for the findings: nobody answers those on
+// the PR. Compared with Name's form of a login; a trailing * matches
+// any ending.
 var reportOnly = []string{
 	"github-actions",
 	"github-advanced-security",
@@ -35,7 +38,12 @@ var reportOnly = []string{
 	"sonarcloud",
 	"sonarqubecloud",
 	"snyk-bot",
+	"snyk-io",
 	"socket-security",
+	"wiz-inc",
+	"semgrep-app",
+	"gitguardian",
+	"mend-bolt-for-github",
 	"vercel",
 	"netlify",
 	"changeset-bot",
