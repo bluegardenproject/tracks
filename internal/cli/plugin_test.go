@@ -241,3 +241,23 @@ func TestPluginCheckMatchesTheProgram(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginListWritesNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	root := newRoot("test")
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"plugin", "list"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "No plugins.") {
+		t.Errorf("printed %q, want it to say there are no plugins", out.String())
+	}
+	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+		t.Errorf("listing plugins left %v in the home folder, %v", entries, err)
+	}
+}

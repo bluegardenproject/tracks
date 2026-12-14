@@ -33,11 +33,22 @@ func newPluginCmd() *cobra.Command {
 
 // withPlugins opens the database and runs f with the plugins service.
 func withPlugins(ctx context.Context, f func(plugins.Service) error) error {
+	return openPlugins(ctx, store.Open, f)
+}
+
+// withPluginsRead is withPlugins for a command that only reads: it
+// changes nothing on disk, and with no database yet it returns
+// store.ErrNoDatabase.
+func withPluginsRead(ctx context.Context, f func(plugins.Service) error) error {
+	return openPlugins(ctx, store.OpenReadOnly, f)
+}
+
+func openPlugins(ctx context.Context, open func(context.Context, string) (*store.Store, error), f func(plugins.Service) error) error {
 	paths, err := platform.Resolve()
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(ctx, paths.Database)
+	db, err := open(ctx, paths.Database)
 	if err != nil {
 		return err
 	}
@@ -95,14 +106,17 @@ func newPluginListCmd() *cobra.Command {
 		Short: "list the installed plugins",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return withPlugins(c.Context(), func(s plugins.Service) error {
+			none := func() error {
+				_, err := fmt.Fprintln(c.OutOrStdout(), "No plugins. tracks plugin add <git url> installs one.")
+				return err
+			}
+			err := withPluginsRead(c.Context(), func(s plugins.Service) error {
 				all, err := s.List(c.Context())
 				if err != nil {
 					return err
 				}
 				if len(all) == 0 {
-					_, err := fmt.Fprintln(c.OutOrStdout(), "No plugins. tracks plugin add <git url> installs one.")
-					return err
+					return none()
 				}
 				w := tabwriter.NewWriter(c.OutOrStdout(), 0, 4, 2, ' ', 0)
 				fmt.Fprintln(w, "NAME\tCOMMIT\tCOMPONENTS\tENABLED\tSOURCE")
@@ -111,6 +125,10 @@ func newPluginListCmd() *cobra.Command {
 				}
 				return w.Flush()
 			})
+			if errors.Is(err, store.ErrNoDatabase) {
+				return none()
+			}
+			return err
 		},
 	}
 }
