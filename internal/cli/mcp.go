@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -101,9 +102,10 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 		Schema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"to":   map[string]any{"type": "string", "description": "a handle, or a prefix only one has; track for a train's or side track's track"},
-				"kind": map[string]any{"type": "string", "enum": []string{"question", "answer", "report", "event", "message"}},
-				"body": map[string]any{"type": "string", "description": "the message"},
+				"to":      map[string]any{"type": "string", "description": "a handle, or a prefix only one has; track for a train's or side track's track"},
+				"kind":    map[string]any{"type": "string", "enum": []string{"question", "answer", "report", "event", "message"}},
+				"body":    map[string]any{"type": "string", "description": "the message"},
+				"message": map[string]any{"type": "string", "description": "the same as body; body wins when both are given"},
 				"outcome": map[string]any{"type": "string", "enum": relay.Outcomes,
 					"description": "pass, blocked, done or needs-input"},
 				"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
@@ -111,25 +113,26 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 				"reply_to": map[string]any{"type": "integer", "minimum": 1,
 					"description": "the number of the question or report an answer answers"},
 			},
-			"required": []string{"to", "kind", "body"},
+			"required": []string{"to", "kind"},
 		},
 		Call: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var a struct {
-				To, Kind, Body string
-				Outcome        relay.Outcome
-				Refs           []string
-				ReplyTo        *int64 `json:"reply_to"`
+				To, Kind, Body, Message string
+				Outcome                 relay.Outcome
+				Refs                    []string
+				ReplyTo                 *int64 `json:"reply_to"`
 			}
 			if err := json.Unmarshal(args, &a); err != nil {
 				return "", err
 			}
+			body := cmp.Or(a.Body, a.Message)
 			var reply int64
 			if a.ReplyTo != nil {
 				if reply = *a.ReplyTo; reply <= 0 {
 					return "", fmt.Errorf("%d isn't a message's number", reply)
 				}
 			}
-			m, err := client.RelaySend(ctx, id, a.To, relay.Kind(a.Kind), a.Body,
+			m, err := client.RelaySend(ctx, id, a.To, relay.Kind(a.Kind), body,
 				relay.Fields{Outcome: a.Outcome, Refs: a.Refs, ReplyTo: reply})
 			if err != nil {
 				return "", err

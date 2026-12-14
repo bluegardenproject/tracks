@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -175,6 +176,34 @@ func TestMCPEndToEnd(t *testing.T) {
 	if got, isErr := sideAgent.tool("relay_send", map[string]any{"to": "track", "kind": "answer", "body": "Hm.", "reply_to": 0}); !isErr ||
 		!strings.Contains(got, "isn't a message's number") {
 		t.Errorf("relay_send with reply_to 0 = %q, error %v; want it refused", got, isErr)
+	}
+
+	// message is body under another name, which an agent used once; body
+	// wins when both come.
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"message alone", map[string]any{"message": "From message."}, "From message."},
+		{"body alone", map[string]any{"body": "From body."}, "From body."},
+		{"both", map[string]any{"body": "From body.", "message": "From message."}, "From body."},
+		{"an empty body", map[string]any{"body": "", "message": "From message."}, "From message."},
+	} {
+		args := map[string]any{"to": "track", "kind": "report"}
+		maps.Copy(args, tc.args)
+		got, isErr := sideAgent.tool("relay_send", args)
+		var id int64
+		if _, err := fmt.Sscanf(got, "Sent #%d", &id); isErr || err != nil {
+			t.Errorf("%s: relay_send = %q, error %v", tc.name, got, isErr)
+			continue
+		}
+		if m, err := st.RelayMessage(ctx, main.ID, id); err != nil || m.Body != tc.want {
+			t.Errorf("%s: kept %+v, %v; want the body %q", tc.name, m, err, tc.want)
+		}
+	}
+	if got, isErr := sideAgent.tool("relay_send", map[string]any{"to": "track", "kind": "report"}); !isErr || !strings.Contains(got, "empty") {
+		t.Errorf("relay_send with neither = %q, error %v; want it refused as empty", got, isErr)
 	}
 
 	stranger := startMCP(t, main.ID, agents.NewToken(), "")
