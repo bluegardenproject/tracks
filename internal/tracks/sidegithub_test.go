@@ -326,6 +326,80 @@ func TestAnInstructionGoesFirst(t *testing.T) {
 	}
 }
 
+// Instructions keep coming as an agent works through the last, and each
+// goes ahead of a pointer: the pointer for messages that already waited
+// through one of them goes before the next, or it would wait for good.
+func TestAPointerGoesBeforeASecondInstruction(t *testing.T) {
+	ctx := context.Background()
+	f, now := deliveryFixture(t)
+	post(t, f, relay.Message{From: "reviewer-1", To: "track", Kind: relay.Report, Body: "Fine.", At: *now})
+	*now = now.Add(pointerGrace)
+	if err := f.svc.instruct(ctx, "a", settings.EventConflicts, "pr1", "Rebase."); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliver(t, f); len(got) != 1 || got[0] != "@a Rebase." {
+		t.Fatalf("pasted %q; want the instruction first", got)
+	}
+	f.svc.SetTurn(ctx, "a", hooks.TurnStart)
+	// The next one comes while it works, and waits with a new message.
+	if err := f.svc.instruct(ctx, "a", settings.EventCIFailed, "pr2", "Fix CI."); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.SetTurn(ctx, "a", hooks.TurnEnd)
+	if got := deliver(t, f); len(got) != 1 || !strings.Contains(got[0], "1 message from @reviewer-1") {
+		t.Fatalf("after the first instruction's turn pasted %q; want the pointer ahead of the second instruction", got)
+	}
+	f.svc.SetTurn(ctx, "a", hooks.TurnStart)
+	f.svc.SetTurn(ctx, "a", hooks.TurnEnd)
+	if got := deliver(t, f); len(got) != 1 || got[0] != "@a Fix CI." {
+		t.Fatalf("after the pointer's turn pasted %q; want the second instruction", got)
+	}
+
+	// Messages that came after an instruction was typed don't hold the
+	// next one back: it goes first, as before.
+	f.svc.SetTurn(ctx, "a", hooks.TurnStart)
+	f.svc.SetTurn(ctx, "a", hooks.TurnEnd)
+	post(t, f, relay.Message{From: "reviewer-1", To: "track", Kind: relay.Report, Body: "Again.", At: *now})
+	if err := f.svc.instruct(ctx, "a", settings.EventConflicts, "pr3", "Rebase again."); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliver(t, f); len(got) != 1 || got[0] != "@a Rebase again." {
+		t.Fatalf("pasted %q; want the instruction, the message being younger than the grace", got)
+	}
+}
+
+// Several instructions in a row: a pointer for what waited goes after
+// the first only, and a message read meanwhile needs none.
+func TestAPointerForWhatWasReadIsntAheadOfInstructions(t *testing.T) {
+	ctx := context.Background()
+	f, now := deliveryFixture(t)
+	report := post(t, f, relay.Message{From: "reviewer-1", To: "track", Kind: relay.Report, Body: "Fine.", At: *now})
+	*now = now.Add(pointerGrace)
+	for i, pr := range []string{"pr1", "pr2", "pr3"} {
+		if err := f.svc.instruct(ctx, "a", settings.EventConflicts, pr, "Rebase "+pr+"."); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if got := deliver(t, f); len(got) != 1 || got[0] != "@a Rebase pr1." {
+				t.Fatalf("pasted %q; want the first instruction", got)
+			}
+			f.svc.SetTurn(ctx, "a", hooks.TurnStart)
+			f.svc.SetTurn(ctx, "a", hooks.TurnEnd)
+			// The agent read it by itself, as a relay read or wait does.
+			if _, err := f.store.MarkRelayRead(ctx, "a", relay.TrackHandle, report.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, want := range []string{"@a Rebase pr2.", "@a Rebase pr3."} {
+		if got := deliver(t, f); len(got) != 1 || got[0] != want {
+			t.Fatalf("pasted %q; want %q", got, want)
+		}
+		f.svc.SetTurn(ctx, "a", hooks.TurnStart)
+		f.svc.SetTurn(ctx, "a", hooks.TurnEnd)
+	}
+}
+
 // An instruction the agent didn't take, its turn never starting,
 // stalls as a pointer does, and frees the track.
 func TestAnInstructionNotTakenStalls(t *testing.T) {
