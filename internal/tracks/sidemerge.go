@@ -17,16 +17,17 @@ import (
 // that had landed already, comments still waiting on the PR (it's then
 // held, see settleHolds) or another PR still open. A side track that
 // isn't running, whose window closed with Tracks, decides once it runs
-// again, and its main track hears of it then. facts are what the poll
-// read of the PRs it asked for.
-func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, facts map[string]PRFacts) {
+// again, and its main track hears of it then: deferred says so, and e
+// isn't to be told now. facts are what the poll read of the PRs it asked
+// for.
+func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, facts map[string]PRFacts) (deferred bool) {
 	if !side.Is(t) {
-		return
+		return false
 	}
 	// As saved by the poll: its other PRs too.
 	now, err := s.Store.Track(ctx, t.ID)
 	if err != nil {
-		return
+		return false
 	}
 	main, err := s.Store.Track(ctx, now.Parent)
 	mainOpen := err == nil && main.Open()
@@ -34,15 +35,16 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 		if now.Interrupted {
 			// Told once it runs again, whether the main track is open now
 			// or not: it decides then.
-			_ = s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL})
+			return s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL}) == nil
 		}
-		return
+		return false
 	}
 	if e.Kind != eventMerged {
-		return
+		return false
 	}
 	f, read := facts[e.PR.URL]
-	v := side.OnMerge(now, s.mergeFacts(ctx, now, e.PR, f, read))
+	m := s.mergeFacts(ctx, now, e.PR, f, read, facts)
+	v := side.OnMerge(now, m)
 	// A settings.yaml that doesn't read: nothing acts on its own. With
 	// no main track, the side track hears its events itself and decides.
 	gh, err := s.githubSettings()
@@ -58,19 +60,24 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 	case v.End:
 		e.Body += mergeEndNote(true, "", s.End(ctx, now.ID))
 	case v.Hold:
-		if err := s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL, Told: true}); err != nil {
-			return
+		// Held for its own comments; those on its other PRs hold their own.
+		if m.Read && m.Waiting > 0 {
+			if err := s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL, Told: true}); err != nil {
+				return false
+			}
+			s.keepHeldURL(e.PR.URL, m.Waiting)
 		}
-		s.keepHeldURL(e.PR.URL, s.waiting(f))
 		e.Body += mergeEndNote(false, v.Why, nil)
 	case v.Body == "":
 		e.Body += mergeEndNote(false, v.Why, nil)
 	}
+	return false
 }
 
 // mergeFacts is what side.OnMerge needs of side track t's own PR pr,
-// which merged, as the poll read it, f, if it did.
-func (s *Service) mergeFacts(ctx context.Context, t track.Track, pr track.PR, f PRFacts, read bool) side.Merge {
+// which merged, as the poll read it, f, if it did; facts are what it
+// read of the PRs the side track is held for.
+func (s *Service) mergeFacts(ctx context.Context, t track.Track, pr track.PR, f PRFacts, read bool, facts map[string]PRFacts) side.Merge {
 	m := side.Merge{URL: pr.URL, Number: pr.Number, Base: pr.Health.Base}
 	if read {
 		m.Default, m.BaseLanded = f.DefaultBranch, f.BaseLanded
@@ -78,7 +85,12 @@ func (s *Service) mergeFacts(ctx context.Context, t track.Track, pr track.PR, f 
 	}
 	if holds, err := s.Store.SideHolds(ctx); err == nil {
 		for _, h := range holds {
-			if other, ok := track.ParsePR(h.URL); ok && h.Track == t.ID && h.Told && h.URL != pr.URL {
+			other, ok := track.ParsePR(h.URL)
+			if !ok || h.Track != t.ID || !h.Told || h.URL == pr.URL {
+				continue
+			}
+			// Answered since, or not yet read: it's the poll's word on it.
+			if of, read := facts[h.URL]; !read || s.waiting(of) > 0 {
 				m.Held = append(m.Held, other.Number)
 			}
 		}

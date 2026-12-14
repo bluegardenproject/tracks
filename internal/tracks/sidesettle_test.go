@@ -315,3 +315,86 @@ func TestARestartTellsOfAPRClosedMeanwhile(t *testing.T) {
 		t.Error("a closed PR ended its side track")
 	}
 }
+
+// Comments answered on one merged PR hold nothing: when the side track's
+// other PR merges, it ends as a merge does, with one event.
+func TestAnsweredCommentsOnAnEarlierPRHoldNothing(t *testing.T) {
+	ctx := context.Background()
+	f, main, st, gh, first := sidePRFixture(t)
+	branch := st.Repos[0].Branch
+	second, _ := track.ParsePR("https://github.com/acme/api/pull/232")
+	second.State = track.PROpen
+	second.Health = track.Health{Base: "main", Head: "0123456789", HeadBranch: branch, Mergeable: track.MergeClean}
+	gh.branches[branch] = []track.PR{first, second}
+	gh.health[second.URL] = second.Health
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	merged := first
+	merged.State = track.PRMerged
+	gh.branches[branch] = []track.PR{merged, second}
+	gh.states = map[string]track.PRState{first.URL: track.PRMerged}
+	gh.threads = map[string]int{first.URL: 3}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	named := "@" + st.Side + ", side track relay-store: "
+	held := "event: " + named + "PR acme/api#231 was merged into main. Tracks left the side track open: its PR #232 is still open; 3 review threads are still open on #231."
+	if got := fromGitHub(t, f, main.ID); len(got) != 1 || got[0] != held {
+		t.Fatalf("the main track's relay: %q; want\n%s", got, held)
+	}
+
+	gh.threads[first.URL] = 0
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := sideHolds(t, f); len(got) != 0 {
+		t.Errorf("holds %+v; want the answered one dropped", got)
+	}
+
+	mergedSecond := second
+	mergedSecond.State = track.PRMerged
+	gh.branches[branch] = []track.PR{merged, mergedSecond}
+	gh.states[second.URL] = track.PRMerged
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := "event: " + named + "PR acme/api#232 was merged into main. Tracks ended the side track."
+	if got := fromGitHub(t, f, main.ID); len(got) != 2 || got[1] != want {
+		t.Errorf("the main track's relay: %q; want then\n%s", got, want)
+	}
+	if now, _ := f.store.Track(ctx, st.ID); now.Open() {
+		t.Error("the side track is open with both PRs merged and nothing waiting")
+	}
+}
+
+// A side track whose window alone closed with Tracks, its main track
+// open, is told of its merge once: when it runs again.
+func TestAnInterruptedSideTracksMergeIsToldOnce(t *testing.T) {
+	ctx := context.Background()
+	f, main, st, gh, pr := sidePRFixture(t)
+	f.windows.windows = slices.DeleteFunc(f.windows.windows, func(in trackwin.Info) bool { return in.Track == st.ID })
+	if names, err := f.svc.Interrupt(ctx); err != nil || len(names) != 1 {
+		t.Fatalf("Interrupt = %q, %v; want the side track alone", names, err)
+	}
+	merge(gh, st.Repos[0].Branch, pr)
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := fromGitHub(t, f, main.ID); len(got) != 0 {
+		t.Errorf("the main track's relay: %q; want nothing until the side track runs again", got)
+	}
+	if _, err := f.svc.Reopen(ctx, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.svc.PollPRs(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := "event: @" + st.Side + ", side track relay-store: PR acme/api#231 was merged into main. Tracks ended the side track."
+	if got := fromGitHub(t, f, main.ID); len(got) != 1 || got[0] != want {
+		t.Errorf("the main track's relay: %q; want, once\n%s", got, want)
+	}
+}

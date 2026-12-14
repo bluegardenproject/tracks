@@ -139,10 +139,7 @@ func OnMerge(t track.Track, m Merge) Verdict {
 		hold = "comments are still open on " + numbers(on)
 	}
 	if open := openPRs(t, m.URL); len(open) > 0 {
-		why := "its PR " + open[0] + " is still open"
-		if len(open) > 1 {
-			why = "its PRs " + strings.Join(open, ", ") + " are still open"
-		}
+		why := stillOpen(open)
 		if hold != "" {
 			why += "; " + hold
 		}
@@ -190,9 +187,17 @@ func OnHeld(t track.Track, held []Held) (end bool, why string) {
 	case unread > 0:
 		return false, "comments may still be open on " + numbers(on)
 	case len(open) > 0:
-		return false, "its PRs " + strings.Join(open, ", ") + " are still open"
+		return false, stillOpen(open)
 	}
 	return true, ""
+}
+
+// stillOpen says which of a side track's PRs, open, keep it open.
+func stillOpen(open []string) string {
+	if len(open) == 1 {
+		return "its PR " + open[0] + " is still open"
+	}
+	return "its PRs " + strings.Join(open, ", ") + " are still open"
 }
 
 // threadsWhy says n review threads are open on the PRs on.

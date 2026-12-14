@@ -103,7 +103,7 @@ func TestOnHeld(t *testing.T) {
 		{"one of two answered", st(track.State{}, pr(1, track.PRMerged), pr(2, track.PRMerged)), []Held{{1, 0, true}, {2, 1, true}}, false,
 			"1 review thread is still open on #2"},
 		{"answered, another PR open", st(track.State{}, pr(1, track.PRMerged), pr(2, track.PROpen)), []Held{{1, 0, true}}, false,
-			"its PRs #2 are still open"},
+			"its PR #2 is still open"},
 		{"ended meanwhile", st(ended, pr(1, track.PRMerged)), []Held{{1, 0, true}}, false, ""},
 		{"not a side track", track.Track{PRs: []track.PR{pr(1, track.PRMerged)}}, []Held{{1, 0, true}}, false, ""},
 	} {

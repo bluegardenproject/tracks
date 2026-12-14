@@ -430,7 +430,10 @@ func (s *Service) tellEvents(ctx context.Context, events []polledEvent, facts ma
 	for _, pe := range events {
 		e := pe.e
 		if (e.Kind == eventMerged || e.Kind == eventClosed) && !e.PR.Attached() {
-			s.sideSettled(ctx, pe.t, &e, facts)
+			if s.sideSettled(ctx, pe.t, &e, facts) {
+				// Its side track runs again first: its main track hears it then.
+				continue
+			}
 		}
 		errs = append(errs, s.githubEvent(ctx, pe.t, e))
 	}

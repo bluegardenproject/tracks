@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bluegardenproject/tracks/internal/track"
 )
@@ -32,8 +33,12 @@ func TestGHPollReadsWhereAPRMerged(t *testing.T) {
 		landed   bool
 	}{
 		{"into the default branch", "main", exists, "", 1, false},
-		{"its base merged before", "feat/x", exists, `[{"mergedAt":"2026-12-09T10:01:00Z"}]`, 2, true},
-		{"its base merged after: a fan-in", "feat/x", gone, `[{"mergedAt":"2026-12-09T10:09:00Z"}]`, 2, false},
+		{"its base merged before", "feat/x", exists, `[{"state":"MERGED","mergedAt":"2026-12-09T10:01:00Z"}]`, 2, true},
+		{"its base merged after: a fan-in", "feat/x", gone, `[{"state":"MERGED","mergedAt":"2026-12-09T10:09:00Z"}]`, 2, false},
+		{"its base merged before and after: a long-lived branch", "develop", exists,
+			`[{"state":"MERGED","mergedAt":"2026-12-09T10:09:00Z"},{"state":"MERGED","mergedAt":"2026-12-01T10:09:00Z"}]`, 2, false},
+		{"its base has an open PR", "develop", exists,
+			`[{"state":"OPEN","mergedAt":null},{"state":"MERGED","mergedAt":"2026-12-01T10:09:00Z"}]`, 2, false},
 		{"its base is gone, no PR from it merged", "feat/x", gone, `[]`, 2, true},
 		{"its base is on its way", "feat/x", exists, `[]`, 2, false},
 	} {
@@ -70,5 +75,29 @@ func TestGHPollOpenPRsAskNothingMore(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(calls); strings.Count(string(b), "x") != 1 || a.PRs[four.URL].BaseLanded {
 		t.Errorf("%d calls, landed %v; want one call, not landed: only a merged PR's base matters", strings.Count(string(b), "x"), a.PRs[four.URL].BaseLanded)
+	}
+}
+
+func TestLanded(t *testing.T) {
+	at := func(d int) time.Time { return time.Date(2026, 12, d, 10, 0, 0, 0, time.UTC) }
+	merged := func(d int) madeFrom { return madeFrom{"MERGED", at(d)} }
+	for _, tc := range []struct {
+		name string
+		from []madeFrom
+		want bool
+	}{
+		{"none", nil, false},
+		{"merged before", []madeFrom{merged(1)}, true},
+		{"merged after", []madeFrom{merged(9)}, false},
+		{"before and after", []madeFrom{merged(9), merged(1)}, false},
+		{"one open", []madeFrom{{"OPEN", time.Time{}}, merged(1)}, false},
+		{"merged at no known time", []madeFrom{{"MERGED", time.Time{}}}, false},
+	} {
+		if got := landed(at(5), tc.from); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if landed(time.Time{}, []madeFrom{merged(1)}) {
+		t.Error("landed with no time the PR merged at")
 	}
 }
