@@ -62,3 +62,16 @@ decision. Keep Station Memory private by default and publish selectively
 to ordinary project documentation. A repo may opt into a Tracks-specific
 configuration file for executable setup and services. Support a local
 file too, so adopting Tracks doesn't require changing a team's repository.
+
+## 007 — Set acceptance criteria independently of the model
+
+Pick the checks an assignment needs from its scope and risk. Changing
+the implementing agent, model or budget doesn't change those checks.
+Independent review is one gate; the orchestrator also needs current
+evidence of behavior and integration. Require all mandatory gates to pass
+before acceptance.
+
+Apply the [quality contract](QUALITY.md) manually while building v4.
+Measure cost and time through acceptance, including rework. A cheaper
+first attempt may be more expensive overall, and even a passing contract
+can miss a defect. Use downstream QA to improve future contracts.

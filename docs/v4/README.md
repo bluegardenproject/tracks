@@ -11,6 +11,7 @@ tmux. Workflows and remote clients build on that foundation.
 | [Concepts](CONCEPTS.md) | What belongs to a Station, a task, a run or a session |
 | [Decisions](DECISIONS.md) | What we've agreed, the alternatives and the trade-offs |
 | [Architecture](ARCHITECTURE.md) | What runs where, what survives a failure and what crosses the API |
+| [Quality contracts](QUALITY.md) | How to brief, verify and accept v4 work now, and what Core should automate |
 | [Roadmap](ROADMAP.md) | First PRs, the alpha acceptance test and the path to a release |
 
 **Decided** is a constraint on the design. **Proposed** is a way to meet

@@ -7,6 +7,9 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
 ## v4 preview
 - [Core and Terminal](docs/v4/README.md) share the root Go module with v3. `apps/core/` and
   `apps/terminal/` are separate executables; `packages/protocol/` is their API contract.
+- Apply the [quality contract](docs/v4/QUALITY.md) to v4 implementations regardless of model.
+  Include the outcome, boundaries, required checks and escalation point in each Side Track brief.
+  Report evidence for the current revision; the Main Track verifies acceptance and integration.
 - `apps/internal/preview/` provides common diagnostics. Resolve preview paths through
   `apps/internal/profile/`, never v3's `internal/platform/`. Don't write to v3's state or agent files.
 - `make build-v4 V4_BIN_DIR="$(mktemp -d)"` builds both previews. `make test-v4` tests them;

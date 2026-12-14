@@ -7,6 +7,10 @@ client or a public server.
 
 ## First milestone: v4.0.0-alpha.1
 
+Use the [manual quality contract](QUALITY.md) for each implementation.
+The PTY reconnect case is the first opportunity to test the handoff
+between an implementer and an independent verifier.
+
 ### First changes
 
 1. **Monorepo and isolation.** Add independent Core and Terminal build and
@@ -65,14 +69,18 @@ interactive Track working alongside it throughout.
    visible evidence. Resolve a specialist question without the user.
    Recover an unanswered decision after restart. Keep run state separate
    from Station Memory and published documentation.
-3. **Workflow runtime.** Delegate independent work, return a blocked
-   review to its owner and verify the new revision. Stop repeated failures
-   for a decision. Produce one QA handoff, without merging.
+3. **Workflow runtime.** Delegate independent work and enforce the quality
+   contract. Return a failed gate to its owner, reject stale evidence and
+   keep the same requirements when reassigning to another model. Bound
+   retries and verify the combined result before one QA handoff, without
+   merging.
 4. **Plugins.** Run the same process from a plugin definition. Discover
    specialists by capability. Show what is missing if one cannot start.
+   Verify that a plugin can add a check but can't drop a Station requirement.
 5. **Inspect and improve.** From the run overview, open the conversation,
    participants, activity and outputs. Measure waiting time, interventions
-   and review iterations by workflow version.
+   and review iterations by workflow version. Compare total cost and time
+   per accepted result alongside downstream defects.
 
 ## Releases and migration
 
