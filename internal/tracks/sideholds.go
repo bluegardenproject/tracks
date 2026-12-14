@@ -24,6 +24,15 @@ func (s *Service) keepHeld(holds []store.SideHold) {
 	}
 }
 
+// waitingIf is how many comments wait on a PR as the poll read it, f,
+// if it did; 0 otherwise.
+func (s *Service) waitingIf(f PRFacts, read bool) int {
+	if !read {
+		return 0
+	}
+	return s.waiting(f)
+}
+
 // keepHeldURL notes the PR at url as held, with the comments that wait
 // on it as the poll that merged it read them, which it had to drop, as
 // the PR settled.

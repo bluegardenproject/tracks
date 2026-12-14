@@ -38,7 +38,13 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 		if now.Interrupted {
 			// Told once it runs again, whether the main track is open now
 			// or not: it decides then.
-			return s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL}) == nil
+			if s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL}) != nil {
+				return false
+			}
+			// Its comments' instructions wait for it to run again.
+			f, read := facts[e.PR.URL]
+			s.keepHeldURL(e.PR.URL, s.waitingIf(f, read))
+			return true
 		}
 		return false
 	}
