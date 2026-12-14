@@ -54,6 +54,20 @@ func MatchMCPServer(req string, srv agents.MCPServer) bool {
 	return name == want || name == connectorPrefix+want
 }
 
+// ToolOfServer reports whether tool, the name of an MCP tool, is one of
+// a server that satisfies a plugin's requires_mcp entry req, matched as
+// MatchMCPServer does: a server named req or the claude.ai connector of
+// that name, without telling them apart by case.
+func ToolOfServer(req, tool string) bool {
+	tool = strings.ToLower(tool)
+	for _, name := range []string{req, connectorPrefix + req} {
+		if strings.HasPrefix(tool, strings.ToLower(MCPToolPrefix(strings.Join(strings.Fields(name), " ")))+"__") {
+			return true
+		}
+	}
+	return false
+}
+
 func normalizeMCPName(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }

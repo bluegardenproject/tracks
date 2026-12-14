@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 
+	"github.com/bluegardenproject/tracks/internal/plugin"
 	"github.com/bluegardenproject/tracks/internal/rpc"
 	"github.com/bluegardenproject/tracks/internal/tracks"
 )
@@ -70,4 +71,27 @@ func (c Config) signals(ctx context.Context, call *rpc.Call) (any, error) {
 		out.Decisions = append(out.Decisions, rpc.DecisionSignal{Number: d.ID, Question: d.Question})
 	}
 	return out, err
+}
+
+// trainKinds lists the plugin trains a track can start.
+func (c Config) trainKinds(ctx context.Context, _ *rpc.Call) (any, error) {
+	kinds, err := c.Tracks.StartableTrains(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := rpc.TrainKindsResult{Kinds: []rpc.TrainKind{}}
+	for _, k := range kinds {
+		out.Kinds = append(out.Kinds, rpc.TrainKind{Name: k.Name, Plugin: k.Display, Lifecycle: k.Lifecycle, RequiresMCP: plugin.Servers(k.RequiresMCP)})
+	}
+	return out, nil
+}
+
+// trainHint answers the hook of a track's agent calling an MCP tool.
+func (c Config) trainHint(ctx context.Context, call *rpc.Call) (any, error) {
+	var p rpc.TrainHintParams
+	if err := call.Decode(&p); err != nil {
+		return nil, err
+	}
+	hint, err := c.Tracks.TrainHint(ctx, p.ID, p.Tool, p.Session, p.Agent)
+	return rpc.TrainHintResult{Hint: hint}, err
 }

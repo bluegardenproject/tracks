@@ -19,6 +19,8 @@ type Payload struct {
 	Event            string `json:"hook_event_name"`
 	Tool             string `json:"tool_name"`
 	NotificationType string `json:"notification_type"`
+	// Session names the agent's session.
+	Session string `json:"session_id"`
 	// Agent is set when the hook fires inside a Claude subagent.
 	Agent string `json:"agent_id"`
 

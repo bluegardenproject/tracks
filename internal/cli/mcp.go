@@ -173,14 +173,28 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 	return []mcp.Tool{
 		relaySend,
 		{
+			Name: "train_kinds",
+			Description: "The plugin trains this track can start with train_start, read now: each one's <plugin>/<train> " +
+				"name, its plugin and the MCP servers it covers. A train works through those servers and reports back, which " +
+				"keeps their raw data out of your context. The reviewer isn't listed: tracks review starts it.",
+			Schema: noArgs,
+			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
+				kinds, err := client.TrainKinds(ctx, id)
+				if err != nil {
+					return "", err
+				}
+				return formatTrainKinds(kinds), nil
+			},
+		},
+		{
 			Name: "train_start",
 			Description: "Start a plugin train on this track, in a hidden tmux session of its own. kind names an " +
-				"enabled plugin's train as <plugin>/<train> (e.g. datadog/investigate). task is what the train should " +
+				"enabled plugin's train as <plugin>/<train>: train_kinds lists them. task is what the train should " +
 				"do; its report arrives on the relay. Only a track's agent may start trains. Give each train a title.",
 			Schema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"kind":  map[string]any{"type": "string", "description": "plugin train kind as <plugin>/<train>"},
+					"kind":  map[string]any{"type": "string", "description": "plugin train kind as <plugin>/<train>, from train_kinds"},
 					"task":  map[string]any{"type": "string", "description": "the task for the train"},
 					"title": map[string]any{"type": "string", "description": trainTitleHelp},
 					"pr":    map[string]any{"type": "string", "description": trainPRHelp},

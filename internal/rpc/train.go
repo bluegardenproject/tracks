@@ -8,6 +8,10 @@ const (
 	TrainStart = "train-start"
 	TrainList  = "train-list"
 	TrainEnd   = "train-end"
+	// TrainKinds lists the plugin trains a track can start.
+	TrainKinds = "train-kinds"
+	// TrainHint is what a hook asks when a track's agent calls an MCP tool.
+	TrainHint = "train-hint"
 	// Signals is what a track's Platform shows under Signals.
 	Signals = "signals"
 )
@@ -122,4 +126,47 @@ type SignalsResult struct {
 func (c Client) Signals(ctx context.Context, id string) (SignalsResult, error) {
 	var r SignalsResult
 	return r, c.Call(ctx, Signals, TrainListParams{ID: id}, &r, nil)
+}
+
+// TrainKind is a plugin train a track can start, as train_kinds shows it.
+type TrainKind struct {
+	// Name is <plugin>/<train>, what train_start takes.
+	Name string `json:"name"`
+	// Plugin is the plugin as people see it.
+	Plugin    string `json:"plugin"`
+	Lifecycle string `json:"lifecycle,omitempty"`
+	// RequiresMCP are the MCP servers its plugin requires.
+	RequiresMCP []string `json:"requires_mcp,omitempty"`
+}
+
+// TrainKindsResult are the plugin trains that can be started now.
+type TrainKindsResult struct {
+	Kinds []TrainKind `json:"kinds"`
+}
+
+// TrainKinds are the plugin trains track id can start, read live from
+// the enabled, approved plugins.
+func (c Client) TrainKinds(ctx context.Context, id string) ([]TrainKind, error) {
+	var r TrainKindsResult
+	return r.Kinds, c.Call(ctx, TrainKinds, TrainListParams{ID: id}, &r, nil)
+}
+
+// TrainHintParams is an MCP tool call by the agent of track ID: Session
+// and Agent name who made it, "" for the main agent.
+type TrainHintParams struct {
+	ID      string `json:"id"`
+	Tool    string `json:"tool"`
+	Session string `json:"session,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+}
+
+// TrainHintResult is the hint for the call, "" for none.
+type TrainHintResult struct {
+	Hint string `json:"hint,omitempty"`
+}
+
+// TrainHint is the hint to give track id's agent for calling tool.
+func (c Client) TrainHint(ctx context.Context, p TrainHintParams) (string, error) {
+	var r TrainHintResult
+	return r.Hint, c.Call(ctx, TrainHint, p, &r, nil)
 }

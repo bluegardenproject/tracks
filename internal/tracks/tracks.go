@@ -252,6 +252,8 @@ type Service struct {
 	// reviewMu keeps a review's start, which resets the review's folder,
 	// and a reviewer's reply, which writes to it, apart.
 	reviewMu sync.Mutex
+	// hints remembers the train hints already given.
+	hints hintLog
 	// declined is when Tracks declined a Cursor reviewer's MCP approval
 	// question, by reviewer run; declinedMu guards it.
 	declined   map[string]time.Time

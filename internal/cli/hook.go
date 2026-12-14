@@ -28,7 +28,7 @@ const hookWait = time.Second
 // its Bash calls, and --mcp-wait holds the first turn.
 func newHookCmd() *cobra.Command {
 	var engine, id, reviewer, replyFile, gateFile, gitGateFile string
-	var answer bool
+	var answer, trainHint bool
 	var mcpWait int
 	cmd := &cobra.Command{
 		Use:    "hook",
@@ -37,6 +37,12 @@ func newHookCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			if mcpWait > 0 {
 				holdFor(c.Context(), time.Duration(mcpWait)*time.Second)
+				return nil
+			}
+			if trainHint {
+				if paths, err := platform.Resolve(); err == nil {
+					runTrainHint(c.Context(), os.Stdin, c.OutOrStdout(), id, rpc.Client{Socket: paths.Socket}.TrainHint)
+				}
 				return nil
 			}
 			if gateFile != "" {
@@ -74,6 +80,7 @@ func newHookCmd() *cobra.Command {
 	cmd.Flags().StringVar(&gateFile, "mcp-gate", "", "a plugin train's MCP allowlist file: deny every MCP tool call it doesn't allow")
 	cmd.Flags().StringVar(&gitGateFile, "git-gate", "", "a plugin train's git policy file: allow the read-only git commands it names, and deny every other Bash call")
 	cmd.Flags().IntVar(&mcpWait, "mcp-wait", 0, "a plugin train's SessionStart hook: wait this many seconds for its MCP connectors, then continue")
+	cmd.Flags().BoolVar(&trainHint, "train-hint", false, "a track agent's PreToolUse hook for MCP tools: hint at the train that covers the server it calls")
 	cmd.Flags().BoolVar(&answer, "answer", false, "with --reply-file: the reply answers a question, not a review")
 	return cmd
 }
@@ -98,6 +105,32 @@ func runHook(ctx context.Context, in io.Reader, out io.Writer, engine, id string
 	if err := report(ctx, params); err != nil {
 		logf("%s %s for %s: %v", engine, p.Event, id, err)
 	}
+}
+
+// hintWait is how long the hint hook waits for the daemon, which reads
+// the plugins' manifests to answer.
+const hintWait = 3 * time.Second
+
+// runTrainHint answers a track agent's PreToolUse hook for an MCP tool
+// with a hint at the train that covers its server, when there is one. It
+// never gets in the agent's way: whatever goes wrong, it says nothing.
+func runTrainHint(ctx context.Context, in io.Reader, out io.Writer, id string,
+	ask func(context.Context, rpc.TrainHintParams) (string, error)) {
+	p, err := hooks.Read(in)
+	if err != nil {
+		return
+	}
+	tool, ok := hooks.HintCall(p)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, hintWait)
+	defer cancel()
+	hint, err := ask(ctx, rpc.TrainHintParams{ID: id, Tool: tool, Session: p.Session, Agent: p.Agent})
+	if err != nil {
+		return
+	}
+	fmt.Fprint(out, hooks.HintReply(hint))
 }
 
 // holdFor holds a train's first turn for d, or until ctx ends.

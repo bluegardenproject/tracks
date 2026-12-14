@@ -27,7 +27,7 @@ func newTrainCmd() *cobra.Command {
 			"plugins (started with tracks train start <plugin>/<train>). Run inside a track: the track is " +
 			"$TRACKS_ID, or the one whose window holds the pane.",
 	}
-	cmd.AddCommand(newTrainStartCmd(), newTrainListCmd(), newTrainShowCmd(), newTrainEndCmd())
+	cmd.AddCommand(newTrainStartCmd(), newTrainKindsCmd(), newTrainListCmd(), newTrainShowCmd(), newTrainEndCmd())
 	return cmd
 }
 
@@ -88,6 +88,53 @@ func readTrainTask(stdin io.Reader, task, taskFile string) (string, error) {
 		return "", errors.New("give the train a task with --task or --task-file")
 	}
 	return task, nil
+}
+
+func newTrainKindsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "kinds",
+		Short: "list the plugin trains this track can start",
+		Long: "Lists the trains of the enabled, approved plugins as <plugin>/<train>, which tracks train start takes, " +
+			"with the MCP servers each one covers. Read when you run it, so a plugin added or removed shows at once. " +
+			"The reviewer isn't listed: tracks review starts it.",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			client, id, err := trainClient("train kinds")
+			if err != nil {
+				return err
+			}
+			kinds, err := client.TrainKinds(c.Context(), id)
+			if err != nil {
+				return err
+			}
+			_, err = io.WriteString(c.OutOrStdout(), formatTrainKinds(kinds))
+			return err
+		},
+	}
+}
+
+// formatTrainKinds lists kinds, one per paragraph: the name train_start
+// takes, the plugin and what it runs as, and the MCP servers it covers.
+func formatTrainKinds(kinds []rpc.TrainKind) string {
+	if len(kinds) == 0 {
+		return "No plugin trains can be started: no plugin with a train is installed, enabled and approved.\n"
+	}
+	var b strings.Builder
+	for i, k := range kinds {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(k.Name + "\n")
+		line := "plugin: " + k.Plugin
+		if k.Lifecycle != "" {
+			line += ", " + k.Lifecycle
+		}
+		b.WriteString("  " + line + "\n")
+		if len(k.RequiresMCP) > 0 {
+			b.WriteString("  covers MCP servers: " + strings.Join(k.RequiresMCP, ", ") + "\n")
+		}
+	}
+	return b.String()
 }
 
 func newTrainListCmd() *cobra.Command {

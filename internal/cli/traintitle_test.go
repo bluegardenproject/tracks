@@ -130,3 +130,60 @@ func TestTrainTablesShowLabels(t *testing.T) {
 		t.Errorf("a table with no labels has a column for them:\n%s", b.String())
 	}
 }
+
+func TestFormatTrainKinds(t *testing.T) {
+	if got := formatTrainKinds(nil); !strings.Contains(got, "No plugin trains can be started") {
+		t.Errorf("none: %q", got)
+	}
+	got := formatTrainKinds([]rpc.TrainKind{
+		{Name: "acme/logs", Plugin: "Acme logs", Lifecycle: "one-shot", RequiresMCP: []string{"datadog", "claude.ai Slack"}},
+		{Name: "acme/review", Plugin: "acme"},
+	})
+	const want = "acme/logs\n  plugin: Acme logs, one-shot\n  covers MCP servers: datadog, claude.ai Slack\n\nacme/review\n  plugin: acme\n"
+	if got != want {
+		t.Errorf("formatTrainKinds =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestTrainKindsToolAsksTheDaemon(t *testing.T) {
+	dir, err := os.MkdirTemp("", "tk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "d.sock")
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	methods := make(chan string, 2)
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			var req rpc.Request
+			if err := json.NewDecoder(bufio.NewReader(conn)).Decode(&req); err == nil {
+				methods <- req.Method
+				_ = json.NewEncoder(conn).Encode(rpc.Reply{Result: json.RawMessage(`{"kinds":[{"name":"acme/logs","plugin":"Acme","requires_mcp":["datadog"]}]}`)})
+			}
+			conn.Close()
+		}
+	}()
+	for _, tool := range mcpTools(mcpEnv{Token: "tok", Track: "t1"}, socket, "tracks") {
+		if tool.Name != "train_kinds" {
+			continue
+		}
+		out, err := tool.Call(context.Background(), json.RawMessage(`{}`))
+		if err != nil || !strings.HasPrefix(out, "acme/logs\n") || !strings.Contains(out, "datadog") {
+			t.Errorf("train_kinds = %q, %v", out, err)
+		}
+		if m := <-methods; m != rpc.TrainKinds {
+			t.Errorf("asked the daemon %s", m)
+		}
+		return
+	}
+	t.Fatal("no train_kinds tool")
+}

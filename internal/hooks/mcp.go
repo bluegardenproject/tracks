@@ -10,13 +10,15 @@ import (
 // MCPServer is the name a track's agent knows Tracks' MCP server by.
 const MCPServer = "tracks"
 
-// InstallAgent writes what a track's agent starts with into dir: its
-// hooks, as Install writes them, and Tracks' MCP server, which program
-// runs as `program mcp`. It returns the hooks as the engine takes them
-// and, for Claude, its --mcp-config file; Cursor's server is in the
-// plugin. The reviewer gets Install's hooks only, and no server.
-func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfig string, err error) {
-	return InstallTrain(dir, engine, command, socket, program, nil, nil, nil)
+// InstallAgent writes what the agent of track id starts with into dir:
+// its hooks, as Install writes them, and Tracks' MCP server, which
+// program runs as `program mcp`. Claude also gets the hook that hints at
+// a train when it calls an MCP tool the train covers (see HintCommand).
+// It returns the hooks as the engine takes them and, for Claude, its
+// --mcp-config file; Cursor's server is in the plugin. The reviewer gets
+// Install's hooks only, and no server.
+func InstallAgent(dir, engine, id, socket, program string) (hooks, mcpConfig string, err error) {
+	return installTrain(dir, engine, Command(program, engine, id), socket, program, nil, nil, nil, HintCommand(program, id))
 }
 
 // InstallTrain is InstallAgent for a plugin train. With a gate, Claude
@@ -28,8 +30,17 @@ func InstallAgent(dir, engine, command, socket, program string) (hooks, mcpConfi
 // PreToolUse hook that decides every Bash call (see gitgate), whose
 // policy is in dir.
 func InstallTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules []string, git *gitgate.Policy) (hooks, mcpConfig string, err error) {
+	return installTrain(dir, engine, command, socket, program, gate, readRules, git, "")
+}
+
+// installTrain is InstallTrain, with Claude given the hint hook when
+// hint isn't "".
+func installTrain(dir, engine, command, socket, program string, gate *MCPGate, readRules []string, git *gitgate.Policy, hint string) (hooks, mcpConfig string, err error) {
 	allow := []string{"mcp__" + MCPServer}
 	var extra trainHooks
+	if engine == "claude" {
+		extra.hint = hint
+	}
 	if gate != nil && engine == "claude" {
 		allow = append(allow, gate.allowRules()...)
 		if err = writeJSON(filepath.Join(dir, gateFile), gate); err != nil {
