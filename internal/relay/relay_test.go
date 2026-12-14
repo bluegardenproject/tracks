@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -101,13 +102,55 @@ func TestFormatShowsTheStartOfALongMessage(t *testing.T) {
 		lines[i] = "line"
 	}
 	lines[PreviewLines] = "hidden"
-	m := Message{ID: 3, From: "reviewer-1", To: "track", Kind: Report, Body: strings.Join(lines, "\n")}
+	m := Message{ID: 3, From: "side-1", To: "track", Kind: Question, Body: strings.Join(lines, "\n")}
 	short := Format(m, false)
 	if strings.Contains(short, "hidden") || !strings.Contains(short, "first 20 of 25 lines: tracks relay show 3") {
 		t.Errorf("preview:\n%s", short)
 	}
 	if !strings.Contains(Format(m, true), "hidden") {
 		t.Error("the whole message lost lines")
+	}
+}
+
+func TestFormatShowsTheEndOfALongReportToo(t *testing.T) {
+	numbered := func(n int) string {
+		lines := make([]string, n)
+		for i := range lines {
+			lines[i] = fmt.Sprintf("line %d", i+1)
+		}
+		return strings.Join(lines, "\n")
+	}
+	m := Message{ID: 7, From: "side-1", To: "track", Kind: Report, Body: numbered(54)}
+	got := Format(m, false)
+	for _, want := range []string{"line 1\n", "line 12\n", "… 30 lines left out: tracks relay show 7 …\nline 43\n", "line 54\n```",
+		"first 12 and last 12 of 54 lines: tracks relay show 7 prints it all"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a long report lacks %q:\n%s", want, got)
+		}
+	}
+	for _, gone := range []string{"line 13\n", "line 42\n"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("a long report still has %q:\n%s", gone, got)
+		}
+	}
+	if whole := Format(m, true); strings.Contains(whole, "left out") || !strings.Contains(whole, "line 30\n") {
+		t.Errorf("the whole report:\n%s", whole)
+	}
+	// Only the report changes: another kind of the same length keeps its first lines.
+	m.Kind = Answer
+	if other := Format(m, false); strings.Contains(other, "left out") || !strings.Contains(other, "line 20\n") || strings.Contains(other, "line 54") {
+		t.Errorf("an answer of 54 lines:\n%s", other)
+	}
+	// A report that would leave out a line or none shows all of it.
+	for _, n := range []int{20, ReportHead + ReportTail, ReportHead + ReportTail + 1} {
+		short := Message{ID: 8, From: "side-1", To: "track", Kind: Report, Body: numbered(n)}
+		if got := Format(short, false); strings.Contains(got, "left out") || !strings.Contains(got, fmt.Sprintf("line %d\n", n)) {
+			t.Errorf("a report of %d lines:\n%s", n, got)
+		}
+	}
+	two := Message{ID: 9, From: "side-1", To: "track", Kind: Report, Body: numbered(ReportHead + ReportTail + 2)}
+	if got := Format(two, false); !strings.Contains(got, "… 2 lines left out") {
+		t.Errorf("a report of %d lines:\n%s", ReportHead+ReportTail+2, got)
 	}
 }
 
