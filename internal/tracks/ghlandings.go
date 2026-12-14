@@ -47,7 +47,7 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 			Errors []struct{ Path []any }
 		}
 		if json.Unmarshal(out, &r) != nil || r.Data == nil {
-			errs = append(errs, fmt.Errorf("gh api graphql: no answer on where %d PRs merged to: %w", n, err))
+			errs = append(errs, errors.Join(fmt.Errorf("gh api graphql: no answer on where %d PRs merged to", n), err))
 			urls = urls[n:]
 			continue
 		}
