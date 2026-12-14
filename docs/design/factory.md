@@ -81,6 +81,12 @@ stays the user's (or a merge plan's they approved).
    self-contained brief, check each PR against its brief, mark it ready,
    do the checks side tracks can't (a live run), and only then report.
    Golden prompt change: agreed with the user first.
+   - The prompt wording for trains is deferred to that prompt bundle.
+     Meanwhile tracks find trains live, never from a prompt (it would go
+     stale when a plugin is added or removed): `train_kinds` /
+     `tracks train kinds` list what can be started, and a hook adds a
+     one-line hint, once per server and agent, when a track calls an MCP
+     tool a plugin's train covers (`requires_mcp`).
 5. **Fewer permission prompts.** Count the prompts side tracks still hit
    (tool, command, folder) and move the common, safe ones into what Tracks
    allows a side track by default or a repo declares. A prompt that's left
@@ -114,9 +120,9 @@ For step 5 (fewer permission prompts) to pick up:
 
 ## Open questions
 
-- Can a side track start plugin trains itself (a log check, a repo
-  reviewer), or does it ask the main track? The first is faster; the
-  second keeps one place that knows what runs.
+- ~~Can a side track start plugin trains itself?~~ **Yes** (decided). A
+  side track's agent has `train_kinds` and `train_start` like any
+  track's; its trains' reports arrive on the side track's own relay.
 - Does the main track mark a PR ready on its own once its review passed
   and CI is green, or does it ask? Today it does it by hand.
 - Should a task's report also arrive as a notification, or only in the
