@@ -27,8 +27,11 @@ type fakeGitHub struct {
 	allowed         map[string]mergeplan.AllowedMethods // by PR URL
 	hasMergeCommits map[string]bool                     // by PR URL
 	forks           map[string]bool                     // by PR URL
-	merges          []mergeCall
-	mergeErr        map[string]error // by PR URL
+	// What a merge reads of where it went.
+	defaultBranch string
+	landed        map[string]bool // by PR URL: it merged into a branch that landed already
+	merges        []mergeCall
+	mergeErr      map[string]error // by PR URL
 	// ReviewPR's answer.
 	head        string
 	reviewNotes []string
@@ -122,6 +125,8 @@ func (g *fakeGitHub) Poll(_ context.Context, q Query) (Answer, error) {
 			Allowed:         g.allowed[pr.URL],
 			HasMergeCommits: g.hasMergeCommits[pr.URL],
 			IsFork:          g.forks[pr.URL],
+			DefaultBranch:   g.defaultBranch,
+			BaseLanded:      g.landed[pr.URL],
 		}
 	}
 	if len(g.missing) > 0 {

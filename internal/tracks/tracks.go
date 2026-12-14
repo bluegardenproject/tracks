@@ -74,6 +74,9 @@ type Store interface {
 	UnsettledPRs(ctx context.Context) ([]store.TrackPR, error)
 	SavePRHealth(ctx context.Context, id, url string, h track.Health) (track.Health, error)
 	SavePRThreads(ctx context.Context, id, url string, n int) (int, bool, error)
+	AddSideHold(ctx context.Context, h store.SideHold) error
+	DropSideHold(ctx context.Context, id, url string) error
+	SideHolds(ctx context.Context) ([]store.SideHold, error)
 	AddInstruction(ctx context.Context, in store.Instruction) error
 	WaitingInstructions(ctx context.Context) ([]store.Instruction, error)
 	InstructionTyped(ctx context.Context, id int64, at time.Time) error
@@ -304,6 +307,9 @@ type Service struct {
 	// checkout, by its path, as gh resolved it.
 	threads   map[string]int
 	repoNames map[string]string
+	// heldPRs are the merged PRs side tracks are held open for, by URL:
+	// their threads are kept and counted though they've settled.
+	heldPRs map[string]bool
 	// methods are the merge methods each GitHub repo allows, as the last
 	// poll that read them says, by lower-cased owner/name; a repo not
 	// read yet is missing.

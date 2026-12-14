@@ -6,8 +6,10 @@ package side
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/relay"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -63,23 +65,168 @@ func Waits(name, doing string, left []track.Track) string {
 		name, noun, doing, strings.Join(parts, ", "))
 }
 
+// Merge is what a poll read of side track's own pull request that
+// merged: where it went and what still waits on it.
+type Merge struct {
+	URL    string
+	Number int
+	// Base is the branch it merged into; Default, the repo's default
+	// branch, "" when the poll didn't read it.
+	Base, Default string
+	// BaseLanded says the base branch's own pull request merged before
+	// this one did, or the branch is gone: the changes went into a branch
+	// that's no longer on its way to the default one.
+	BaseLanded bool
+	// Waiting is how many comments wait for an answer on the PR; Read is
+	// false when the poll couldn't tell.
+	Waiting int
+	Read    bool
+	// Held are the numbers of the side track's other merged PRs that
+	// comments keep it open for.
+	Held []int
+}
+
+// Dead reports whether m merged into a branch that had landed already,
+// so its changes aren't on the default branch.
+func (m Merge) Dead() bool {
+	return m.BaseLanded && m.Base != "" && m.Default != "" && m.Base != m.Default
+}
+
+// Verdict is what Tracks does with a side track once its pull request
+// merged.
+type Verdict struct {
+	// End has Tracks end it, as `tracks side end` would.
+	End bool
+	// Hold keeps it open for the comments that wait on merged PRs, until
+	// none does (OnHeld).
+	Hold bool
+	// Why says what keeps it open, for its merge event: "" when there's
+	// nothing to tell, as for one that ended.
+	Why string
+	// Body replaces the merge event's words, "" for none: the PR merged
+	// into a branch that had landed already.
+	Body string
+}
+
 // OnMerge decides what Tracks does with side track t once its pull
-// request at url merged, when it ends side tracks on merge: it ends t
-// when t is open and its other pull requests are merged or closed, as
-// `tracks side end` would leave it settled. Otherwise why says what
-// keeps it open, "" when there's nothing to tell, as for one that ended.
-func OnMerge(t track.Track, url string) (end bool, why string) {
+// request m merged, when it ends side tracks on merge: it ends t when t
+// is open, m's changes reached the default branch, no comment waits on
+// its merged PRs and its other pull requests are merged or closed, as
+// `tracks side end` would leave it settled. Otherwise the verdict says
+// what keeps it open.
+func OnMerge(t track.Track, m Merge) Verdict {
+	if !Is(t) || !t.Open() {
+		return Verdict{}
+	}
+	if m.Dead() {
+		return Verdict{Body: fmt.Sprintf("#%d merged into `%s`, which had already merged into %s: its changes are not on %s and need a re-land.",
+			m.Number, m.Base, m.Default, m.Default)}
+	}
+	waiting := 0
+	var on []int
+	if m.Read {
+		waiting = m.Waiting
+		if waiting > 0 {
+			on = append(on, m.Number)
+		}
+	}
+	on = append(on, m.Held...)
+	slices.Sort(on)
+	var hold string
+	if waiting > 0 {
+		hold = threadsWhy(waiting, on)
+	} else if len(m.Held) > 0 {
+		hold = "comments are still open on " + numbers(on)
+	}
+	if open := openPRs(t, m.URL); len(open) > 0 {
+		why := "its PR " + open[0] + " is still open"
+		if len(open) > 1 {
+			why = "its PRs " + strings.Join(open, ", ") + " are still open"
+		}
+		if hold != "" {
+			why += "; " + hold
+		}
+		return Verdict{Hold: hold != "", Why: why}
+	}
+	if hold != "" {
+		return Verdict{Hold: true, Why: hold}
+	}
+	return Verdict{End: true}
+}
+
+// Held is a merged pull request of a side track that comments keep it
+// open for, as a poll read it again.
+type Held struct {
+	Number  int
+	Waiting int
+	// Read is false when the poll couldn't read the PR: it keeps holding.
+	Read bool
+}
+
+// OnHeld decides about side track t, held open for the comments on its
+// merged PRs, once a poll read them again: it ends t when none of them
+// is read as waiting or unread and its own PRs are all merged or
+// closed. Otherwise why says what keeps it open.
+func OnHeld(t track.Track, held []Held) (end bool, why string) {
 	if !Is(t) || !t.Open() {
 		return false, ""
 	}
-	switch open := openPRs(t, url); len(open) {
-	case 0:
-		return true, ""
-	case 1:
-		return false, "its PR " + open[0] + " is still open"
-	default:
+	waiting, unread := 0, 0
+	var on []int
+	for _, h := range held {
+		switch {
+		case !h.Read:
+			unread++
+			on = append(on, h.Number)
+		case h.Waiting > 0:
+			waiting += h.Waiting
+			on = append(on, h.Number)
+		}
+	}
+	slices.Sort(on)
+	switch open := openPRs(t, ""); {
+	case waiting > 0:
+		return false, threadsWhy(waiting, on)
+	case unread > 0:
+		return false, "comments may still be open on " + numbers(on)
+	case len(open) > 0:
 		return false, "its PRs " + strings.Join(open, ", ") + " are still open"
 	}
+	return true, ""
+}
+
+// threadsWhy says n review threads are open on the PRs on.
+func threadsWhy(n int, on []int) string {
+	if n == 1 {
+		return "1 review thread is still open on " + numbers(on)
+	}
+	return fmt.Sprintf("%d review threads are still open on %s", n, numbers(on))
+}
+
+// numbers lists PR numbers as "#1, #2".
+func numbers(on []int) string {
+	parts := make([]string, len(on))
+	for i, n := range on {
+		parts[i] = fmt.Sprintf("#%d", n)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// EndsOnDone reports whether side track t's report to its main track,
+// with outcome, has Tracks end it: t is open, owns no pull request (one
+// that opened none, an analysis, ends with its final report, as one
+// with a PR ends at its merge), the report says done, and none of the
+// questions it asked is waiting for an answer.
+func EndsOnDone(t track.Track, outcome relay.Outcome, waiting []int64) bool {
+	if !Is(t) || !t.Open() || outcome != relay.Done || len(waiting) > 0 {
+		return false
+	}
+	for _, pr := range t.PRs {
+		if !pr.Attached() {
+			return false
+		}
+	}
+	return true
 }
 
 // openPRs are the numbers of t's own pull requests not merged or

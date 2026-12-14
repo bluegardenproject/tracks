@@ -5,37 +5,85 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/side"
+	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
-// endOnMerge ends side track t, whose PR pr merged, as `tracks side end`
-// does, when Settings → GitHub says to, its main track is open to run
-// it, and nothing else keeps it open (side.OnMerge). It returns what the
-// merge event adds for the main track: that Tracks ended it, or why not;
-// "" when there's nothing to add.
-func (s *Service) endOnMerge(ctx context.Context, t track.Track, pr track.PR) string {
+// sideSettled decides what Tracks does about side track t once its own
+// PR e.PR merged or closed (e's kind), and changes e's words to tell the
+// main track what it did. A merge ends the side track as `tracks side
+// end` does, when Settings → GitHub says to and its main track is open
+// to run it, unless side.OnMerge keeps it open: a merge into a branch
+// that had landed already, comments still waiting on the PR (it's then
+// held, see settleHolds) or another PR still open. A side track that
+// isn't running, whose window closed with Tracks, decides once it runs
+// again, and its main track hears of it then. facts are what the poll
+// read of the PRs it asked for.
+func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, facts map[string]PRFacts) {
 	if !side.Is(t) {
-		return ""
-	}
-	if gh, err := s.githubSettings(); err != nil || !gh.EndsOnMerge() {
-		// A settings.yaml that doesn't read: nothing acts on its own.
-		return ""
-	}
-	if main, err := s.Store.Track(ctx, t.Parent); err != nil || !main.Open() {
-		// No main track: the side track hears its events itself and
-		// decides.
-		return ""
+		return
 	}
 	// As saved by the poll: its other PRs too.
 	now, err := s.Store.Track(ctx, t.ID)
 	if err != nil {
-		return ""
+		return
 	}
-	end, why := side.OnMerge(now, pr.URL)
-	if !end {
-		return mergeEndNote(false, why, nil)
+	main, err := s.Store.Track(ctx, now.Parent)
+	mainOpen := err == nil && main.Open()
+	if !now.Open() {
+		if now.Interrupted {
+			// Told once it runs again, whether the main track is open now
+			// or not: it decides then.
+			_ = s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL})
+		}
+		return
 	}
-	return mergeEndNote(true, "", s.End(ctx, t.ID))
+	if e.Kind != eventMerged {
+		return
+	}
+	f, read := facts[e.PR.URL]
+	v := side.OnMerge(now, s.mergeFacts(ctx, now, e.PR, f, read))
+	// A settings.yaml that doesn't read: nothing acts on its own. With
+	// no main track, the side track hears its events itself and decides.
+	gh, err := s.githubSettings()
+	acts := err == nil && gh.EndsOnMerge() && mainOpen
+	if v.Body != "" {
+		e.Body = v.Body
+		if acts {
+			e.Body += " Tracks left the side track open."
+		}
+	}
+	switch {
+	case !acts:
+	case v.End:
+		e.Body += mergeEndNote(true, "", s.End(ctx, now.ID))
+	case v.Hold:
+		if err := s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL, Told: true}); err != nil {
+			return
+		}
+		s.keepHeldURL(e.PR.URL, s.waiting(f))
+		e.Body += mergeEndNote(false, v.Why, nil)
+	case v.Body == "":
+		e.Body += mergeEndNote(false, v.Why, nil)
+	}
+}
+
+// mergeFacts is what side.OnMerge needs of side track t's own PR pr,
+// which merged, as the poll read it, f, if it did.
+func (s *Service) mergeFacts(ctx context.Context, t track.Track, pr track.PR, f PRFacts, read bool) side.Merge {
+	m := side.Merge{URL: pr.URL, Number: pr.Number, Base: pr.Health.Base}
+	if read {
+		m.Default, m.BaseLanded = f.DefaultBranch, f.BaseLanded
+		m.Waiting, m.Read = s.waiting(f), true
+	}
+	if holds, err := s.Store.SideHolds(ctx); err == nil {
+		for _, h := range holds {
+			if other, ok := track.ParsePR(h.URL); ok && h.Track == t.ID && h.Told && h.URL != pr.URL {
+				m.Held = append(m.Held, other.Number)
+			}
+		}
+	}
+	return m
 }
 
 // mergeEndNote is what a side track's merge event adds once Tracks
