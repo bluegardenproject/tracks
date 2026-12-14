@@ -1,5 +1,51 @@
 # Changelog
 
+## [3.25.0](https://github.com/bluegardenproject/tracks/compare/v3.24.3...v3.25.0) (2026-12-14)
+
+
+### Features
+
+* **mcp:** accept message as an alias of body in relay_send ([9e2a74f](https://github.com/bluegardenproject/tracks/commit/9e2a74fd46c75b0b9ad387a7b85d5ec4277ec29e))
+* **relay:** allow an answer to reply to a report ([b89ee98](https://github.com/bluegardenproject/tracks/commit/b89ee980f8742b6dee0836a3307f6a25554b84fe))
+* **relay:** show the end of a long report too ([59d01c7](https://github.com/bluegardenproject/tracks/commit/59d01c7ad579993099293e463b899a341788ea44))
+* **repos:** list repos and take any name of one for --repo ([d83c271](https://github.com/bluegardenproject/tracks/commit/d83c271d2538831f05073297be0ec76a54939cda))
+* **side:** end a side track without a PR when it reports done ([2921a49](https://github.com/bluegardenproject/tracks/commit/2921a49d0a688c01d31877afb404fd670cc63753))
+* **store:** hold side tracks for PRs they wait on ([727b944](https://github.com/bluegardenproject/tracks/commit/727b9440e6727270cfe72821ef404838d54f7ec0))
+* **tracks:** read where a merged PR went ([cdcd661](https://github.com/bluegardenproject/tracks/commit/cdcd661e64cb6a5fbb3843488ea4869adc381ee9))
+* **train:** tracks find their trains live ([09cc7ea](https://github.com/bluegardenproject/tracks/commit/09cc7eab0a6fddafc1633c7ce2da482869f8bcd1))
+
+
+### Bug Fixes
+
+* **cli:** make tracks plugin list read without writing ([1b75899](https://github.com/bluegardenproject/tracks/commit/1b75899a62fc202abe9c8687416aa5125d369cf6))
+* **cli:** reject a --pr value that isn't a pull request link ([6d90bb9](https://github.com/bluegardenproject/tracks/commit/6d90bb976327b5b26cbb4fd8716ddd94444fcc6b))
+* **cli:** resolve --repo of tracks check --list on the daemon ([f32a321](https://github.com/bluegardenproject/tracks/commit/f32a32170495bccc716ec7461f85964aab55d99d))
+* **deps:** bump modernc.org/sqlite ([d0ec3d5](https://github.com/bluegardenproject/tracks/commit/d0ec3d51ea4e047b4545813f6ef0d81cc5ed21c1))
+* **relay:** start a side track's cursor on its main track's relay at its end ([855f722](https://github.com/bluegardenproject/tracks/commit/855f7220ad8cde5eb4b6ecc15b22b8cfb0b4b0d3))
+* **remarks:** leave security scanners' summary comments unanswered ([accc8a9](https://github.com/bluegardenproject/tracks/commit/accc8a960345cf65a6389ac693eeabcc0e7a3b1c))
+* **setup:** list repos without a setup instead of leaving them out ([f84043d](https://github.com/bluegardenproject/tracks/commit/f84043d2caf83c0478c8ec687059af2a05fe77a2))
+* **side:** a closed PR doesn't hold back a merge's end, an ended side track's held PRs are told ([8e85dd3](https://github.com/bluegardenproject/tracks/commit/8e85dd30d9bc28b318ba3b7ef43dee79dae00366))
+* **side:** a dead hold isn't a comment hold, drop a gone main track's instructions ([2370f3d](https://github.com/bluegardenproject/tracks/commit/2370f3d9487718ec0a0caaf50a14f52f294ef3ff))
+* **side:** a dead-branch merge keeps the side track open whatever else settles ([b8ce146](https://github.com/bluegardenproject/tracks/commit/b8ce146e214ee89eb95c2223e7e711ad727e60c5))
+* **side:** drop instructions of answered holds, separate unread PRs in a hold's reason ([105e988](https://github.com/bluegardenproject/tracks/commit/105e988748dd38923fbaa2821e7a40505ad3f55a))
+* **side:** drop moot comment instructions before ending a side track on merge ([9456c00](https://github.com/bluegardenproject/tracks/commit/9456c001a11cf730bddcd69f3b73081e886cc94d))
+* **side:** end side tracks at the right time after a merge ([6f29877](https://github.com/bluegardenproject/tracks/commit/6f29877dfa1ec54f77f88161f6bec5edaef05509))
+* **side:** keep a deferred merge's comment instructions, join the follow-up read's errors ([3d8009f](https://github.com/bluegardenproject/tracks/commit/3d8009fe099bd8e1c938d9a8cc00047ceb3d516b))
+* **side:** keep answered holds until the PRs still to tell of are decided ([51c5a3a](https://github.com/bluegardenproject/tracks/commit/51c5a3a427858caaedf51346aba707d0896bbdc3))
+* **side:** keep comment instructions of held PRs, decide sibling merges together ([c02a401](https://github.com/bluegardenproject/tracks/commit/c02a4019f3ab9521058b2cb3522afb109f524f49))
+* **side:** settle holds per PR, tell a deferred merge once, read dead branches strictly ([7f126b8](https://github.com/bluegardenproject/tracks/commit/7f126b890209df8ff8b0d508de72bfe02a5ee9ea))
+* **side:** tell an ended side track's PRs only once the main track is back, keep nothing stale ([a87c6e7](https://github.com/bluegardenproject/tracks/commit/a87c6e7b3a61b96b290ec521fd658cb41d6831fd))
+* **side:** wait for a restarted side track's other PR, fail a follow-up read on any error ([69f9b22](https://github.com/bluegardenproject/tracks/commit/69f9b22f140a64f5656039b2e692cc90e521a46a))
+* **tracks:** don't let instructions keep a pointer waiting ([bf05877](https://github.com/bluegardenproject/tracks/commit/bf0587769d4f2e1ea86fc694dd347016845e8a07))
+* **train:** match mixed-case connector names in the train hint ([c48c3a9](https://github.com/bluegardenproject/tracks/commit/c48c3a9b4e50717cd4dac0bf197a3dbced0ec39f))
+
+
+### Documentation
+
+* define the Tracks v4 architecture and roadmap ([f386056](https://github.com/bluegardenproject/tracks/commit/f3860564dd36579c3d20672d02371af7f1b1e109))
+* describe when Tracks ends a side track ([7c2a1f2](https://github.com/bluegardenproject/tracks/commit/7c2a1f2f468e7211dcc607a074185a17631a26a4))
+* **factory:** side tracks may start trains; train prompt wording deferred ([7ea58aa](https://github.com/bluegardenproject/tracks/commit/7ea58aaf6a151c3ffe3015ee635714fb246a54e5))
+
 ## [3.24.3](https://github.com/bluegardenproject/tracks/compare/v3.24.2...v3.24.3) (2026-12-10)
 
 
