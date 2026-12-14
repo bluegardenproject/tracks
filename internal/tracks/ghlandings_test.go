@@ -93,11 +93,42 @@ func TestLanded(t *testing.T) {
 		{"one open", []madeFrom{{"OPEN", time.Time{}}, merged(1)}, false},
 		{"merged at no known time", []madeFrom{{"MERGED", time.Time{}}}, false},
 	} {
-		if got := landed(at(5), tc.from); got != tc.want {
+		if got := landed(at(5), tc.from, false); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	if landed(time.Time{}, []madeFrom{merged(1)}) {
+	if landed(time.Time{}, []madeFrom{merged(1)}, false) {
 		t.Error("landed with no time the PR merged at")
+	}
+}
+
+func TestLandedForAGoneBranch(t *testing.T) {
+	if !landed(time.Now(), nil, true) || landed(time.Now(), nil, false) {
+		t.Error("a branch with no PR from it landed unless it's gone")
+	}
+	if landed(time.Now(), []madeFrom{{"OPEN", time.Time{}}}, true) {
+		t.Error("a gone branch with an open PR from it landed")
+	}
+}
+
+// A follow-up read that fails leaves a merge as it was: nothing says it
+// went nowhere.
+func TestGHPollKeepsAMergeWhenTheFollowUpFails(t *testing.T) {
+	four, _ := track.ParsePR("https://github.com/a/b/pull/4")
+	for name, script := range map[string]string{
+		"gh fails":      `exit 1`,
+		"an alias fail": `echo '{"data":{"l0":null},"errors":[{"path":["l0"],"message":"boom"}]}'`,
+	} {
+		gh := fakeGH(t, `case "$*" in
+*"l0: repository"*) `+script+` ;;
+*) echo '`+mergedAnswer("feat/x", "null")+`' ;;
+esac`)
+		a, err := gh.Poll(context.Background(), Query{PRs: []track.PR{four}})
+		if err == nil {
+			t.Errorf("%s: no error for a read that failed", name)
+		}
+		if got := a.PRs[four.URL]; !got.BaseGone || got.BaseLanded {
+			t.Errorf("%s: gone %v, landed %v; want gone, not landed", name, got.BaseGone, got.BaseLanded)
+		}
 	}
 }

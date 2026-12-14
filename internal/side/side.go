@@ -122,22 +122,16 @@ func OnMerge(t track.Track, m Merge) Verdict {
 		return Verdict{Body: fmt.Sprintf("#%d merged into `%s`, which had already merged into %s: its changes are not on %s and need a re-land.",
 			m.Number, m.Base, m.Default, m.Default)}
 	}
-	waiting := 0
-	var on []int
-	if m.Read {
-		waiting = m.Waiting
-		if waiting > 0 {
-			on = append(on, m.Number)
-		}
+	var holds []string
+	if m.Read && m.Waiting > 0 {
+		holds = append(holds, threadsWhy(m.Waiting, []int{m.Number}))
 	}
-	on = append(on, m.Held...)
-	slices.Sort(on)
-	var hold string
-	if waiting > 0 {
-		hold = threadsWhy(waiting, on)
-	} else if len(m.Held) > 0 {
-		hold = "comments are still open on " + numbers(on)
+	if len(m.Held) > 0 {
+		held := slices.Clone(m.Held)
+		slices.Sort(held)
+		holds = append(holds, "comments are still open on "+numbers(held))
 	}
+	hold := strings.Join(holds, "; ")
 	if open := openPRs(t, m.URL); len(open) > 0 {
 		why := stillOpen(open)
 		if hold != "" {

@@ -34,6 +34,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		if found.facts != nil {
 			err = errors.Join(err, s.settleHolds(done, found.facts))
 		}
+		err = errors.Join(err, s.dropMergedThreads(done, found.merged))
 		if len(pollAns.PRs) > 0 && ctx.Err() == nil {
 			err = errors.Join(err, s.driveMergePlans(ctx, pollAns))
 		}
@@ -385,7 +386,11 @@ func (s *Service) gitHubRepo(ctx context.Context, path string) (string, error) {
 // track that ended with its PR open, whose main track hears them.
 func (s *Service) prHealth(ctx context.Context, id string, pr track.PR, was track.PRState, post *track.Track, found *pollFound) error {
 	if !pr.Attached() {
-		if err := s.dropDone(ctx, pr); err != nil {
+		// A merged PR's comments may keep its side track open, which the
+		// poll decides once it saved them all: until then, and for as
+		// long as they do, their instructions wait (dropMergedThreads).
+		keep := pr.State == track.PRMerged && (was == track.PROpen || was == track.PRDraft || s.isHeld(pr.URL))
+		if err := s.dropDoneKeeping(ctx, pr, keep); err != nil {
 			return err
 		}
 		if pr.State == track.PRMerged && (was == track.PROpen || was == track.PRDraft) {
@@ -427,10 +432,16 @@ type polledEvent struct {
 // what became of it.
 func (s *Service) tellEvents(ctx context.Context, events []polledEvent, facts map[string]PRFacts) error {
 	var errs []error
+	merges := map[string][]track.PR{}
+	for _, pe := range events {
+		if pe.e.Kind == eventMerged && !pe.e.PR.Attached() {
+			merges[pe.t.ID] = append(merges[pe.t.ID], pe.e.PR)
+		}
+	}
 	for _, pe := range events {
 		e := pe.e
 		if (e.Kind == eventMerged || e.Kind == eventClosed) && !e.PR.Attached() {
-			if s.sideSettled(ctx, pe.t, &e, facts) {
+			if s.sideSettled(ctx, pe.t, &e, facts, otherPRs(merges[pe.t.ID], e.PR.URL)) {
 				// Its side track runs again first: its main track hears it then.
 				continue
 			}
@@ -458,4 +469,15 @@ func (s *Service) branchTracks(ctx context.Context) ([]track.Track, error) {
 		}
 	}
 	return out, nil
+}
+
+// otherPRs are prs but the one at url.
+func otherPRs(prs []track.PR, url string) []track.PR {
+	var out []track.PR
+	for _, pr := range prs {
+		if pr.URL != url {
+			out = append(out, pr)
+		}
+	}
+	return out
 }

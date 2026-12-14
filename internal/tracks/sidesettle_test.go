@@ -3,6 +3,7 @@ package tracks
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bluegardenproject/tracks/internal/settings"
@@ -396,5 +397,92 @@ func TestAnInterruptedSideTracksMergeIsToldOnce(t *testing.T) {
 	want := "event: @" + st.Side + ", side track relay-store: PR acme/api#231 was merged into main. Tracks ended the side track."
 	if got := fromGitHub(t, f, main.ID); len(got) != 1 || got[0] != want {
 		t.Errorf("the main track's relay: %q; want, once\n%s", got, want)
+	}
+}
+
+// The instructions about comments on a merged PR a side track is held
+// open for wait, poll after poll, until they're answered; for any other
+// merged PR they're dropped, as the merge made them moot.
+func TestAHeldPRsCommentInstructionsWait(t *testing.T) {
+	ctx := context.Background()
+	t.Run("held", func(t *testing.T) {
+		f, main, st, gh, pr := sidePRFixture(t)
+		if err := f.svc.instruct(ctx, st.ID, settings.EventReviewThreads, pr.URL, "threads"); err != nil {
+			t.Fatal(err)
+		}
+		gh.threads = map[string]int{pr.URL: 3}
+		merge(gh, st.Repos[0].Branch, pr)
+		for range 2 {
+			if err := f.svc.PollPRs(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got := waitingFor(t, f, st.ID); len(got) != 1 {
+				t.Fatalf("waiting for the side track: %q; want its comments' instruction kept", got)
+			}
+		}
+		gh.threads[pr.URL] = 0
+		if err := f.svc.PollPRs(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := waitingFor(t, f, st.ID); len(got) != 0 {
+			t.Errorf("waiting for the side track: %q; want it dropped with the comments answered", got)
+		}
+		if got := fromGitHub(t, f, main.ID); len(got) != 2 {
+			t.Errorf("the main track's relay: %q; want the merge and its end, not a word that went unsaid", got)
+		}
+	})
+	t.Run("not held", func(t *testing.T) {
+		f, _, st, gh, pr := sidePRFixture(t)
+		if err := f.svc.instruct(ctx, st.ID, settings.EventReviewThreads, pr.URL, "threads"); err != nil {
+			t.Fatal(err)
+		}
+		merge(gh, st.Repos[0].Branch, pr)
+		if err := f.svc.PollPRs(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := waitingFor(t, f, st.ID); len(got) != 0 {
+			t.Errorf("waiting for the side track: %q; want nothing after a merge with no comments", got)
+		}
+	})
+}
+
+// Two PRs of a side track that merge in the same poll are decided on
+// together: one that went nowhere keeps the side track open, whichever
+// comes first.
+func TestTwoPRsMergedInOnePollAreDecidedTogether(t *testing.T) {
+	ctx := context.Background()
+	f, main, st, gh, first := sidePRFixture(t)
+	branch := st.Repos[0].Branch
+	second, _ := track.ParsePR("https://github.com/acme/api/pull/232")
+	second.State = track.PROpen
+	second.Health = track.Health{Base: "main", Head: "0123456789", HeadBranch: branch, Mergeable: track.MergeClean}
+	gh.branches[branch] = []track.PR{first, second}
+	gh.health[second.URL] = second.Health
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	merged := first
+	merged.State = track.PRMerged
+	dead := second
+	dead.State = track.PRMerged
+	dead.Health.Base = "feat/x"
+	gh.branches[branch] = []track.PR{merged, dead}
+	gh.states = map[string]track.PRState{first.URL: track.PRMerged, second.URL: track.PRMerged}
+	gh.defaultBranch = "main"
+	gh.landed = map[string]bool{second.URL: true}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	named := "@" + st.Side + ", side track relay-store: "
+	want := []string{
+		"event: " + named + "PR acme/api#231 was merged into main.",
+		"event: " + named + "#232 merged into `feat/x`, which had already merged into main: its changes are not on main and need a re-land. Tracks left the side track open.",
+	}
+	if got := fromGitHub(t, f, main.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the main track's relay:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if now, _ := f.store.Track(ctx, st.ID); !now.Open() {
+		t.Error("the side track ended with a PR that went nowhere")
 	}
 }

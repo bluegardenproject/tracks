@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/relay"
+	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -37,6 +38,26 @@ func (s *Service) keepHeldURL(url string, waiting int) {
 		s.threads = map[string]int{}
 	}
 	s.threads[url] = waiting
+}
+
+// isHeld reports whether the PR at url keeps a side track open.
+func (s *Service) isHeld(url string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.heldPRs[url]
+}
+
+// dropMergedThreads drops the instructions about comments on PRs that
+// merged, as the poll read them, unless a side track is held open for
+// them: they wait as long as it is, and are dropped as they're answered.
+func (s *Service) dropMergedThreads(ctx context.Context, merged []mergedPR) error {
+	var errs []error
+	for _, m := range merged {
+		if !s.isHeld(m.pr.URL) {
+			errs = append(errs, s.Store.DropInstructions(ctx, m.pr.URL, instructionKinds(settings.EventReviewThreads)...))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // settleHolds goes through the side tracks' holds once a poll read the
@@ -113,6 +134,12 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 		return nil
 	}
 	var errs []error
+	var settling []track.PR
+	for _, h := range holds {
+		if f, ok := facts[h.URL]; ok && !h.Told && f.State == track.PRMerged {
+			settling = append(settling, f.PR)
+		}
+	}
 	for _, h := range holds {
 		if h.Told {
 			continue
@@ -130,7 +157,7 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 		}
 		pr := f.PR
 		e := prEvents(pr, track.PROpen, pr.Health)[0]
-		s.sideSettled(ctx, t, &e, facts)
+		s.sideSettled(ctx, t, &e, facts, otherPRs(settling, h.URL))
 		errs = append(errs, s.githubEvent(ctx, t, e))
 	}
 	return errors.Join(append(errs, s.endHeld(ctx, id, facts))...)
@@ -172,14 +199,31 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 		// What's answered holds nothing, whatever keeps it open.
 		return s.dropHolds(ctx, answered)
 	}
+	if len(told) < len(holds) {
+		// A PR it's still to tell its main track of: that comes first.
+		return s.dropHolds(ctx, answered)
+	}
 	gh, err := s.githubSettings()
-	if err != nil || !gh.EndsOnMerge() {
-		return s.dropHolds(ctx, holds)
+	switch {
+	case err != nil:
+		// A settings.yaml that doesn't read: nothing acts on its own.
+		return nil
+	case !gh.EndsOnMerge():
+		return s.dropHolds(ctx, told)
+	}
+	// Moot now: it would be handed to the main track as one that
+	// went unsaid.
+	var errs []error
+	for _, url := range urls {
+		errs = append(errs, s.Store.DropInstructions(ctx, url, instructionKinds(settings.EventReviewThreads)...))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 	if err := s.End(ctx, id); err != nil {
 		return err
 	}
-	if err := s.dropHolds(ctx, holds); err != nil {
+	if err := s.dropHolds(ctx, told); err != nil {
 		return err
 	}
 	body := fmt.Sprintf("@%s, side track %s: no review threads wait on %s any more.%s",
