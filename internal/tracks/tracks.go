@@ -324,6 +324,9 @@ type Service struct {
 	pointed    map[string]int64
 	retryAt    map[string]time.Time
 	pointerGen uint64
+	// overtaken is, by track, the last message an instruction was typed
+	// ahead of: its pointer goes before the next instruction.
+	overtaken map[string]int64
 	// held is, by track, whose messages wait while its pointer is held
 	// back.
 	held map[string]map[string]bool

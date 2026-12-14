@@ -947,6 +947,10 @@ track's policy has Tracks tell it (built, step 4).
   waits) until the agent isn't in a turn, a dialog, the user's typing, a
   draft or scrollback, as a pointer waits; it's pasted as a pointer is,
   before the pointer, alone in its tick, and starts the agent's turn.
+  An instruction goes ahead of a given message's pointer once: new ones
+  come as fast as the agent works through the last (a side track on
+  review threads), and would keep a pointer, a main track's follow-up
+  among them, waiting for good. The pointer goes before the next.
   One made moot meanwhile is dropped: conflicts' once the PR merges
   cleanly, a CI failure's once its checks don't fail, comments'
   once they're answered or the user clicked Signals' button, all of a

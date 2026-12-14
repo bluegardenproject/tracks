@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/bluegardenproject/tracks/internal/hooks"
@@ -52,6 +53,7 @@ func (s *Service) forgetTurn(id string) {
 	delete(s.turns, id)
 	delete(s.pointing, id)
 	delete(s.pointed, id)
+	delete(s.overtaken, id)
 	delete(s.retryAt, id)
 	_, held := s.held[id]
 	delete(s.held, id)
@@ -157,9 +159,15 @@ func (s *Service) Deliver(ctx context.Context) error {
 		}
 		// An instruction goes first, and alone in its tick: the agent's
 		// turn it starts holds the pointer back. One moot meanwhile gives
-		// way to the next.
+		// way to the next. Not twice over the same messages, though: new
+		// instructions come as fast as the agent works through the last,
+		// and would keep its pointer waiting for good.
+		queue := instructions[t.ID]
+		if len(queue) > 0 && s.pointerOvertaken(ctx, t) {
+			queue = nil
+		}
 		typed, held := false, false
-		for _, in := range instructions[t.ID] {
+		for _, in := range queue {
 			var err error
 			typed, held, err = s.typeInstruction(ctx, t, window, in)
 			if err != nil {
@@ -171,6 +179,7 @@ func (s *Service) Deliver(ctx context.Context) error {
 			}
 		}
 		if typed {
+			s.noteOvertaken(ctx, t)
 			continue
 		}
 		// One held back waits ahead of the pointer, which still stalls,
@@ -239,6 +248,9 @@ func (s *Service) deliveryMaps() {
 	if s.held == nil {
 		s.held = map[string]map[string]bool{}
 	}
+	if s.overtaken == nil {
+		s.overtaken = map[string]int64{}
+	}
 }
 
 // dueMessages are t's unread messages a pointer goes for, a side
@@ -256,6 +268,37 @@ func (s *Service) dueMessages(ctx context.Context, t track.Track, pointed int64,
 		}
 	}
 	return due, nil
+}
+
+// noteOvertaken notes that an instruction was just typed into t's agent
+// ahead of the messages due for a pointer, if any.
+func (s *Service) noteOvertaken(ctx context.Context, t track.Track) {
+	s.mu.Lock()
+	s.deliveryMaps()
+	pointed := s.pointed[t.ID]
+	s.mu.Unlock()
+	due, err := s.dueMessages(ctx, t, pointed, s.now(), pointerGrace)
+	if err != nil || len(due) == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.overtaken[t.ID] = max(s.overtaken[t.ID], due[len(due)-1].ID)
+	s.mu.Unlock()
+}
+
+// pointerOvertaken reports whether t's agent has messages due for a
+// pointer that an instruction already went ahead of: they go before the
+// next instruction.
+func (s *Service) pointerOvertaken(ctx context.Context, t track.Track) bool {
+	s.mu.Lock()
+	s.deliveryMaps()
+	over, pointed := s.overtaken[t.ID], s.pointed[t.ID]
+	s.mu.Unlock()
+	if over <= pointed {
+		return false
+	}
+	due, err := s.dueMessages(ctx, t, pointed, s.now(), pointerGrace)
+	return err == nil && slices.ContainsFunc(due, func(m relay.Message) bool { return m.ID <= over })
 }
 
 // setHeld notes whose messages wait while their pointer is held back,
