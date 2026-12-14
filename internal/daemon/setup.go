@@ -79,7 +79,7 @@ func (c Config) checks(ctx context.Context, call *rpc.Call) (any, error) {
 	if err := call.Decode(&p); err != nil {
 		return nil, err
 	}
-	checks, err := c.Tracks.Checks(ctx, p.ID)
+	checks, err := c.Tracks.ChecksIn(ctx, p.ID, p.Repo)
 	if err != nil {
 		return nil, err
 	}

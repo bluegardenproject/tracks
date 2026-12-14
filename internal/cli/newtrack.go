@@ -29,7 +29,7 @@ func newNewCmd() *cobra.Command {
 		Short: "open a new track, as the New track form does",
 		Long: "Opens a track of the given type in the background, without switching to it, and prints its " +
 			"name. Its prompt is the new agent's task: it starts from that alone, so pass everything it needs " +
-			"to know. Repos are names from the Repositories tab. A track that can't be made leaves no " +
+			"to know. A repo is its name on the Repositories tab, its GitHub owner/name or its folder's name: `tracks repos` lists them. A track that can't be made leaves no " +
 			"draft in the New track form.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {

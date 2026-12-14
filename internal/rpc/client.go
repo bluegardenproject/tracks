@@ -239,8 +239,14 @@ func (c Client) Check(ctx context.Context, p CheckParams) ([]tracks.CheckResult,
 
 // Checks lists track id's checks.
 func (c Client) Checks(ctx context.Context, id string) ([]tracks.RepoCheck, error) {
+	return c.ChecksIn(ctx, id, "")
+}
+
+// ChecksIn lists the checks of track id's repo, any way the repo is
+// named; all of the track's for none.
+func (c Client) ChecksIn(ctx context.Context, id, repo string) ([]tracks.RepoCheck, error) {
 	var r ChecksResult
-	return r.Checks, c.Call(ctx, Checks, ChecksParams{ID: id}, &r, nil)
+	return r.Checks, c.Call(ctx, Checks, ChecksParams{ID: id, Repo: repo}, &r, nil)
 }
 
 // Up starts some of a track's dev servers, or all of them, and returns

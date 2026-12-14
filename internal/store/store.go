@@ -64,7 +64,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // that must work where the state folder isn't writable. It creates no
 // folder or file, changes no mode and migrates nothing: it returns
 // ErrNoDatabase when path doesn't exist and ErrOutdated or ErrTooNew
-// when the schema isn't this Tracks'.
+// when the schema isn't this Tracks'. In a folder it can't write to, it
+// reads a WAL database while another connection, the daemon's, has it
+// open; SQLite can't make the shared-memory file there itself.
 func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNoDatabase

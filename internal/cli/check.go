@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -44,15 +43,9 @@ func newCheckCmd() *cobra.Command {
 				if name != "" || len(rest) > 0 {
 					return errors.New("--list takes no check")
 				}
-				checks, err := client.Checks(c.Context(), id)
+				checks, err := client.ChecksIn(c.Context(), id, repo)
 				if err != nil {
 					return err
-				}
-				if repo != "" {
-					checks = slices.DeleteFunc(checks, func(ch tracks.RepoCheck) bool { return ch.Repo != repo })
-					if len(checks) == 0 {
-						return fmt.Errorf("this track has no checks in a repo named %s", repo)
-					}
 				}
 				return listChecks(c.OutOrStdout(), checks)
 			}
@@ -70,7 +63,7 @@ func newCheckCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&list, "list", false, "list the checks, their commands and whether they take arguments")
-	cmd.Flags().StringVar(&repo, "repo", "", "only the checks of this repo, when the track has several")
+	cmd.Flags().StringVar(&repo, "repo", "", "only the checks of this repo, when the track has several: its name, GitHub owner/name or folder name (`tracks repos` lists them)")
 	return cmd
 }
 

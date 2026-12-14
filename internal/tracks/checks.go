@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,6 +121,24 @@ func (s *Service) RunChecks(ctx context.Context, id, name, repo string, args []s
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// ChecksIn are track id's checks in its repo ref names, in any way
+// resolveRepo takes; all of them for no ref.
+func (s *Service) ChecksIn(ctx context.Context, id, ref string) ([]RepoCheck, error) {
+	all, err := s.Checks(ctx, id)
+	if err != nil || ref == "" {
+		return all, err
+	}
+	repo, err := s.checkRepo(ctx, id, ref)
+	if err != nil {
+		return nil, err
+	}
+	all = slices.DeleteFunc(all, func(c RepoCheck) bool { return c.Repo != repo })
+	if len(all) == 0 {
+		return nil, Problem(fmt.Sprintf("This track has no checks in a repo named %s.", ref))
+	}
+	return all, nil
 }
 
 // checkRepo is the name of the repo of track id that ref names, in any

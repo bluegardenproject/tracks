@@ -353,9 +353,11 @@ type CheckResult struct {
 	Results []tracks.CheckResult `json:"results"`
 }
 
-// ChecksParams names the track whose checks are listed.
+// ChecksParams names the track whose checks are listed, and a repo of it
+// to list only that one's.
 type ChecksParams struct {
-	ID string `json:"id"`
+	ID   string `json:"id"`
+	Repo string `json:"repo,omitempty"`
 }
 
 // ChecksResult are a track's checks.

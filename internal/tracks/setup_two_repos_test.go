@@ -55,9 +55,14 @@ func TestWaitSetupRunsEveryRepo(t *testing.T) {
 	f.svc.SocketDir, f.svc.BinDir = dir, bin
 	f.svc.Setups = TmuxWindows{Tmux: c, Session: "tracks"}
 
-	stop := make(chan struct{})
-	defer close(stop)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() {
+		close(stop)
+		<-stopped
+	})
 	go func() {
+		defer close(stopped)
+		acked := map[string]bool{}
 		for {
 			select {
 			case <-stop:
@@ -65,9 +70,10 @@ func TestWaitSetupRunsEveryRepo(t *testing.T) {
 			case <-time.After(50 * time.Millisecond):
 			}
 			for _, repo := range []string{"api", "web"} {
-				if _, err := os.Stat(filepath.Join(dir, "done-"+repo)); err == nil {
+				if _, err := os.Stat(filepath.Join(dir, "done-"+repo)); err == nil && !acked[repo] {
 					_ = f.svc.FinishSetup(ctx, got.Track.ID, repo)
 					_ = os.WriteFile(filepath.Join(dir, "ack-"+repo), nil, 0o600)
+					acked[repo] = true
 				}
 			}
 		}

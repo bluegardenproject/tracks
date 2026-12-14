@@ -37,7 +37,7 @@ func (s *Service) AddRepo(ctx context.Context, id, name string, progress func(st
 	known, err := resolveRepo(ctx, all, name)
 	var missing *repos.NotFoundError
 	if errors.As(err, &missing) {
-		return track.Repo{}, Problem(fmt.Sprintf("No repo named %s on the Repositories tab. Repos: %s.", name, strings.Join(missing.Names, ", ")))
+		return track.Repo{}, Problem(fmt.Sprintf("No repo named %s on the Repositories tab. Repos: %s.", name, knownRepos(all)))
 	}
 	if err != nil {
 		return track.Repo{}, err
