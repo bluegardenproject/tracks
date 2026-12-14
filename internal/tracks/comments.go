@@ -168,7 +168,7 @@ func (s *Service) polledThreads(t track.Track) map[string]int {
 	defer s.mu.Unlock()
 	counts := map[string]int{}
 	for _, pr := range t.PRs {
-		if n, ok := s.threads[pr.URL]; ok && !pr.State.Settled() {
+		if n, ok := s.threads[pr.URL]; ok && (!pr.State.Settled() || s.heldPRs[pr.URL]) {
 			counts[pr.URL] = n
 		}
 	}

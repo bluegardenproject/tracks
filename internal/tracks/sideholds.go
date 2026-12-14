@@ -1,0 +1,180 @@
+package tracks
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/bluegardenproject/tracks/internal/relay"
+	"github.com/bluegardenproject/tracks/internal/side"
+	"github.com/bluegardenproject/tracks/internal/store"
+	"github.com/bluegardenproject/tracks/internal/track"
+)
+
+// keepHeld notes the PRs holds name as held, replacing what it knew.
+func (s *Service) keepHeld(holds []store.SideHold) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.heldPRs = map[string]bool{}
+	for _, h := range holds {
+		s.heldPRs[h.URL] = true
+	}
+}
+
+// keepHeldURL notes the PR at url as held, with the comments that wait
+// on it as the poll that merged it read them, which it had to drop, as
+// the PR settled.
+func (s *Service) keepHeldURL(url string, waiting int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.heldPRs == nil {
+		s.heldPRs = map[string]bool{}
+	}
+	s.heldPRs[url] = true
+	if s.threads == nil {
+		s.threads = map[string]int{}
+	}
+	s.threads[url] = waiting
+}
+
+// settleHolds goes through the side tracks' holds once a poll read the
+// PRs in them again, facts: those that wait for their side track to run
+// again are decided on as a merge seen live is, once it does, and those
+// that keep a side track open for the comments on a merged PR end it
+// once none waits.
+func (s *Service) settleHolds(ctx context.Context, facts map[string]PRFacts) error {
+	holds, err := s.Store.SideHolds(ctx)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, h := range holds {
+		if len(ids) == 0 || ids[len(ids)-1] != h.Track {
+			ids = append(ids, h.Track)
+		}
+	}
+	var errs []error
+	for _, id := range ids {
+		if err := s.settleHeld(ctx, id, facts); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// holdsOf are side track id's holds, as saved now.
+func (s *Service) holdsOf(ctx context.Context, id string) ([]store.SideHold, error) {
+	all, err := s.Store.SideHolds(ctx)
+	var out []store.SideHold
+	for _, h := range all {
+		if h.Track == id {
+			out = append(out, h)
+		}
+	}
+	return out, err
+}
+
+// dropHolds forgets holds.
+func (s *Service) dropHolds(ctx context.Context, holds []store.SideHold) error {
+	var errs []error
+	for _, h := range holds {
+		errs = append(errs, s.Store.DropSideHold(ctx, h.Track, h.URL))
+	}
+	return errors.Join(errs...)
+}
+
+// settleHeld goes through side track id's holds: see settleHolds.
+func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PRFacts) error {
+	holds, err := s.holdsOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	t, err := s.Store.Track(ctx, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case !side.Is(t) || !t.Open() && !t.Interrupted:
+		return s.dropHolds(ctx, holds)
+	case !t.Open():
+		// Once it runs again.
+		return nil
+	}
+	main, err := s.Store.Track(ctx, t.Parent)
+	switch {
+	case errors.Is(err, store.ErrNotFound) || err == nil && !main.Open() && !main.Interrupted:
+		return s.dropHolds(ctx, holds)
+	case err != nil:
+		return err
+	case !main.Open():
+		return nil
+	}
+	var errs []error
+	for _, h := range holds {
+		if h.Told {
+			continue
+		}
+		f, ok := facts[h.URL]
+		if !ok {
+			continue
+		}
+		if err := s.Store.DropSideHold(ctx, id, h.URL); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !f.State.Settled() {
+			continue
+		}
+		pr := f.PR
+		e := prEvents(pr, track.PROpen, pr.Health)[0]
+		s.sideSettled(ctx, t, &e, facts)
+		errs = append(errs, s.githubEvent(ctx, t, e))
+	}
+	return errors.Join(append(errs, s.endHeld(ctx, id, facts))...)
+}
+
+// endHeld ends side track id once no comment waits on the merged PRs it's
+// held open for and its own PRs are all settled; its main track hears
+// that Tracks did.
+func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFacts) error {
+	t, err := s.Store.Track(ctx, id)
+	if err != nil || !t.Open() {
+		return err
+	}
+	holds, err := s.holdsOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	var held []side.Held
+	var prs []string
+	var urls []string
+	for _, h := range holds {
+		pr, ok := track.ParsePR(h.URL)
+		if !h.Told || !ok {
+			continue
+		}
+		f, read := facts[h.URL]
+		held = append(held, side.Held{Number: pr.Number, Waiting: s.waiting(f), Read: read})
+		prs = append(prs, prName(pr))
+		urls = append(urls, h.URL)
+	}
+	if end, _ := side.OnHeld(t, held); !end || len(held) == 0 {
+		return nil
+	}
+	gh, err := s.githubSettings()
+	if err != nil || !gh.EndsOnMerge() {
+		return s.dropHolds(ctx, holds)
+	}
+	if err := s.End(ctx, id); err != nil {
+		return err
+	}
+	if err := s.dropHolds(ctx, holds); err != nil {
+		return err
+	}
+	body := fmt.Sprintf("@%s, side track %s: no review threads wait on %s any more.%s",
+		t.Side, gitHubText(cmp.Or(t.Title, t.Name)), strings.Join(prs, ", "), mergeEndNote(true, "", nil))
+	return s.postGitHub(ctx, t.Parent, body, relay.Event, urls[0])
+}

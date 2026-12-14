@@ -30,7 +30,10 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		done := context.WithoutCancel(ctx)
 		s.dropEchoes(done, found)
 		s.notifyChanges(done, found.changes)
-		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events), s.endSettledTrains(done, found.settled))
+		err = errors.Join(err, s.restackMerged(done, found.merged), s.tellEvents(done, found.events, found.facts), s.endSettledTrains(done, found.settled))
+		if found.facts != nil {
+			err = errors.Join(err, s.settleHolds(done, found.facts))
+		}
 		if len(pollAns.PRs) > 0 && ctx.Err() == nil {
 			err = errors.Join(err, s.driveMergePlans(ctx, pollAns))
 		}
@@ -92,6 +95,15 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 			}
 		}
 	}
+	if holds, err := s.Store.SideHolds(ctx); err == nil {
+		s.keepHeld(holds)
+		for _, h := range holds {
+			if pr, ok := track.ParsePR(h.URL); ok && !seen[h.URL] {
+				seen[h.URL] = true
+				q.PRs = append(q.PRs, pr)
+			}
+		}
+	}
 	if len(q.Branches)+len(q.PRs) == 0 {
 		return errors.Join(errs...)
 	}
@@ -102,6 +114,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 		errs = append(errs, err)
 	}
 	pollAns = answer
+	found.facts = answer.PRs
 	s.keepThreads(answer)
 
 	// Read after GitHub's answer, which takes a while: a track opened
@@ -208,12 +221,15 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 // pollFound is what a poll found on the PRs it saved: their merges, to
 // restack on, their transitions to merged or closed, to end trains on,
 // their events, to tell once it restacked, and their changes of state,
-// to notify of.
+// to notify of, and what it read of the PRs it asked for.
 type pollFound struct {
 	merged  []mergedPR
 	settled []settledPR
 	events  []polledEvent
 	changes []prChange
+	// facts is what the poll read of each PR it asked for by its link;
+	// nil when it didn't get as far as asking.
+	facts map[string]PRFacts
 }
 
 // settledPR is track id's PR at url that a poll saw become merged or
@@ -306,13 +322,13 @@ func (s *Service) keepThreads(a Answer) {
 	for _, list := range a.Branches {
 		for _, f := range list {
 			// Read without their threads.
-			if f.State.Settled() {
+			if f.State.Settled() && !s.heldPRs[f.URL] {
 				delete(s.threads, f.URL)
 			}
 		}
 	}
 	for _, f := range a.PRs {
-		if f.State.Settled() {
+		if f.State.Settled() && !s.heldPRs[f.URL] {
 			delete(s.threads, f.URL)
 		} else {
 			s.threads[f.URL] = waiting[f.URL]
@@ -406,14 +422,15 @@ type polledEvent struct {
 }
 
 // tellEvents tells events, which a poll found, once it restacked. A
-// side track whose own PR merged is ended first, when Settings → GitHub
-// says to, and its merge event says whether it was.
-func (s *Service) tellEvents(ctx context.Context, events []polledEvent) error {
+// side track whose own PR merged is decided on first (sideSettled): it
+// may be ended, when Settings → GitHub says to, and its merge event says
+// what became of it.
+func (s *Service) tellEvents(ctx context.Context, events []polledEvent, facts map[string]PRFacts) error {
 	var errs []error
 	for _, pe := range events {
 		e := pe.e
-		if e.Kind == eventMerged && !e.PR.Attached() {
-			e.Body += s.endOnMerge(ctx, pe.t, e.PR)
+		if (e.Kind == eventMerged || e.Kind == eventClosed) && !e.PR.Attached() {
+			s.sideSettled(ctx, pe.t, &e, facts)
 		}
 		errs = append(errs, s.githubEvent(ctx, pe.t, e))
 	}
