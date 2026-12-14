@@ -9,6 +9,7 @@ import (
 
 	"github.com/bluegardenproject/tracks/internal/agents"
 	"github.com/bluegardenproject/tracks/internal/check"
+	"github.com/bluegardenproject/tracks/internal/repos"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/tmux"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -98,6 +99,9 @@ func (s *Service) RunChecks(ctx context.Context, id, name, repo string, args []s
 	if err != nil {
 		return nil, err
 	}
+	if repo, err = s.checkRepo(ctx, id, repo); err != nil {
+		return nil, err
+	}
 	runs, err := planChecks(all, name, repo, args)
 	if err != nil {
 		return nil, err
@@ -116,6 +120,29 @@ func (s *Service) RunChecks(ctx context.Context, id, name, repo string, args []s
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// checkRepo is the name of the repo of track id that ref names, in any
+// way resolveRepo takes; a ref that names none of them is left as it is,
+// for the check's own message.
+func (s *Service) checkRepo(ctx context.Context, id, ref string) (string, error) {
+	if ref == "" {
+		return "", nil
+	}
+	t, err := s.Store.Track(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	in := make([]store.Repo, len(t.Repos))
+	for i, r := range t.Repos {
+		in[i] = store.Repo{ID: r.RepoID, Name: r.Name, Path: r.Path}
+	}
+	r, err := resolveRepo(ctx, in, ref)
+	var missing *repos.NotFoundError
+	if errors.As(err, &missing) {
+		return ref, nil
+	}
+	return r.Name, err
 }
 
 // checksOf are t's checks: those of its repos that have a worktree. It's
