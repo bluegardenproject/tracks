@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,5 +72,40 @@ func TestCheckRepoTakesAnyNameOfATrackRepo(t *testing.T) {
 		if r, err := f.svc.checkRepo(context.Background(), got.Track.ID, ref); err != nil || r != want {
 			t.Errorf("checkRepo(%q) = %q, %v; want %q", ref, r, err, want)
 		}
+	}
+}
+
+func TestChecksInTakesAnyNameOfARepo(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	addGitHubRepo(t, f, "Acme Payments", "payments-service", "acme/payments")
+	all, err := f.store.Repos(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range all {
+		r.Checks = []store.Check{{Name: "lint", Command: "pnpm lint"}}
+		if _, err := f.store.UpdateRepo(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.svc.Checkers = &fakeChecks{}
+	got, err := f.svc.Create(ctx, Request{Kind: track.Work, Repos: []string{"api", "Acme Payments"}, Prompt: "go"}, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ref, want := range map[string][]string{"": {"Acme Payments", "api"}, "acme/payments": {"Acme Payments"}, "payments-service": {"Acme Payments"}, "API": {"api"}} {
+		checks, err := f.svc.ChecksIn(ctx, got.Track.ID, ref)
+		var repos []string
+		for _, c := range checks {
+			repos = append(repos, c.Repo)
+		}
+		slices.Sort(repos)
+		if err != nil || !slices.Equal(repos, want) {
+			t.Errorf("ChecksIn(%q) = %v, %v; want checks of %v", ref, repos, err, want)
+		}
+	}
+	if _, err := f.svc.ChecksIn(ctx, got.Track.ID, "web"); err == nil || err.Error() != "This track has no checks in a repo named web." {
+		t.Errorf("a repo that isn't in the track: %v", err)
 	}
 }

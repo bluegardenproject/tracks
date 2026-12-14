@@ -60,3 +60,31 @@ func TestOpenReadOnlyRefusesOtherSchemas(t *testing.T) {
 		t.Errorf("older database: %v, want ErrOutdated", err)
 	}
 }
+
+// TestOpenReadOnlyWhileTheDaemonWrites reads a database in a folder it
+// can't write to, as a sandboxed command does, while another connection
+// holds it open in WAL mode, as the daemon does.
+func TestOpenReadOnlyWhileTheDaemonWrites(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tracks.db")
+	daemon := open(t, path)
+	if _, err := daemon.AddRepo(ctx, Repo{Name: "api", Path: dir, BaseBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	s, err := OpenReadOnly(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if repos, err := s.Repos(ctx); err != nil || len(repos) != 1 || repos[0].Name != "api" {
+		t.Errorf("reading what the daemon just wrote: %+v, %v", repos, err)
+	}
+}

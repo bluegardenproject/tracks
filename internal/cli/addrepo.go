@@ -14,7 +14,8 @@ func newAddRepoCmd() *cobra.Command {
 		Use:   "add-repo <repo>",
 		Short: "give this track a worktree of another repo from the Repositories tab",
 		Long: "Checks the repo out on the track's branch, next to its other worktrees, and adds it " +
-			"to the track. Run inside a Work track: the track is $TRACKS_ID.",
+			"to the track. The repo is its name on the Repositories tab, its GitHub owner/name or its folder's " +
+			"name; `tracks repos` lists them. Run inside a Work track: the track is $TRACKS_ID.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			id := os.Getenv("TRACKS_ID")

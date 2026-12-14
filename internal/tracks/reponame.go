@@ -19,7 +19,7 @@ func resolveRepo(ctx context.Context, all []store.Repo, ref string) (store.Repo,
 		if err != nil {
 			return ""
 		}
-		return githubRepo(origin)
+		return repos.Slug(origin)
 	})
 	var ambiguous *repos.AmbiguousError
 	if errors.As(err, &ambiguous) {
