@@ -93,6 +93,17 @@ func (s *session) visit(conn net.Conn) {
 
 func (s *session) handle(req request) response {
 	s.mu.Lock()
+	if (req.Op == "input" || req.Op == "paste") && !s.closed && s.failure == nil {
+		// A child may echo enough to fill the PTY before it consumes the
+		// rest of the request. Let output keep updating the screen.
+		s.mu.Unlock()
+		if req.Op == "paste" {
+			s.term.Paste(req.Text)
+		} else {
+			s.term.SendText(req.Text)
+		}
+		return response{}
+	}
 	defer s.mu.Unlock()
 	if req.Op == "snapshot" {
 		return s.snapshot()
@@ -104,10 +115,6 @@ func (s *session) handle(req request) response {
 		return response{Error: "terminal closed"}
 	}
 	switch req.Op {
-	case "input":
-		s.term.SendText(req.Text)
-	case "paste":
-		s.term.Paste(req.Text)
 	case "resize":
 		if req.Cols < 2 || req.Cols > 512 || req.Rows < 2 || req.Rows > 256 {
 			return response{Error: "expected 2–512 columns and 2–256 rows"}

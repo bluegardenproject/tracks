@@ -85,13 +85,19 @@ alternate-screen and visibility flags, dimensions, up to 256 lines of
 main-screen scrollback and `exit_code` once known (`-1` for a signal).
 Send `{"op":"input","text":"\u0004"}` to end `cat` on an empty line.
 Take another snapshot, then press Ctrl+C in the supervisor terminal to
-remove the socket and stop the child if it's still running.
+remove the socket. If the child is still running, cancellation stops its
+process group. This isn't containment: descendants that start a new group
+or outlive the leader may survive. After the child exits, the supervisor
+allows up to one second to drain trailing output from the PTY.
 
 This is a local experiment for trusted programs running as you. It has
 no remote listener, agent integration or session registry. The socket
 is **not** the Core API. It serves one request at a time, up to 64 KiB.
+A PTY write that exceeds its one-second deadline fails the session.
 Use `go test -race -count=1 ./apps/core/internal/supervisor` to exercise
-the terminal without a provider account.
+the terminal without a provider account. The socket test disconnects,
+triggers a screen change through a separate pipe, waits for the child
+to confirm a cursor reply, then reconnects and checks the same PID.
 
 ## Starting from v3
 
