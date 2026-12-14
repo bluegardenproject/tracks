@@ -162,25 +162,30 @@ func OnHeld(t track.Track, held []Held) (end bool, why string) {
 	if !Is(t) || !t.Open() {
 		return false, ""
 	}
-	waiting, unread := 0, 0
-	var on []int
+	waiting := 0
+	var on, unread []int
 	for _, h := range held {
 		switch {
 		case !h.Read:
-			unread++
-			on = append(on, h.Number)
+			unread = append(unread, h.Number)
 		case h.Waiting > 0:
 			waiting += h.Waiting
 			on = append(on, h.Number)
 		}
 	}
 	slices.Sort(on)
-	switch open := openPRs(t, ""); {
-	case waiting > 0:
-		return false, threadsWhy(waiting, on)
-	case unread > 0:
-		return false, "comments may still be open on " + numbers(on)
-	case len(open) > 0:
+	slices.Sort(unread)
+	var keeps []string
+	if waiting > 0 {
+		keeps = append(keeps, threadsWhy(waiting, on))
+	}
+	if len(unread) > 0 {
+		keeps = append(keeps, "comments may still be open on "+numbers(unread))
+	}
+	if len(keeps) > 0 {
+		return false, strings.Join(keeps, "; ")
+	}
+	if open := openPRs(t, ""); len(open) > 0 {
 		return false, stillOpen(open)
 	}
 	return true, ""
