@@ -4,6 +4,10 @@ What's open after v2.0.0. Add freely; delete an item once it ships. v1's
 design notes (`docs/design/`) and the v2 plans (`docs/v2/`) were deleted with
 the v2.0.0 release; git history keeps them.
 
+The [Tracks v4 design and roadmap](v4/README.md) cover the headless Core
+and terminal client to be built alongside v3. The work below is for the
+current application.
+
 ## Next
 
 - **Backends and repo config** ([docs/design/backends.md](design/backends.md)):
