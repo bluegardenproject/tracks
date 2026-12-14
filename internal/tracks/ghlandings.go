@@ -52,11 +52,20 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 			continue
 		}
 		failed := map[string]bool{}
+		anywhere := false
 		for _, e := range r.Errors {
+			alias := ""
 			if len(e.Path) > 0 {
-				alias, _ := e.Path[0].(string)
-				failed[alias] = true
+				alias, _ = e.Path[0].(string)
 			}
+			failed[alias] = true
+			// An error of no alias may be any one's.
+			anywhere = anywhere || alias == ""
+		}
+		if anywhere {
+			errs = append(errs, fmt.Errorf("gh api graphql: an error in the answer says not where"))
+			urls = urls[n:]
+			continue
 		}
 		for i, url := range urls[:n] {
 			alias := fmt.Sprintf("l%d", i)

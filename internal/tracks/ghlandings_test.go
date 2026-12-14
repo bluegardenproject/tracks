@@ -118,6 +118,7 @@ func TestGHPollKeepsAMergeWhenTheFollowUpFails(t *testing.T) {
 	for name, script := range map[string]string{
 		"gh fails":      `exit 1`,
 		"an alias fail": `echo '{"data":{"l0":null},"errors":[{"path":["l0"],"message":"boom"}]}'`,
+		"no alias":      `echo '{"data":{"l0":{"pullRequests":{"nodes":[]}}},"errors":[{"message":"boom"}]}'`,
 	} {
 		gh := fakeGH(t, `case "$*" in
 *"l0: repository"*) `+script+` ;;

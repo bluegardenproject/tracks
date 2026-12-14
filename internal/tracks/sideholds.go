@@ -204,9 +204,10 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 			continue
 		}
 		f, read := facts[h.URL]
-		held = append(held, side.Held{Number: pr.Number, Waiting: s.waiting(f), Read: read})
+		waiting := s.waitingIf(f, read)
+		held = append(held, side.Held{Number: pr.Number, Waiting: waiting, Read: read})
 		told = append(told, h)
-		if read && s.waiting(f) == 0 {
+		if read && waiting == 0 {
 			answered = append(answered, h)
 		}
 		prs = append(prs, prName(pr))
