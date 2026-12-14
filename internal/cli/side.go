@@ -51,7 +51,16 @@ func newSideNewCmd() *cobra.Command {
 			"others, and prints its name and its handle on the relay. The task is its prompt: its agent starts " +
 			"from that alone. Without --on it branches from the repos' base and its pull request goes there; " +
 			"--on stacks it on a track whose code it needs. A side track starts no side tracks of its own.",
-		Args: cobra.NoArgs,
+		Args: func(c *cobra.Command, args []string) error {
+			// Checked before the arguments are: a --pr that took the next
+			// flag for its value leaves that flag's value as an argument.
+			if c.Flags().Changed("pr") {
+				if err := checkPRFlag(f.pr); err != nil {
+					return err
+				}
+			}
+			return cobra.NoArgs(c, args)
+		},
 		RunE: func(c *cobra.Command, _ []string) error {
 			client, id, err := trackClient("side new")
 			if err != nil {
@@ -90,6 +99,15 @@ func newSideNewCmd() *cobra.Command {
 	cmd.Flags().StringVar(&f.engine, "engine", "", "the agent CLI: one of `tracks side models`' (default: the one Settings picks for side tracks)")
 	cmd.Flags().StringVar(&f.model, "model", "", "the model, with --engine; only those `tracks side models` lists")
 	return cmd
+}
+
+// checkPRFlag is an error unless v, the value of --pr, is a pull request
+// link.
+func checkPRFlag(v string) error {
+	if _, ok := track.ParsePR(strings.TrimSpace(v)); !ok {
+		return fmt.Errorf("--pr expects a pull request link, got %s", v)
+	}
+	return nil
 }
 
 // readTask is the task from --task or --task-file.
