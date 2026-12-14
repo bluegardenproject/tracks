@@ -432,7 +432,7 @@ func TestAHeldPRsCommentInstructionsWait(t *testing.T) {
 		}
 	})
 	t.Run("not held", func(t *testing.T) {
-		f, _, st, gh, pr := sidePRFixture(t)
+		f, main, st, gh, pr := sidePRFixture(t)
 		if err := f.svc.instruct(ctx, st.ID, settings.EventReviewThreads, pr.URL, "threads"); err != nil {
 			t.Fatal(err)
 		}
@@ -442,6 +442,9 @@ func TestAHeldPRsCommentInstructionsWait(t *testing.T) {
 		}
 		if got := waitingFor(t, f, st.ID); len(got) != 0 {
 			t.Errorf("waiting for the side track: %q; want nothing after a merge with no comments", got)
+		}
+		if got := fromGitHub(t, f, main.ID); len(got) != 1 || strings.Contains(got[0], "went out") {
+			t.Errorf("the main track's relay: %q; want the merge alone, not a word that went unsaid", got)
 		}
 	})
 }
