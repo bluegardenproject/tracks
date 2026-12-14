@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - main
+    # Also exclude these commits when the next v3 push scans history.
+    # See exclude-paths in release-please-config.json.
+    paths-ignore:
+      - 'apps/**'
+      - 'packages/**'
+      - 'docs/v4/**'
 
 permissions:
   contents: write

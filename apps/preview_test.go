@@ -1,0 +1,53 @@
+package apps_test
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/bluegardenproject/tracks/packages/protocol"
+)
+
+func TestPreviewBinaries(t *testing.T) {
+	bin := t.TempDir()
+	build := exec.Command("make", "-C", "..", "build-v4", "V4_BIN_DIR="+bin)
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build previews: %v\n%s", err, out)
+	}
+	home := t.TempDir()
+	for _, name := range []string{"tracks-core-v4", "tracks-v4"} {
+		t.Run(name, func(t *testing.T) {
+			run := func(arg string) string {
+				t.Helper()
+				cmd := exec.Command(filepath.Join(bin, name), arg)
+				cmd.Dir = home
+				cmd.Env = []string{
+					"HOME=" + home,
+					"XDG_CONFIG_HOME=" + home + "/config",
+					"XDG_STATE_HOME=" + home + "/state",
+				}
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%s %s: %v\n%s", name, arg, err, out)
+				}
+				return string(out)
+			}
+			version := run("--version")
+			if !strings.HasPrefix(version, name+" version 4.") || !strings.Contains(version, fmt.Sprintf("API %d", protocol.Version)) {
+				t.Errorf("unexpected version: %q", version)
+			}
+			paths := run("paths")
+			for _, path := range []string{"/config/tracks-v4", "/state/tracks-v4", "/state/tracks-v4/core.sock"} {
+				if !strings.Contains(paths, home+path+"\n") {
+					t.Errorf("missing %s in %q", path, paths)
+				}
+			}
+			if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+				t.Fatalf("expected untouched home, got %v, %v", entries, err)
+			}
+		})
+	}
+}

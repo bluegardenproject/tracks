@@ -1,7 +1,9 @@
 .PHONY: build build-all release clean test fmt vet tidy install
+.PHONY: build-v4 build-core build-terminal test-v3 test-v4 test-core test-terminal
 
 BINARY_NAME := tracks
-VERSION     := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+V4_BIN_DIR  ?= dist/v4
+VERSION     := $(shell git describe --tags --match 'v3.*' --always --dirty 2>/dev/null || echo dev)
 BUILD_TIME  := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS     := -s -w -X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME)
 
@@ -9,6 +11,14 @@ build:
 	@echo "Building $(BINARY_NAME) $(VERSION)..."
 	@go build -ldflags="$(LDFLAGS)" -o $(BINARY_NAME) .
 	@echo "Built ./$(BINARY_NAME)"
+
+build-v4: build-core build-terminal
+
+build-core:
+	go build -o "$(V4_BIN_DIR)/tracks-core-v4" ./apps/core
+
+build-terminal:
+	go build -o "$(V4_BIN_DIR)/tracks-v4" ./apps/terminal
 
 # Cross-compile to dist/ for the 4 release targets. CGO is off so the
 # resulting binaries are fully static and don't depend on libc on the
@@ -43,6 +53,18 @@ clean:
 
 test:
 	go test ./...
+
+test-v3:
+	go test . ./cmd/... ./internal/...
+
+test-v4:
+	go test -count=1 ./apps/... ./packages/...
+
+test-core:
+	go test ./apps/core/... ./apps/internal/... ./packages/protocol/...
+
+test-terminal:
+	go test ./apps/terminal/... ./apps/internal/... ./packages/protocol/...
 
 fmt:
 	go fmt ./...
