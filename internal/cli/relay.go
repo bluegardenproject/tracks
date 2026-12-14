@@ -50,8 +50,8 @@ func newRelaySendCmd() *cobra.Command {
 			"--kind is question, answer, report, event or message; message is the track's follow-up to a train or side track. --outcome gives the message a short status: pass, blocked, " +
 			"done or needs-input. --ref, once per ref, says what it's about: a PR's URL, #123 for a PR of the track's " +
 			"repo, a file's path in the repo, or an https URL; at most " + strconv.Itoa(relay.MaxRefs) + ". --reply-to names the " +
-			"question an answer answers, by its number: one asked of this track, on the relay the answer goes on, " +
-			"to whoever asked it. A question stays open until an answer names it.",
+			"question or report an answer answers, by its number: one asked or sent to this track, on the relay the " +
+			"answer goes on, to whoever asked or sent it. A question stays open until an answer names it.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			reply, err := messageNumber(replyTo)
@@ -82,7 +82,7 @@ func newRelaySendCmd() *cobra.Command {
 	cmd.Flags().StringVar(&kind, "kind", "", "question, answer, report, event or message")
 	cmd.Flags().StringVar(&outcome, "outcome", "", "pass, blocked, done or needs-input")
 	cmd.Flags().StringArrayVar(&refs, "ref", nil, "a PR's URL, #123, a file's path in the repo, or an https URL; repeatable")
-	cmd.Flags().StringVar(&replyTo, "reply-to", "", "the number of the question an answer answers")
+	cmd.Flags().StringVar(&replyTo, "reply-to", "", "the number of the question or report an answer answers")
 	_ = cmd.MarkFlagRequired("to")
 	_ = cmd.MarkFlagRequired("kind")
 	return cmd

@@ -1176,7 +1176,9 @@ needed the user for:
    - **Answers name their question:** `reply_to` on relay messages
      (`tracks relay send --kind answer --reply-to <number>`), so Tracks
      knows which questions are still open; `tracks side list` shows
-     them.
+     them. A report may be named too: side tracks leave open questions
+     in their report, and the answer to one reads as the answer to that
+     report.
    - **After a restart,** Tracks tells each main track once what's
      open: side tracks' unanswered questions and decisions waiting for
      the user.

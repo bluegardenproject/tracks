@@ -96,8 +96,8 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 			" messages between the two. kind is question, answer, report, event or message; message is the track's follow-up to a train or side track. outcome gives the message a " +
 			"short status: pass, blocked, done or needs-input. refs say what it's about: a PR's URL, #123 for a " +
 			"PR of the track's repo, a file's path in the repo, or an https URL; at most " + strconv.Itoa(relay.MaxRefs) + ". " +
-			"reply_to names the question an answer answers, by its number: one asked of this track, to whoever " +
-			"asked it. A question stays open until an answer names it.",
+			"reply_to names the question or report an answer answers, by its number: one asked or sent to this " +
+			"track, to whoever asked or sent it. A question stays open until an answer names it.",
 		Schema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -109,7 +109,7 @@ func mcpTools(env mcpEnv, socket, tmuxSocket string) []mcp.Tool {
 				"refs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 					"maxItems": relay.MaxRefs, "description": "a PR's URL, #123, a file's path in the repo, or an https URL"},
 				"reply_to": map[string]any{"type": "integer", "minimum": 1,
-					"description": "the number of the question an answer answers"},
+					"description": "the number of the question or report an answer answers"},
 			},
 			"required": []string{"to", "kind", "body"},
 		},
