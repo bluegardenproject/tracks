@@ -647,6 +647,29 @@ own. "Side track" is always two words: "sidetracked" means something else.
   the user asks; a side track can't end itself or its siblings.
   `tracks side restart <handle>` starts a side track's agent again once
   it exited, as `tracks restart` does a track's.
+- **Tracks ends a side track at the right time**, under Settings →
+  GitHub's "end side tracks on merge" switch, and tells the main track:
+  - *A merge with comments still waiting* (open review threads, and the
+    top-level comments that wait, as the poll counts them) leaves it
+    open: "Tracks left the side track open: 5 review threads are still
+    open on #231." The merged PR is polled by its link until none waits,
+    and its comments reach the side track as before; then it ends and
+    the main track hears it. The hold is in the store (`side_holds`), so
+    a restart keeps it.
+  - *A merge into a dead branch* isn't one. A PR merged into a base that
+    isn't the default branch, whose own PR merged before it did (or whose
+    branch is gone with no PR from it merged), left its changes off the
+    default branch: the side track stays open and the main track hears
+    "#124 merged into `feat/x`, which had already merged into main: its
+    changes are not on main and need a re-land." A base whose PR merges
+    after, as a fan-in, is a merge.
+  - *A restart* revives nothing: a side track whose window closed with
+    Tracks, and whose PR merged or closed meanwhile, goes through the
+    same decision, once, after it's reopened.
+  - *A side track that owns no PR* (an analysis) ends when it sends its
+    main track a `report` with outcome `done`, unless a question of its
+    is waiting for an answer. Its worktree and branch stay, as with
+    `tracks side end`.
 - **Questions go to the main track first**: a side track asks its main
   track on the relay, not the user, and reports what blocks it from
   outside the code (a refused push, a missing permission, GitHub
