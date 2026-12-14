@@ -137,8 +137,12 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 		return nil
 	case err != nil:
 		return err
-	case !side.Is(t) || !t.Open() && !t.Interrupted:
+	case !side.Is(t):
 		return s.dropHolds(ctx, holds)
+	case !t.Open() && !t.Interrupted:
+		// Ended meanwhile: its main track still hears what it hadn't been
+		// told, once the poll read it.
+		return s.tellEnded(ctx, t, holds, facts)
 	case !t.Open():
 		// Once it runs again.
 		return nil
@@ -181,6 +185,27 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 		}
 	}
 	return errors.Join(append(errs, s.endHeld(ctx, id, facts))...)
+}
+
+// tellEnded tells the main track of the PRs of side track t, which ended,
+// that settled while it couldn't be told, and forgets its holds: they've
+// no decision left to wait for. A PR the poll didn't read keeps its hold.
+func (s *Service) tellEnded(ctx context.Context, t track.Track, holds []store.SideHold, facts map[string]PRFacts) error {
+	var errs []error
+	for _, h := range holds {
+		if !h.Told {
+			f, ok := facts[h.URL]
+			if !ok {
+				continue
+			}
+			if f.State.Settled() {
+				pr := f.PR
+				errs = append(errs, s.githubEvent(ctx, t, prEvents(pr, track.PROpen, pr.Health)[0]))
+			}
+		}
+		errs = append(errs, s.Store.DropSideHold(ctx, h.Track, h.URL))
+	}
+	return errors.Join(errs...)
 }
 
 // endHeld ends side track id once no comment waits on the merged PRs it's

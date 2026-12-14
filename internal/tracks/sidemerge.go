@@ -67,7 +67,7 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 	switch {
 	case !acts:
 	case v.End:
-		if s.siblingsKeep(ctx, now, siblings, facts) || s.untoldHold(ctx, now.ID, e.PR.URL) {
+		if s.siblingsKeep(ctx, now, siblings, facts) || s.untoldHold(ctx, now, e.PR.URL) {
 			// Their events tell why.
 			return false
 		}
@@ -90,17 +90,22 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 	return false
 }
 
-// untoldHold reports whether side track id has a PR, but the one at
-// url, to tell its main track of once it's run again: it ends once that
-// is decided.
-func (s *Service) untoldHold(ctx context.Context, id, url string) bool {
-	holds, err := s.holdsOf(ctx, id)
+// untoldHold reports whether side track t has a PR that merged, but the
+// one at url, to tell its main track of once it's run again: it ends
+// once that is decided. A closed one ends nothing.
+func (s *Service) untoldHold(ctx context.Context, t track.Track, url string) bool {
+	holds, err := s.holdsOf(ctx, t.ID)
 	if err != nil {
 		return true
 	}
 	for _, h := range holds {
-		if !h.Told && h.URL != url {
-			return true
+		if h.Told || h.URL == url {
+			continue
+		}
+		for _, pr := range t.PRs {
+			if pr.URL == h.URL && pr.State == track.PRMerged {
+				return true
+			}
 		}
 	}
 	return false

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bluegardenproject/tracks/internal/remarks"
 	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -104,12 +105,12 @@ func TestAMergeWithOpenThreadsKeepsTheSideTrackOpen(t *testing.T) {
 	}
 }
 
-// Threads that wait only as top-level comments hold it too, as the poll
+// Comments that wait only as top-level ones hold it too, as the poll
 // counts what waits on a PR.
 func TestAMergeCountsWhatTheSideTrackIsTold(t *testing.T) {
 	ctx := context.Background()
 	f, main, st, gh, pr := sidePRFixture(t)
-	gh.threads = map[string]int{pr.URL: 1}
+	gh.remarks = map[string][]remarks.Remark{pr.URL: {{Author: "bob", At: f.svc.now()}}}
 	merge(gh, st.Repos[0].Branch, pr)
 	if err := f.svc.PollPRs(ctx); err != nil {
 		t.Fatal(err)
@@ -533,6 +534,54 @@ func TestAMergeWaitsForARestartedSidesOtherPR(t *testing.T) {
 	}
 	if now, _ := f.store.Track(ctx, st.ID); now.Open() {
 		t.Error("the side track is open with both PRs merged and decided on")
+	}
+	if got := sideHolds(t, f); len(got) != 0 {
+		t.Errorf("holds %+v after the decision", got)
+	}
+}
+
+// A closed PR left to tell of doesn't keep a side track from ending on
+// another PR's merge; its own event is told all the same.
+func TestAClosedPRDoesNotHoldAMergeBack(t *testing.T) {
+	ctx := context.Background()
+	f, main, st, gh, first := sidePRFixture(t)
+	branch := st.Repos[0].Branch
+	second, _ := track.ParsePR("https://github.com/acme/api/pull/232")
+	second.State = track.PROpen
+	second.Health = track.Health{Base: "main", Head: "0123456789", HeadBranch: branch, Mergeable: track.MergeClean}
+	gh.branches[branch] = []track.PR{first, second}
+	gh.health[second.URL] = second.Health
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.windows.windows = slices.DeleteFunc(f.windows.windows, func(trackwin.Info) bool { return true })
+	if _, err := f.svc.Interrupt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	closed := second
+	closed.State = track.PRClosed
+	gh.branches[branch] = []track.PR{first, closed}
+	gh.states = map[string]track.PRState{second.URL: track.PRClosed}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Reopen(ctx, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	merged := first
+	merged.State = track.PRMerged
+	gh.branches[branch] = []track.PR{merged, closed}
+	gh.states[first.URL] = track.PRMerged
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := f.store.Track(ctx, st.ID); now.Open() {
+		t.Error("the side track is open with one PR merged and the other closed")
+	}
+	named := "event: @" + st.Side + ", side track relay-store: "
+	want := []string{named + "PR acme/api#231 was merged into main. Tracks ended the side track.", named + "PR acme/api#232 was closed without merging."}
+	if got := fromGitHub(t, f, main.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the main track's relay:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	if got := sideHolds(t, f); len(got) != 0 {
 		t.Errorf("holds %+v after the decision", got)
