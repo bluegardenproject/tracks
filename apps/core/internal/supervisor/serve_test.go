@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -20,7 +21,29 @@ func TestPrivateSocketLifecycle(t *testing.T) {
 	r, w := io.Pipe()
 	defer r.Close()
 	done := make(chan error, 1)
-	cmd := program(t, "printf ready; read -r line; printf 'received %s' \"$line\"")
+	trigger, resume, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer trigger.Close()
+	defer resume.Close()
+	ack, notify, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ack.Close()
+	defer notify.Close()
+	cmd := program(t, `
+		stty raw -echo
+		printf 'ready %s' "$$"
+		read -r go <&3
+		printf '\033[?1049haway %s\033[2;3H\033[6n' "$$"
+		test "$(dd bs=1 count=6 2>/dev/null)" = "$(printf '\033[2;3R')"
+		printf x >&4
+		read -r line
+		printf '\033[?1049l\r\nreceived %s on %s' "$line" "$$"
+	`)
+	cmd.ExtraFiles = []*os.File{trigger, notify}
 	go func() {
 		err := Run(ctx, w, cmd)
 		w.CloseWithError(err)
@@ -60,13 +83,37 @@ func TestPrivateSocketLifecycle(t *testing.T) {
 	if r := visit(`bad json`); r.Error == "" {
 		t.Fatal("accepted malformed request")
 	}
+	pid := fmt.Sprint(cmd.Process.Pid)
+	for {
+		r := visit(`{"op":"snapshot"}`)
+		if strings.Contains(r.Screen, "ready "+pid) {
+			break
+		}
+		if r.Error != "" || r.ExitCode != nil || ctx.Err() != nil {
+			t.Fatalf("waiting for child: %+v", r)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// No viewer is connected between triggering the screen change and
+	// the child confirming it received the terminal's cursor report.
+	notify.Close()
+	if _, err := resume.WriteString("go\n"); err != nil {
+		t.Fatal(err)
+	}
+	ack.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := ack.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("detached terminal did not answer: %v", err)
+	}
+	if r := visit(`{"op":"snapshot"}`); r.Error != "" || !r.Alternate || !strings.Contains(r.Screen, "away "+pid) {
+		t.Fatalf("lost detached output: %+v", r)
+	}
 	if r := visit(`{"op":"input","text":"test\n"}`); r.Error != "" {
 		t.Fatal(r.Error)
 	}
 	for {
 		r := visit(`{"op":"snapshot"}`)
 		if r.ExitCode != nil {
-			if *r.ExitCode != 0 || !strings.Contains(r.Screen, "received test") {
+			if r.Error != "" || *r.ExitCode != 0 || !strings.Contains(r.Screen, "received test on "+pid) {
 				t.Fatalf("incomplete final snapshot: %+v", r)
 			}
 			break

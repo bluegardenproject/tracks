@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -122,6 +123,78 @@ func TestDetachedOutputAndExit(t *testing.T) {
 		if s.handle(request{Op: op, Text: "late", Cols: 80, Rows: 24}).Error == "" {
 			t.Errorf("accepted %s after exit", op)
 		}
+	}
+}
+
+func TestLargeInputWhileChildEchoes(t *testing.T) {
+	for _, op := range []string{"input", "paste"} {
+		t.Run(op, func(t *testing.T) {
+			s := launch(t, "stty raw -echo; printf ready; exec /bin/cat")
+			screen(t, s, "ready")
+			text := strings.Repeat("echo this back\r\n", 3500) + "last line"
+			send(t, s, request{Op: op, Text: text})
+			screen(t, s, "last line")
+			send(t, s, request{Op: "input", Text: " still alive"})
+			screen(t, s, "last line still alive")
+		})
+	}
+}
+
+func TestExitWithInheritedSlave(t *testing.T) {
+	// The descendant keeps the slave open until the test closes its pipe.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	cmd := program(t, `trap '' HUP; read -r line <&3 & printf finished`)
+	cmd.ExtraFiles = []*os.File{r}
+	s, err := start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.stop)
+	select {
+	case <-s.done:
+	case <-time.After(4 * time.Second):
+		t.Fatal("waited indefinitely for the inherited slave")
+	}
+	if r := screen(t, s, "finished"); r.ExitCode == nil || *r.ExitCode != 0 {
+		t.Fatalf("expected clean exit: %+v", r)
+	}
+}
+
+func TestTerminalReplyDuringExit(t *testing.T) {
+	s := launch(t, `stty raw -echo; printf 'finished\033[6n'`)
+	<-s.done
+	if r := screen(t, s, "finished"); r.ExitCode == nil || *r.ExitCode != 0 {
+		t.Fatalf("terminal reply obscured exit: %+v", r)
+	}
+}
+
+func TestStopEndsGroup(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	cmd := program(t, `trap '' HUP; sleep 10 >&3 & printf ready; wait`)
+	cmd.ExtraFiles = []*os.File{w}
+	s, err := start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.stop)
+	w.Close()
+	screen(t, s, "ready")
+	s.stop()
+	if err := r.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("descendant still holds pipe: %v", err)
 	}
 }
 
