@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/relay"
@@ -183,6 +184,10 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 		if !s.sideSettled(ctx, t, &e, facts, otherPRs(settling, h.URL)) {
 			errs = append(errs, s.githubEvent(ctx, t, e))
 		}
+		// Its comments' instructions wait only while it's held for them.
+		if again, err := s.holdsOf(ctx, id); err == nil && !slices.ContainsFunc(again, func(a store.SideHold) bool { return a.URL == h.URL }) {
+			errs = append(errs, s.Store.DropInstructions(ctx, h.URL, instructionKinds(settings.EventReviewThreads)...))
+		}
 	}
 	return errors.Join(append(errs, s.endHeld(ctx, id, facts))...)
 }
@@ -191,6 +196,10 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 // that settled while it couldn't be told, and forgets its holds: they've
 // no decision left to wait for. A PR the poll didn't read keeps its hold.
 func (s *Service) tellEnded(ctx context.Context, t track.Track, holds []store.SideHold, facts map[string]PRFacts) error {
+	if main, err := s.Store.Track(ctx, t.Parent); err == nil && !main.Open() && main.Interrupted {
+		// Once it's back.
+		return nil
+	}
 	var errs []error
 	for _, h := range holds {
 		if !h.Told {
@@ -200,7 +209,10 @@ func (s *Service) tellEnded(ctx context.Context, t track.Track, holds []store.Si
 			}
 			if f.State.Settled() {
 				pr := f.PR
-				errs = append(errs, s.githubEvent(ctx, t, prEvents(pr, track.PROpen, pr.Health)[0]))
+				if err := s.githubEvent(ctx, t, prEvents(pr, track.PROpen, pr.Health)[0]); err != nil {
+					errs = append(errs, err)
+					continue
+				}
 			}
 		}
 		errs = append(errs, s.Store.DropSideHold(ctx, h.Track, h.URL))
