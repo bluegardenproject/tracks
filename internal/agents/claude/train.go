@@ -61,7 +61,7 @@ func MatchMCPServer(req string, srv agents.MCPServer) bool {
 func ToolOfServer(req, tool string) bool {
 	tool = strings.ToLower(tool)
 	for _, name := range []string{req, connectorPrefix + req} {
-		if strings.HasPrefix(tool, strings.ToLower(MCPToolPrefix(strings.Join(strings.Fields(name), " ")))+"__") {
+		if strings.HasPrefix(tool, MCPToolPrefix(normalizeMCPName(name))+"__") {
 			return true
 		}
 	}
