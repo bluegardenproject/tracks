@@ -47,6 +47,8 @@ type PRFacts struct {
 	// branch. Read by link only, for a PR that has merged.
 	MergedAt   time.Time
 	BaseLanded bool
+	// BaseGone says the branch a merged PR merged into is gone.
+	BaseGone bool
 }
 
 // Answer is GitHub's answer to a Query: each branch's PRs, and each PR
@@ -319,8 +321,7 @@ func pollAnswer(out []byte, branches []BranchQuery, prs []track.PR, a Answer) er
 		if repo.DefaultBranchRef != nil {
 			f.DefaultBranch = repo.DefaultBranchRef.Name
 		}
-		// Settled by the follow-up read, which knows when its base landed.
-		f.BaseLanded = f.State == track.PRMerged && repo.PullRequest.BaseRef == nil
+		f.BaseGone = f.State == track.PRMerged && repo.PullRequest.BaseRef == nil
 		a.PRs[pr.URL] = f
 	}
 	if len(missing) > 0 {

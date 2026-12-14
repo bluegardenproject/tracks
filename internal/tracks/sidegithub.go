@@ -210,11 +210,19 @@ func (s *Service) instruct(ctx context.Context, id, kind, pr, body string) error
 // closed, conflicts' once it merges cleanly, a CI failure's once its
 // checks don't fail.
 func (s *Service) dropDone(ctx context.Context, pr track.PR) error {
+	return s.dropDoneKeeping(ctx, pr, false)
+}
+
+// dropDoneKeeping is dropDone, leaving the comments' instructions of a
+// settled PR when keepThreads says its side track is held open for them.
+func (s *Service) dropDoneKeeping(ctx context.Context, pr track.PR, keepThreads bool) error {
 	var kinds []string
 	switch h := pr.Health; {
 	case pr.State.Settled():
 		for _, k := range eventKinds {
-			kinds = append(kinds, instructionKinds(k)...)
+			if k != settings.EventReviewThreads || !keepThreads {
+				kinds = append(kinds, instructionKinds(k)...)
+			}
 		}
 	default:
 		if h.Mergeable == track.MergeClean {

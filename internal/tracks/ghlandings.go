@@ -15,8 +15,9 @@ import (
 // readLandings tells, for each PR a that merged into a branch other than
 // the repo's default one, whether that branch had landed by then: its
 // own PR merged before this one did, and no PR from it is open or merged
-// since, as a long-lived branch's promotions are. A branch no PR was
-// made from that is gone keeps its answer, landed.
+// since, as a long-lived branch's promotions are, or the branch is gone
+// and no PR was made from it. A PR whose answer couldn't be read isn't
+// landed: nothing says it is.
 func (g GH) readLandings(ctx context.Context, a Answer) error {
 	var urls []string
 	for url, f := range a.PRs {
@@ -41,25 +42,34 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 		if errors.Is(err, ErrNoGH) || ctx.Err() != nil {
 			return errors.Join(err, ctx.Err())
 		}
-		var r struct{ Data map[string]json.RawMessage }
+		var r struct {
+			Data   map[string]json.RawMessage
+			Errors []struct{ Path []any }
+		}
 		if json.Unmarshal(out, &r) != nil || r.Data == nil {
 			errs = append(errs, fmt.Errorf("gh api graphql: no answer on where %d PRs merged to: %w", n, err))
 			urls = urls[n:]
 			continue
 		}
+		failed := map[string]bool{}
+		for _, e := range r.Errors {
+			if len(e.Path) > 0 {
+				alias, _ := e.Path[0].(string)
+				failed[alias] = true
+			}
+		}
 		for i, url := range urls[:n] {
+			alias := fmt.Sprintf("l%d", i)
 			var repo *struct {
 				PullRequests struct{ Nodes []madeFrom }
 			}
-			if json.Unmarshal(r.Data[fmt.Sprintf("l%d", i)], &repo) != nil || repo == nil {
+			if failed[alias] || json.Unmarshal(r.Data[alias], &repo) != nil || repo == nil {
 				errs = append(errs, fmt.Errorf("GitHub didn't say where %s merged to", url))
 				continue
 			}
 			f := a.PRs[url]
-			if nodes := repo.PullRequests.Nodes; len(nodes) > 0 {
-				f.BaseLanded = landed(f.MergedAt, nodes)
-				a.PRs[url] = f
-			}
+			f.BaseLanded = landed(f.MergedAt, repo.PullRequests.Nodes, f.BaseGone)
+			a.PRs[url] = f
 		}
 		urls = urls[n:]
 	}
@@ -74,8 +84,12 @@ type madeFrom struct {
 
 // landed reports whether a PR that merged at mergedAt into a branch went
 // nowhere, given the PRs made from that branch, newest first: one merged
-// before it, and none open or merged after.
-func landed(mergedAt time.Time, from []madeFrom) bool {
+// before it, and none open or merged after. With none made from it, a
+// branch that's gone (gone) is where it went nowhere.
+func landed(mergedAt time.Time, from []madeFrom, gone bool) bool {
+	if len(from) == 0 {
+		return gone
+	}
 	before := false
 	for _, p := range from {
 		switch {

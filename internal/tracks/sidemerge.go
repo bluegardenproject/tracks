@@ -19,8 +19,9 @@ import (
 // isn't running, whose window closed with Tracks, decides once it runs
 // again, and its main track hears of it then: deferred says so, and e
 // isn't to be told now. facts are what the poll read of the PRs it asked
-// for.
-func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, facts map[string]PRFacts) (deferred bool) {
+// for; siblings are the side track's other PRs that merged in the same
+// poll, which its end waits for the decisions on.
+func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, facts map[string]PRFacts, siblings []track.PR) (deferred bool) {
 	if !side.Is(t) {
 		return false
 	}
@@ -58,6 +59,10 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 	switch {
 	case !acts:
 	case v.End:
+		if s.siblingsKeep(ctx, now, siblings, facts) {
+			// Their events tell why.
+			return false
+		}
 		e.Body += mergeEndNote(true, "", s.End(ctx, now.ID))
 	case v.Hold:
 		// Held for its own comments; those on its other PRs hold their own.
@@ -70,6 +75,19 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 		e.Body += mergeEndNote(false, v.Why, nil)
 	case v.Body == "":
 		e.Body += mergeEndNote(false, v.Why, nil)
+	}
+	return false
+}
+
+// siblingsKeep reports whether side track t stays open for one of its
+// PRs that merged along with the one being settled, siblings: it merged
+// into a branch that had landed, or comments wait on it.
+func (s *Service) siblingsKeep(ctx context.Context, t track.Track, siblings []track.PR, facts map[string]PRFacts) bool {
+	for _, sib := range siblings {
+		f, read := facts[sib.URL]
+		if side.OnMerge(t, s.mergeFacts(ctx, t, sib, f, read, facts)) != (side.Verdict{End: true}) {
+			return true
+		}
 	}
 	return false
 }
