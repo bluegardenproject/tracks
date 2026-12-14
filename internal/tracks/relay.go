@@ -60,7 +60,11 @@ func (s *Service) RelaySend(ctx context.Context, id, to string, kind relay.Kind,
 			return relay.Message{}, Problem(err.Error() + ".")
 		}
 		draft.From, draft.To = t.Side, relay.TrackHandle
-		return s.addMessage(ctx, t.Parent, draft)
+		sent, err := s.addMessage(ctx, t.Parent, draft)
+		if err == nil && kind == relay.Report {
+			s.endOnDone(context.WithoutCancel(ctx), t, sent)
+		}
+		return sent, err
 	}
 	if side.Is(t) && strings.TrimPrefix(to, "@") == t.Side {
 		return relay.Message{}, Problem("A message goes to someone else.")
