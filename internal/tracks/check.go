@@ -3,11 +3,13 @@ package tracks
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/repos"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/workspace"
@@ -79,16 +81,14 @@ func (s *Service) check(ctx context.Context, req Request) (track.Track, []string
 	var drafts, prefixes []string
 	seen := map[int64]bool{}
 	for _, name := range req.Repos {
-		i := -1
-		for j, r := range all {
-			if strings.EqualFold(r.Name, name) {
-				i = j
-			}
-		}
-		if i < 0 {
+		r, err := resolveRepo(ctx, all, name)
+		var missing *repos.NotFoundError
+		if errors.As(err, &missing) {
 			return t, nil, "", Problem(fmt.Sprintf("There's no repo %s on the Repositories tab. Repos: %s.", name, knownRepos(all)))
 		}
-		r := all[i]
+		if err != nil {
+			return t, nil, "", err
+		}
 		if seen[r.ID] {
 			continue
 		}

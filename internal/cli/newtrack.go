@@ -55,7 +55,7 @@ func newNewCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&f.name, "name", "", "the track's name (default: from the prompt)")
-	cmd.Flags().StringSliceVar(&f.repos, "repo", nil, "a repo from the Repositories tab; repeat it for several")
+	cmd.Flags().StringSliceVar(&f.repos, "repo", nil, "a repo from the Repositories tab (`tracks repos` lists them): its name, GitHub owner/name or folder name; repeat it for several")
 	cmd.Flags().StringVar(&f.prompt, "prompt", "", "the new agent's task")
 	cmd.Flags().StringVar(&f.promptFile, "prompt-file", "", "read the task from a file, - for stdin")
 	cmd.Flags().StringVar(&f.ref, "ref", "", "review: the pull request link or branch")

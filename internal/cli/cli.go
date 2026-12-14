@@ -80,6 +80,7 @@ func newRoot(version string) *cobra.Command {
 		newRelayStationCmd(version),
 		newMCPCmd(version),
 		newAddRepoCmd(),
+		newReposCmd(),
 		newPluginCmd(),
 		newPromoteCmd(),
 		newRestartCmd(),

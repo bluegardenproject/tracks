@@ -2,10 +2,12 @@ package tracks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/repos"
 	"github.com/bluegardenproject/tracks/internal/track"
 )
 
@@ -32,17 +34,15 @@ func (s *Service) AddRepo(ctx context.Context, id, name string, progress func(st
 	if err != nil {
 		return track.Repo{}, err
 	}
-	var r track.Repo
-	names := make([]string, 0, len(all))
-	for _, known := range all {
-		names = append(names, known.Name)
-		if strings.EqualFold(known.Name, name) {
-			r = track.Repo{RepoID: known.ID, Name: known.Name, Path: known.Path, Base: known.BaseBranch}
-		}
+	known, err := resolveRepo(ctx, all, name)
+	var missing *repos.NotFoundError
+	if errors.As(err, &missing) {
+		return track.Repo{}, Problem(fmt.Sprintf("No repo named %s on the Repositories tab. Repos: %s.", name, strings.Join(missing.Names, ", ")))
 	}
-	if r.Name == "" {
-		return track.Repo{}, Problem(fmt.Sprintf("No repo named %s on the Repositories tab. Repos: %s.", name, strings.Join(names, ", ")))
+	if err != nil {
+		return track.Repo{}, err
 	}
+	r := track.Repo{RepoID: known.ID, Name: known.Name, Path: known.Path, Base: known.BaseBranch}
 	for _, in := range t.Repos {
 		if in.RepoID == r.RepoID || strings.EqualFold(in.Name, r.Name) {
 			return track.Repo{}, Problem(fmt.Sprintf("%s is already in %s.", r.Name, t.Name))

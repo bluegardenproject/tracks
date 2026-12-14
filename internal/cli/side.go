@@ -91,7 +91,7 @@ func newSideNewCmd() *cobra.Command {
 	cmd.Flags().StringVar(&f.task, "task", "", "the side track's task")
 	cmd.Flags().StringVar(&f.taskFile, "task-file", "", "read the task from a file, - for stdin")
 	cmd.Flags().StringVar(&f.name, "name", "", "the side track's name (default: from the task)")
-	cmd.Flags().StringSliceVar(&f.repos, "repo", nil, "a repo from the Repositories tab; repeat it for several "+
+	cmd.Flags().StringSliceVar(&f.repos, "repo", nil, "a repo from the Repositories tab (`tracks repos` lists them): its name, GitHub owner/name or folder name; repeat it for several "+
 		"(default: this track's)")
 	cmd.Flags().StringVar(&f.on, "on", "", "stack it on this track's branch (track) or a side track's (its handle): "+
 		"the repos they share branch from that one's pushed branch, and its pull request goes against it")
