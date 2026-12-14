@@ -21,7 +21,9 @@ func (s *Service) keepHeld(holds []store.SideHold) {
 	defer s.mu.Unlock()
 	s.heldPRs = map[string]bool{}
 	for _, h := range holds {
-		s.heldPRs[h.URL] = true
+		if !h.Dead {
+			s.heldPRs[h.URL] = true
+		}
 	}
 }
 
@@ -48,6 +50,17 @@ func (s *Service) keepHeldURL(url string, waiting int) {
 		s.threads = map[string]int{}
 	}
 	s.threads[url] = waiting
+}
+
+// countDead is how many of holds are dead.
+func countDead(holds []store.SideHold) int {
+	n := 0
+	for _, h := range holds {
+		if h.Dead {
+			n++
+		}
+	}
+	return n
 }
 
 // isHeld reports whether the PR at url keeps a side track open.
@@ -235,9 +248,11 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 	var held []side.Held
 	var told, answered []store.SideHold
 	var prs, urls []string
+	dead := false
 	for _, h := range holds {
+		dead = dead || h.Dead
 		pr, ok := track.ParsePR(h.URL)
-		if !h.Told || !ok {
+		if !h.Told || h.Dead || !ok {
 			continue
 		}
 		f, read := facts[h.URL]
@@ -253,11 +268,12 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 	if len(held) == 0 {
 		return nil
 	}
-	if end, _ := side.OnHeld(t, held); !end {
-		// What's answered holds nothing, whatever keeps it open.
+	if end, _ := side.OnHeld(t, held); !end || dead {
+		// What's answered holds nothing, whatever keeps it open: comments
+		// elsewhere, or a PR that merged into a branch that had landed.
 		return s.dropHeld(ctx, answered)
 	}
-	if len(told) < len(holds) {
+	if len(told)+countDead(holds) < len(holds) {
 		// A PR it's still to tell its main track of: that comes first,
 		// and the answered ones wait for it.
 		return nil
@@ -285,7 +301,7 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 	if err := s.dropHolds(ctx, told); err != nil {
 		return err
 	}
-	body := fmt.Sprintf("@%s, side track %s: no review threads wait on %s any more.%s",
+	body := fmt.Sprintf("@%s, side track %s: no review threads or comments wait for an answer on %s any more.%s",
 		t.Side, gitHubText(cmp.Or(t.Title, t.Name)), strings.Join(prs, ", "), mergeEndNote(true, "", nil))
 	return s.postGitHub(ctx, t.Parent, body, relay.Event, urls[0])
 }

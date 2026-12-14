@@ -62,12 +62,14 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 		e.Body = v.Body
 		if acts {
 			e.Body += " Tracks left the side track open."
+			// Whatever else settles later, it stays open for the re-land.
+			_ = s.Store.AddSideHold(ctx, store.SideHold{Track: now.ID, URL: e.PR.URL, Told: true, Dead: true})
 		}
 	}
 	switch {
 	case !acts:
 	case v.End:
-		if s.siblingsKeep(ctx, now, siblings, facts) || s.untoldHold(ctx, now, e.PR.URL) {
+		if s.siblingsKeep(ctx, now, siblings, facts) || s.holdsBack(ctx, now, e.PR.URL) {
 			// Their events tell why.
 			return false
 		}
@@ -90,21 +92,26 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 	return false
 }
 
-// untoldHold reports whether side track t has a PR that merged, but the
-// one at url, to tell its main track of once it's run again: it ends
-// once that is decided. A closed one ends nothing.
-func (s *Service) untoldHold(ctx context.Context, t track.Track, url string) bool {
+// holdsBack reports whether side track t has a PR, but the one at url,
+// that keeps it from ending on a merge: one that merged into a branch
+// that had landed, or one that merged and its main track is still to be
+// told of once it's run again, which ends it once it's decided. A closed
+// one ends nothing.
+func (s *Service) holdsBack(ctx context.Context, t track.Track, url string) bool {
 	holds, err := s.holdsOf(ctx, t.ID)
 	if err != nil {
 		return true
 	}
 	for _, h := range holds {
-		if h.Told || h.URL == url {
-			continue
-		}
-		for _, pr := range t.PRs {
-			if pr.URL == h.URL && pr.State == track.PRMerged {
-				return true
+		switch {
+		case h.URL == url:
+		case h.Dead:
+			return true
+		case !h.Told:
+			for _, pr := range t.PRs {
+				if pr.URL == h.URL && pr.State == track.PRMerged {
+					return true
+				}
 			}
 		}
 	}
@@ -156,7 +163,7 @@ func (s *Service) mergeFacts(ctx context.Context, t track.Track, pr track.PR, f 
 	if holds, err := s.Store.SideHolds(ctx); err == nil {
 		for _, h := range holds {
 			other, ok := track.ParsePR(h.URL)
-			if !ok || h.Track != t.ID || !h.Told || h.URL == pr.URL {
+			if !ok || h.Track != t.ID || !h.Told || h.Dead || h.URL == pr.URL {
 				continue
 			}
 			// Answered since, or not yet read: it's the poll's word on it.

@@ -199,12 +199,13 @@ func stillOpen(open []string) string {
 	return "its PRs " + strings.Join(open, ", ") + " are still open"
 }
 
-// threadsWhy says n review threads are open on the PRs on.
+// threadsWhy says n review threads or comments wait for an answer on the
+// PRs on.
 func threadsWhy(n int, on []int) string {
 	if n == 1 {
-		return "1 review thread is still open on " + numbers(on)
+		return "1 review thread or comment still waits for an answer on " + numbers(on)
 	}
-	return fmt.Sprintf("%d review threads are still open on %s", n, numbers(on))
+	return fmt.Sprintf("%d review threads or comments still wait for an answer on %s", n, numbers(on))
 }
 
 // numbers lists PR numbers as "#1, #2".

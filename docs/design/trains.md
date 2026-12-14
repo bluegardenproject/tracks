@@ -651,8 +651,8 @@ own. "Side track" is always two words: "sidetracked" means something else.
   GitHub's "end side tracks on merge" switch, and tells the main track:
   - *A merge with comments still waiting* (open review threads, and the
     top-level comments that wait, as the poll counts them) leaves it
-    open: "Tracks left the side track open: 5 review threads are still
-    open on #231." The merged PR is polled by its link until none waits,
+    open: "Tracks left the side track open: 5 review threads or comments
+    still wait for an answer on #231." The merged PR is polled by its link until none waits,
     and its comments reach the side track as before; then it ends and
     the main track hears it. The hold is in the store (`side_holds`), so
     a restart keeps it.

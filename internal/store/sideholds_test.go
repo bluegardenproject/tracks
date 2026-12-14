@@ -20,18 +20,18 @@ func TestSideHolds(t *testing.T) {
 		}
 	}
 	const one, two = "https://github.com/acme/api/pull/1", "https://github.com/acme/api/pull/2"
-	for _, h := range []SideHold{{"a", two, false}, {"a", one, true}, {"b", one, false}} {
+	for _, h := range []SideHold{{"a", two, false, false}, {"a", one, true, false}, {"b", one, false, false}} {
 		if err := s.AddSideHold(ctx, h); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Told once stays told.
-	for _, h := range []SideHold{{"a", two, true}, {"a", two, false}} {
+	// Told, and dead, once stay so.
+	for _, h := range []SideHold{{"a", two, true, false}, {"a", two, false, true}, {"a", two, false, false}} {
 		if err := s.AddSideHold(ctx, h); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := []SideHold{{"a", one, true}, {"a", two, true}, {"b", one, false}}
+	want := []SideHold{{"a", one, true, false}, {"a", two, true, true}, {"b", one, false, false}}
 	if got, err := s.SideHolds(ctx); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("holds %+v, %v; want %+v", got, err, want)
 	}
@@ -44,7 +44,7 @@ func TestSideHolds(t *testing.T) {
 	if err := s.DeleteTrack(ctx, "b"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.SideHolds(ctx); !reflect.DeepEqual(got, []SideHold{{"a", two, true}}) {
+	if got, _ := s.SideHolds(ctx); !reflect.DeepEqual(got, []SideHold{{"a", two, true, true}}) {
 		t.Errorf("after dropping one and deleting a track: %+v", got)
 	}
 }

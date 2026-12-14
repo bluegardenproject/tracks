@@ -99,7 +99,7 @@ func (s *Service) PollPRs(ctx context.Context) (err error) {
 	if holds, err := s.Store.SideHolds(ctx); err == nil {
 		s.keepHeld(holds)
 		for _, h := range holds {
-			if pr, ok := track.ParsePR(h.URL); ok && !seen[h.URL] {
+			if pr, ok := track.ParsePR(h.URL); ok && !seen[h.URL] && !h.Dead {
 				seen[h.URL] = true
 				q.PRs = append(q.PRs, pr)
 			}
