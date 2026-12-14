@@ -23,6 +23,11 @@ var (
 	ErrPathTaken = errors.New("path already taken")
 	// ErrTooNew is returned for a database written by a newer Tracks.
 	ErrTooNew = errors.New("database is newer than this Tracks")
+	// ErrNoDatabase is returned by OpenReadOnly when there is no database yet.
+	ErrNoDatabase = errors.New("no database yet")
+	// ErrOutdated is returned by OpenReadOnly for a database an older
+	// Tracks wrote, which only opening it for writing migrates.
+	ErrOutdated = errors.New("database is older than this Tracks: start Tracks once to update it")
 )
 
 // Store is an open database.
@@ -51,6 +56,46 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	return &Store{db: db}, nil
+}
+
+// OpenReadOnly opens the database at path for reading only, for commands
+// that must work where the state folder isn't writable. It creates no
+// folder or file, changes no mode and migrates nothing: it returns
+// ErrNoDatabase when path doesn't exist and ErrOutdated or ErrTooNew
+// when the schema isn't this Tracks'.
+func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoDatabase
+	} else if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	q.Set("mode", "ro")
+	for _, p := range []string{"busy_timeout(5000)", "foreign_keys(1)", "query_only(1)"} {
+		q.Add("_pragma", p)
+	}
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}).String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	all, err := steps()
+	var version int
+	if err == nil {
+		version, err = userVersion(ctx, db)
+	}
+	switch {
+	case err != nil:
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	case version > len(all):
+		_ = db.Close()
+		return nil, fmt.Errorf("%w: schema %d, this Tracks knows %d", ErrTooNew, version, len(all))
+	case version < len(all):
+		_ = db.Close()
+		return nil, ErrOutdated
 	}
 	return &Store{db: db}, nil
 }
