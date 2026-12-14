@@ -96,8 +96,8 @@ func TestSideRelay(t *testing.T) {
 		t.Errorf("due for the side track %+v, %v; want its main track's question", due, err)
 	}
 	msgs, err := f.svc.RelayRead(ctx, st.ID, relay.TrackHandle)
-	if err != nil || len(msgs) != 2 || msgs[1].ID != question.ID {
-		t.Fatalf("side track read %+v, %v; want the join notice and the question", msgs, err)
+	if err != nil || len(msgs) != 1 || msgs[0].ID != question.ID {
+		t.Fatalf("side track read %+v, %v; want the question alone, not what was there before it", msgs, err)
 	}
 	if m, err := f.svc.RelayShow(ctx, st.ID, relay.TrackHandle, question.ID); err != nil || m.Body != "Which table?" {
 		t.Errorf("side track showed %+v, %v", m, err)
@@ -519,5 +519,56 @@ func TestRestartSide(t *testing.T) {
 	}
 	if _, err := f.svc.RestartSide(ctx, main.ID, st.Side, func(string) {}); !errors.As(err, &problem) || !strings.Contains(err.Error(), "has ended") {
 		t.Errorf("an ended side track: %v; want a Problem", err)
+	}
+}
+
+// A side track starts reading its main track's relay at the end of what
+// was there: the history before it, broadcasts included, isn't news to it.
+func TestNewSideTrackSkipsTheMainTracksHistory(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	main, err := f.svc.Create(ctx, Request{Kind: track.Work, Name: "api-cache", Repos: []string{"api"}, Prompt: "Cache the API"}, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	older, err := f.svc.Create(ctx, Request{Kind: track.Work, Name: "older", Prompt: "Older", Parent: main.Track.ID, Side: true, NoDraft: true}, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.RelaySend(ctx, older.Track.ID, "@track", relay.Report, "Older is done.", relay.Fields{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.notice(ctx, main.Track.ID, "Something happened days ago."); err != nil {
+		t.Fatal(err)
+	}
+	st, err := f.svc.Create(ctx, Request{Kind: track.Work, Name: "newer", Prompt: "Newer", Parent: main.Track.ID, Side: true, NoDraft: true}, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+
+	if msgs, err := f.svc.unread(ctx, st.Track, relay.TrackHandle); err != nil || len(msgs) != 0 {
+		t.Fatalf("unread for a new side track: %+v, %v; want none", msgs, err)
+	}
+	if due, err := f.svc.dueMessages(ctx, st.Track, 0, later, 0); err != nil || len(due) != 0 {
+		t.Errorf("due for a new side track: %+v, %v; want none", due, err)
+	}
+	question, err := f.svc.RelaySend(ctx, main.Track.ID, st.Track.Side, relay.Question, "Which table?", relay.Fields{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if due, err := f.svc.dueMessages(ctx, st.Track, 0, later, 0); err != nil || len(due) != 1 || due[0].ID != question.ID {
+		t.Errorf("due for the side track: %+v, %v; want the question", due, err)
+	}
+	msgs, err := f.svc.RelayWait(ctx, st.Track.ID, relay.TrackHandle)
+	if err != nil || len(msgs) != 1 || msgs[0].ID != question.ID {
+		t.Fatalf("relay wait returned %+v, %v; want the question alone", msgs, err)
+	}
+	if msgs, err := f.svc.RelayRead(ctx, st.Track.ID, relay.TrackHandle); err != nil || len(msgs) != 0 {
+		t.Errorf("read again: %+v, %v; want nothing", msgs, err)
+	}
+	// The older side track's view is its own: it keeps what it hadn't read.
+	if msgs, err := f.svc.unread(ctx, older.Track, relay.TrackHandle); err != nil || len(msgs) == 0 {
+		t.Errorf("unread for the older side track: %+v, %v; want its history kept", msgs, err)
 	}
 }
