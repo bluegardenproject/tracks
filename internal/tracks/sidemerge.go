@@ -2,8 +2,10 @@ package tracks
 
 import (
 	"context"
+	"errors"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/internal/settings"
 	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/store"
 	"github.com/bluegardenproject/tracks/internal/track"
@@ -63,6 +65,9 @@ func (s *Service) sideSettled(ctx context.Context, t track.Track, e *ghEvent, fa
 			// Their events tell why.
 			return false
 		}
+		// Moot now: it would be handed to the main track as one that
+		// went unsaid.
+		_ = s.dropThreadInstructions(ctx, e.PR.URL, siblings, now.ID)
 		e.Body += mergeEndNote(true, "", s.End(ctx, now.ID))
 	case v.Hold:
 		// Held for its own comments; those on its other PRs hold their own.
@@ -92,13 +97,33 @@ func (s *Service) siblingsKeep(ctx context.Context, t track.Track, siblings []tr
 	return false
 }
 
+// dropThreadInstructions drops the waiting instructions about comments
+// on the PR at url, on its siblings and on the PRs side track id is held
+// open for.
+func (s *Service) dropThreadInstructions(ctx context.Context, url string, siblings []track.PR, id string) error {
+	urls := []string{url}
+	for _, sib := range siblings {
+		urls = append(urls, sib.URL)
+	}
+	if holds, err := s.holdsOf(ctx, id); err == nil {
+		for _, h := range holds {
+			urls = append(urls, h.URL)
+		}
+	}
+	var errs []error
+	for _, u := range urls {
+		errs = append(errs, s.Store.DropInstructions(ctx, u, instructionKinds(settings.EventReviewThreads)...))
+	}
+	return errors.Join(errs...)
+}
+
 // mergeFacts is what side.OnMerge needs of side track t's own PR pr,
 // which merged, as the poll read it, f, if it did; facts are what it
 // read of the PRs the side track is held for.
 func (s *Service) mergeFacts(ctx context.Context, t track.Track, pr track.PR, f PRFacts, read bool, facts map[string]PRFacts) side.Merge {
-	m := side.Merge{URL: pr.URL, Number: pr.Number, Base: pr.Health.Base}
+	m := side.Merge{URL: pr.URL, Number: pr.Number, Base: gitHubText(pr.Health.Base)}
 	if read {
-		m.Default, m.BaseLanded = f.DefaultBranch, f.BaseLanded
+		m.Default, m.BaseLanded = gitHubText(f.DefaultBranch), f.BaseLanded
 		m.Waiting, m.Read = s.waiting(f), true
 	}
 	if holds, err := s.Store.SideHolds(ctx); err == nil {
