@@ -150,6 +150,8 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 		rpc.TrainStart:       c.trainStart,
 		rpc.TrainList:        c.trainList,
 		rpc.TrainEnd:         c.trainEnd,
+		rpc.TrainKinds:       c.trainKinds,
+		rpc.TrainHint:        c.trainHint,
 		rpc.SideNew:          c.sideNew,
 		rpc.SideList:         c.sideList,
 		rpc.SideEnd:          c.sideEnd,

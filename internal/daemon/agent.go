@@ -15,6 +15,7 @@ var agentCalls = map[string]bool{
 	rpc.Agent: true, rpc.RelaySend: true, rpc.RelayRead: true, rpc.RelayWait: true, rpc.RelayWho: true,
 	rpc.Servers: true, rpc.Check: true, rpc.Checks: true, rpc.Decide: true, rpc.MergePlanPropose: true,
 	rpc.PRComment: true, rpc.PRReply: true, rpc.PRAttach: true, rpc.PRDetach: true, rpc.TrainStart: true,
+	rpc.TrainKinds: true,
 }
 
 // trainCalls are the calls a plugin train's token opens: relay only.

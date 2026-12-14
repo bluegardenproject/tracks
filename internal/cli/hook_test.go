@@ -186,3 +186,33 @@ func TestHoldFor(t *testing.T) {
 		t.Errorf("a cancelled wait took %v", d)
 	}
 }
+
+func TestRunTrainHint(t *testing.T) {
+	tests := []struct {
+		name, input, hint string
+		err               error
+		asked             string
+		want              string
+	}{
+		{"a covered tool", `{"tool_name":"mcp__claude_ai_Datadog__search_datadog_logs","session_id":"s1","agent_id":"a1"}`, "Use the train.", nil,
+			"t1 mcp__claude_ai_Datadog__search_datadog_logs s1 a1",
+			`{"hookSpecificOutput":{"additionalContext":"Use the train.","hookEventName":"PreToolUse"}}`},
+		{"no hint", `{"tool_name":"mcp__claude_ai_Slack__x","session_id":"s1"}`, "", nil, "t1 mcp__claude_ai_Slack__x s1 ", ""},
+		{"Tracks' own tool", `{"tool_name":"mcp__tracks__relay_read"}`, "x", nil, "", ""},
+		{"not an MCP tool", `{"tool_name":"Bash"}`, "x", nil, "", ""},
+		{"unreadable input", `not json`, "x", nil, "", ""},
+		{"the daemon is down", `{"tool_name":"mcp__figma__x"}`, "x", errors.New("down"), "t1 mcp__figma__x  ", ""},
+	}
+	for _, tt := range tests {
+		var out bytes.Buffer
+		asked := ""
+		ask := func(_ context.Context, p rpc.TrainHintParams) (string, error) {
+			asked = p.ID + " " + p.Tool + " " + p.Session + " " + p.Agent
+			return tt.hint, tt.err
+		}
+		runTrainHint(context.Background(), strings.NewReader(tt.input), &out, "t1", ask)
+		if asked != tt.asked || out.String() != tt.want {
+			t.Errorf("%s: asked %q, replied %q; want %q, %q", tt.name, asked, out.String(), tt.asked, tt.want)
+		}
+	}
+}

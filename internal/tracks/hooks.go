@@ -32,8 +32,7 @@ func (s *Service) installHooks(t track.Track) (agentSetup, error) {
 		return agentSetup{}, nil
 	}
 	program := filepath.Join(s.BinDir, "tracks")
-	command := hooks.Command(program, t.Engine, t.ID)
-	h, mcp, err := hooks.InstallAgent(filepath.Join(s.HooksDir, t.ID), t.Engine, command, s.Socket, program)
+	h, mcp, err := hooks.InstallAgent(filepath.Join(s.HooksDir, t.ID), t.Engine, t.ID, s.Socket, program)
 	if err != nil {
 		return agentSetup{}, err
 	}
@@ -72,6 +71,7 @@ func (s *Service) AgentIdentity(ctx context.Context, token string) (string, stri
 
 // removeHooks removes track id's hooks.
 func (s *Service) removeHooks(id string) {
+	s.hints.forget(id)
 	if s.HooksDir != "" {
 		_ = os.RemoveAll(filepath.Join(s.HooksDir, id))
 	}

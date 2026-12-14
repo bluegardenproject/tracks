@@ -135,12 +135,11 @@ func TestInstall(t *testing.T) {
 
 func TestInstallAgent(t *testing.T) {
 	dir := t.TempDir()
-	command := Command("/bin/tracks", "claude", "t1")
 	if err := os.MkdirAll(filepath.Join(dir, "cursor-plugin", "hooks"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	settings, mcpConfig, err := InstallAgent(dir, "claude", command, "/state/daemon.sock", "/state/bin/tracks")
+	settings, mcpConfig, err := InstallAgent(dir, "claude", "t1", "/state/daemon.sock", "/state/bin/tracks")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +167,7 @@ func TestInstallAgent(t *testing.T) {
 		t.Errorf("Claude's MCP config = %+v", config)
 	}
 
-	plugin, mcpConfig, err := InstallAgent(dir, "cursor", command, "", "/state/bin/tracks")
+	plugin, mcpConfig, err := InstallAgent(dir, "cursor", "t1", "", "/state/bin/tracks")
 	if err != nil || mcpConfig != "" || plugin != filepath.Join(dir, "tracks") {
 		t.Fatalf("Cursor: %q, %q, %v; want the plugin folder tracks and no config", plugin, mcpConfig, err)
 	}

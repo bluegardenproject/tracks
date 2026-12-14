@@ -204,3 +204,26 @@ func TestTrainLineWithAShell(t *testing.T) {
 		t.Errorf("Bash is still denied:\n%s", cmd)
 	}
 }
+
+func TestToolOfServer(t *testing.T) {
+	tests := []struct {
+		req, tool string
+		want      bool
+	}{
+		{"datadog", "mcp__datadog__query", true},
+		{"datadog", "mcp__claude_ai_Datadog__search_datadog_logs", true},
+		{"claude.ai Datadog", "mcp__claude_ai_Datadog__search_datadog_logs", true},
+		{"Datadog", "mcp__datadog__query", true},
+		{"  claude.ai   Datadog ", "mcp__claude_ai_Datadog__x", true},
+		{eu, "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform__Run-Query", true},
+		{"Mixpanel", "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform__Run-Query", false},
+		{"datadog", "mcp__claude_ai_Datadog", false},
+		{"datadog", "mcp__datadogs__query", false},
+		{"datadog", "Bash", false},
+	}
+	for _, tt := range tests {
+		if got := ToolOfServer(tt.req, tt.tool); got != tt.want {
+			t.Errorf("ToolOfServer(%q, %q) = %v, want %v", tt.req, tt.tool, got, tt.want)
+		}
+	}
+}

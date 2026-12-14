@@ -51,8 +51,8 @@ func Install(dir, engine, command, socket string) (string, error) {
 	return install(dir, engine, command, socket, nil, trainHooks{})
 }
 
-// trainHooks are the extra Claude hooks of a plugin train: the command
-// that denies the MCP tools its gate refuses, the one that decides its
+// trainHooks are the extra Claude hooks of a plugin train, and of a
+// track's agent the one that hints at trains: the command that denies the MCP tools its gate refuses, the one that decides its
 // Bash calls, the one that holds the first turn for wait seconds, and gh,
 // the wrapper that runs outside the sandbox. Empty ones are left out.
 type trainHooks struct {
@@ -61,6 +61,7 @@ type trainHooks struct {
 	gh       string
 	wait     string
 	waitSecs int
+	hint     string
 }
 
 // install is Install, with Claude allowed the tools allow names and given
@@ -116,6 +117,10 @@ func claudeSettings(command, socket string, extra trainHooks) map[string]any {
 	if extra.gate != "" {
 		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gateMatcher,
 			Hooks: []claudeHandler{{Type: "command", Command: extra.gate, Timeout: Timeout}}})
+	}
+	if extra.hint != "" {
+		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gateMatcher,
+			Hooks: []claudeHandler{{Type: "command", Command: extra.hint, Timeout: Timeout}}})
 	}
 	if extra.git != "" {
 		hooks["PreToolUse"] = append(hooks["PreToolUse"], claudeMatcher{Matcher: gitGateMatcher,

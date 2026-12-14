@@ -106,6 +106,9 @@ func TestTrainTokenRestrictions(t *testing.T) {
 	if _, err := trainClient.TrainStart(ctx, "a", "datadog/investigate", "loop", "", ""); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
 		t.Errorf("TrainStart with train token = %v; want refused", err)
 	}
+	if _, err := trainClient.TrainKinds(ctx, "a"); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
+		t.Errorf("TrainKinds with train token = %v; want refused", err)
+	}
 	if _, err := trainClient.Servers(ctx, "a"); !errors.As(err, &p) || !strings.Contains(err.Error(), "train's token doesn't open") {
 		t.Errorf("Servers with train token = %v; want refused", err)
 	}
@@ -115,5 +118,30 @@ func TestTrainTokenRestrictions(t *testing.T) {
 	}
 	if members, err := trainClient.RelayWho(ctx, "a"); err != nil || len(members) == 0 {
 		t.Errorf("RelayWho with train token = %+v, %v", members, err)
+	}
+}
+
+func TestAnAgentTokenListsTrainKinds(t *testing.T) {
+	c, _ := config(t)
+	ctx := context.Background()
+	st := c.Tracks.Store
+	if err := st.AddTrack(ctx, track.Track{ID: "a", Kind: track.Work, Name: "a", Engine: "claude", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	token := agents.NewToken()
+	if err := st.SetAgentToken(ctx, "a", agents.HashToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	done := start(t, c)
+	t.Cleanup(func() {
+		_ = rpc.Client{Socket: c.Paths.Socket}.Shutdown(ctx)
+		_ = wait(t, done)
+	})
+	agent := rpc.Client{Socket: c.Paths.Socket, Token: token}
+	if kinds, err := agent.TrainKinds(ctx, "a"); err != nil || len(kinds) != 0 {
+		t.Errorf("TrainKinds = %+v, %v; want none, no plugin being installed", kinds, err)
+	}
+	if hint, err := (rpc.Client{Socket: c.Paths.Socket}).TrainHint(ctx, rpc.TrainHintParams{ID: "a", Tool: "mcp__claude_ai_Datadog__x"}); err != nil || hint != "" {
+		t.Errorf("TrainHint = %q, %v; want none", hint, err)
 	}
 }
