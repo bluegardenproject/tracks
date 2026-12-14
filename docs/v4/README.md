@@ -19,6 +19,36 @@ Mark work **implemented** only when it ships, with a link to the change.
 Record changes of direction in the decision log, including what they
 supersede. A milestone here is not a list of features available today.
 
+## Build the previews
+
+The two entry points currently support help, `--version` and `paths`.
+They don't start a server, attach a terminal or create files. Both use
+`tracks-v4` under the XDG config and state roots, separate from v3's
+`tracks`. `paths` shows the local Core socket they will share.
+
+```sh
+preview=$(mktemp -d)
+make build-v4 V4_BIN_DIR="$preview"
+"$preview/tracks-core-v4" --version
+"$preview/tracks-v4" paths
+make test-v4
+```
+
+| Component | Build | Test |
+|---|---|---|
+| v3 | `make build` | `make test-v3` |
+| [Core](../../apps/core) | `make build-core` | `make test-core` |
+| [Terminal](../../apps/terminal) | `make build-terminal` | `make test-terminal` |
+
+Preview output defaults to `dist/v4/`. `make test-v4` also exercises
+both binaries together. `go test ./...` covers the whole Go module.
+
+The v3 release workflow skips pushes confined to `apps/`, `packages/`
+and `docs/v4/`. Release Please excludes those commits when it later
+scans history. Changes to shared files such as `go.mod` or `Makefile`,
+and commits mixing v3 and v4, still count for v3. Keep v4-only feature
+commits separate. Building a preview doesn't publish a release.
+
 ## Starting from v3
 
 The [current roadmap](../ROADMAP.md) remains separate. In particular:

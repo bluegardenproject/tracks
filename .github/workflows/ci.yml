@@ -61,15 +61,17 @@ jobs:
       # The release job cross-compiles these exact targets. Build them
       # here too so a platform-specific break fails the PR instead of
       # silently shipping a release with no binaries attached.
-      - name: Cross-compile release targets
+      - name: Cross-compile v3 release targets and v4 previews
         env:
           CGO_ENABLED: 0
         run: |
           set -euo pipefail
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             echo "==> $target"
-            GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null .
-            GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null ./cmd/tracks-plugin-check
+            export GOOS="${target%/*}" GOARCH="${target#*/}"
+            go build -o /dev/null .
+            go build -o /dev/null ./cmd/tracks-plugin-check
+            make build-v4 V4_BIN_DIR="$RUNNER_TEMP/v4/$target"
           done
 
   test:

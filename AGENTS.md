@@ -1,8 +1,16 @@
 # AGENTS.md
 
-Tracks runs coding agents side by side, each in a track of its own: a git worktree and a tmux
+Tracks v3 runs coding agents side by side, each in a track of its own: a git worktree and a tmux
 window, managed from one Tracks session. The code is in `internal/`; `main.go` hands the
 command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## v4 preview
+- [Core and Terminal](docs/v4/README.md) share the root Go module with v3. `apps/core/` and
+  `apps/terminal/` are separate executables; `packages/protocol/` is their API contract.
+- `apps/internal/preview/` provides common diagnostics. Resolve preview paths through
+  `apps/internal/profile/`, never v3's `internal/platform/`. Don't write to v3's state or agent files.
+- `make build-v4 V4_BIN_DIR="$(mktemp -d)"` builds both previews. `make test-v4` tests them;
+  `make test-v3` tests v3. The map below describes v3.
 
 ## Rules
 - The installed tracks may be running: never run `make install` or a bare `./tracks` while working on Tracks. Build to a temp path, and run it with its own `HOME` and `XDG_*`.
