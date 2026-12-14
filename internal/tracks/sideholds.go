@@ -149,8 +149,8 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 		return err
 	}
 	var held []side.Held
-	var prs []string
-	var urls []string
+	var told, answered []store.SideHold
+	var prs, urls []string
 	for _, h := range holds {
 		pr, ok := track.ParsePR(h.URL)
 		if !h.Told || !ok {
@@ -158,11 +158,19 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 		}
 		f, read := facts[h.URL]
 		held = append(held, side.Held{Number: pr.Number, Waiting: s.waiting(f), Read: read})
+		told = append(told, h)
+		if read && s.waiting(f) == 0 {
+			answered = append(answered, h)
+		}
 		prs = append(prs, prName(pr))
 		urls = append(urls, h.URL)
 	}
-	if end, _ := side.OnHeld(t, held); !end || len(held) == 0 {
+	if len(held) == 0 {
 		return nil
+	}
+	if end, _ := side.OnHeld(t, held); !end {
+		// What's answered holds nothing, whatever keeps it open.
+		return s.dropHolds(ctx, answered)
 	}
 	gh, err := s.githubSettings()
 	if err != nil || !gh.EndsOnMerge() {

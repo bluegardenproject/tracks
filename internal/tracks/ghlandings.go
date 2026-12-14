@@ -14,8 +14,9 @@ import (
 
 // readLandings tells, for each PR a that merged into a branch other than
 // the repo's default one, whether that branch had landed by then: its
-// own PR merged before this one did. A branch no PR was merged from
-// that is gone keeps its answer, landed.
+// own PR merged before this one did, and no PR from it is open or merged
+// since, as a long-lived branch's promotions are. A branch no PR was
+// made from that is gone keeps its answer, landed.
 func (g GH) readLandings(ctx context.Context, a Answer) error {
 	var urls []string
 	for url, f := range a.PRs {
@@ -32,7 +33,7 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 		for i, url := range urls[:n] {
 			f := a.PRs[url]
 			owner, name, _ := strings.Cut(f.Repo, "/")
-			fmt.Fprintf(&b, "  l%d: repository(owner: %s, name: %s) { pullRequests(headRefName: %s, states: MERGED, first: 5) { nodes { mergedAt } } }\n",
+			fmt.Fprintf(&b, "  l%d: repository(owner: %s, name: %s) { pullRequests(headRefName: %s, states: [OPEN, MERGED], first: 10, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { state mergedAt } } }\n",
 				i, quote(owner), quote(name), quote(f.Health.Base))
 		}
 		b.WriteString("}\n")
@@ -48,9 +49,7 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 		}
 		for i, url := range urls[:n] {
 			var repo *struct {
-				PullRequests struct {
-					Nodes []struct{ MergedAt time.Time }
-				}
+				PullRequests struct{ Nodes []madeFrom }
 			}
 			if json.Unmarshal(r.Data[fmt.Sprintf("l%d", i)], &repo) != nil || repo == nil {
 				errs = append(errs, fmt.Errorf("GitHub didn't say where %s merged to", url))
@@ -58,16 +57,36 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 			}
 			f := a.PRs[url]
 			if nodes := repo.PullRequests.Nodes; len(nodes) > 0 {
-				f.BaseLanded = false
-				for _, m := range nodes {
-					if !m.MergedAt.IsZero() && !f.MergedAt.IsZero() && m.MergedAt.Before(f.MergedAt) {
-						f.BaseLanded = true
-					}
-				}
+				f.BaseLanded = landed(f.MergedAt, nodes)
 				a.PRs[url] = f
 			}
 		}
 		urls = urls[n:]
 	}
 	return errors.Join(errs...)
+}
+
+// madeFrom is a PR made from a branch: its state and when it merged.
+type madeFrom struct {
+	State    string
+	MergedAt time.Time
+}
+
+// landed reports whether a PR that merged at mergedAt into a branch went
+// nowhere, given the PRs made from that branch, newest first: one merged
+// before it, and none open or merged after.
+func landed(mergedAt time.Time, from []madeFrom) bool {
+	before := false
+	for _, p := range from {
+		switch {
+		case p.State == "OPEN":
+			return false
+		case mergedAt.IsZero() || p.MergedAt.IsZero():
+		case p.MergedAt.Before(mergedAt):
+			before = true
+		default:
+			return false
+		}
+	}
+	return before
 }
