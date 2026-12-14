@@ -215,6 +215,7 @@ func TestToolOfServer(t *testing.T) {
 		{"claude.ai Datadog", "mcp__claude_ai_Datadog__search_datadog_logs", true},
 		{"Datadog", "mcp__datadog__query", true},
 		{"  claude.ai   Datadog ", "mcp__claude_ai_Datadog__x", true},
+		{"Claude.ai Mixpanel EU MCP (For Agent Intent & Platform)", "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform__Run-Query", true},
 		{eu, "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform__Run-Query", true},
 		{"Mixpanel", "mcp__claude_ai_Mixpanel_EU_MCP_For_Agent_Intent_Platform__Run-Query", false},
 		{"datadog", "mcp__claude_ai_Datadog", false},

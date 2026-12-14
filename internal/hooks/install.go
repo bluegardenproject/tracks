@@ -51,10 +51,12 @@ func Install(dir, engine, command, socket string) (string, error) {
 	return install(dir, engine, command, socket, nil, trainHooks{})
 }
 
-// trainHooks are the extra Claude hooks of a plugin train, and of a
-// track's agent the one that hints at trains: the command that denies the MCP tools its gate refuses, the one that decides its
+// trainHooks are the extra Claude hooks of a plugin train: the command
+// that denies the MCP tools its gate refuses, the one that decides its
 // Bash calls, the one that holds the first turn for wait seconds, and gh,
-// the wrapper that runs outside the sandbox. Empty ones are left out.
+// the wrapper that runs outside the sandbox. A track's agent has hint
+// instead: the command that hints at the train covering an MCP server.
+// Empty ones are left out.
 type trainHooks struct {
 	gate     string
 	git      string

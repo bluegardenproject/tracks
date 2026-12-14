@@ -80,7 +80,7 @@ func TestTrainCovering(t *testing.T) {
 func TestTrainHintOncePerServerAndAgent(t *testing.T) {
 	ctx := context.Background()
 	f, _, _, _ := twoTargets(t, "claude")
-	dir := installTestPlugin(t, f, logsManifestYAML, "Brief.", true)
+	installTestPlugin(t, f, logsManifestYAML, "Brief.", true)
 	const logs = "mcp__claude_ai_Datadog__search_datadog_logs"
 	const want = "The logs/investigate train covers datadog: start it with train_start to keep the raw data out of your context."
 
@@ -123,7 +123,6 @@ func TestTrainHintOncePerServerAndAgent(t *testing.T) {
 	if got, _ := f.svc.TrainHint(ctx, "r", logs, "s1", ""); got != want {
 		t.Errorf("after forgetting: %q; want the hint", got)
 	}
-	_ = dir
 }
 
 func TestTrainHintOnlyForAnOpenClaudeTrack(t *testing.T) {
