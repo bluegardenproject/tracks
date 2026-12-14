@@ -489,3 +489,52 @@ func TestTwoPRsMergedInOnePollAreDecidedTogether(t *testing.T) {
 		t.Error("the side track ended with a PR that went nowhere")
 	}
 }
+
+// A side track with a PR still to tell its main track of, after a
+// restart, doesn't end on another PR's merge before it's decided on.
+func TestAMergeWaitsForARestartedSidesOtherPR(t *testing.T) {
+	ctx := context.Background()
+	f, main, st, gh, first := sidePRFixture(t)
+	branch := st.Repos[0].Branch
+	second, _ := track.ParsePR("https://github.com/acme/api/pull/232")
+	second.State = track.PROpen
+	second.Health = track.Health{Base: "main", Head: "0123456789", HeadBranch: branch, Mergeable: track.MergeClean}
+	gh.branches[branch] = []track.PR{first, second}
+	gh.health[second.URL] = second.Health
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.windows.windows = slices.DeleteFunc(f.windows.windows, func(trackwin.Info) bool { return true })
+	if _, err := f.svc.Interrupt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mergedSecond := second
+	mergedSecond.State = track.PRMerged
+	gh.branches[branch] = []track.PR{first, mergedSecond}
+	gh.states = map[string]track.PRState{second.URL: track.PRMerged}
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Reopen(ctx, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+
+	mergedFirst := first
+	mergedFirst.State = track.PRMerged
+	gh.branches[branch] = []track.PR{mergedFirst, mergedSecond}
+	gh.states[first.URL] = track.PRMerged
+	if err := f.svc.PollPRs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	named := "event: @" + st.Side + ", side track relay-store: "
+	want := []string{named + "PR acme/api#231 was merged into main.", named + "PR acme/api#232 was merged into main. Tracks ended the side track."}
+	if got := fromGitHub(t, f, main.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the main track's relay:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if now, _ := f.store.Track(ctx, st.ID); now.Open() {
+		t.Error("the side track is open with both PRs merged and decided on")
+	}
+	if got := sideHolds(t, f); len(got) != 0 {
+		t.Errorf("holds %+v after the decision", got)
+	}
+}
