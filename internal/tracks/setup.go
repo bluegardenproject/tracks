@@ -29,6 +29,11 @@ const (
 	SetupRunning = "running" // its pane is running it
 	SetupDone    = "done"
 	SetupFailed  = "failed" // its pane shows why
+
+	// SetupNoCommand and SetupNoWorktree are repos that are left out:
+	// they're listed so a track's output accounts for every repo.
+	SetupNoCommand  = "no-command"  // the repo has no setup command
+	SetupNoWorktree = "no-worktree" // the track has no worktree of it
 )
 
 // SetupRepo is the setup of one of a track's repos.
@@ -186,12 +191,18 @@ func (s *Service) windowOf(id string) (string, error) {
 	return "", Problem("That track has no open window.")
 }
 
-// setupStates works out each setup's state: done from the database,
-// running or failed from its pane.
+// setupStates works out each repo's setup state: done from the database,
+// running or failed from its pane. A repo without a setup is listed as
+// such, never left out.
 func setupStates(t track.Track, commands map[string]string, panes []tmux.Pane) []SetupRepo {
 	var out []SetupRepo
 	for _, r := range t.Repos {
 		if _, ok := commands[r.Name]; !ok {
+			state := SetupNoCommand
+			if r.Worktree == "" {
+				state = SetupNoWorktree
+			}
+			out = append(out, SetupRepo{Repo: r.Name, State: state})
 			continue
 		}
 		st := SetupRepo{Repo: r.Name}
