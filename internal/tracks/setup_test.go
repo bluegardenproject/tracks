@@ -111,7 +111,7 @@ func TestWorkTracksStartTheirSetup(t *testing.T) {
 
 	ctx := context.Background()
 	states, err := f.svc.StartSetup(ctx, got.Track.ID, false)
-	if err != nil || len(setups.added) != 1 || !slices.Equal(states, []SetupRepo{{Repo: "api", State: SetupRunning}}) {
+	if err != nil || len(setups.added) != 1 || !slices.Equal(states, []SetupRepo{{Repo: "api", State: SetupRunning}, {Repo: "web", State: SetupNoCommand}}) {
 		t.Fatalf("starting again while running: %+v, %v, %d panes; want no second pane", states, err, len(setups.added))
 	}
 	setups.setState("api", "failed 2")
@@ -142,8 +142,8 @@ func TestReviewTracksWaitUntilSetupIsNeeded(t *testing.T) {
 		t.Fatalf("%d setup panes, %d .env copies; want none for a Review track", len(setups.added), len(*copies))
 	}
 	states, err := f.svc.SetupStates(context.Background(), got.Track.ID)
-	if err != nil || len(states) != 0 {
-		t.Errorf("a repo without a setup: %+v, %v; want no setups", states, err)
+	if err != nil || !slices.Equal(states, []SetupRepo{{Repo: "api", State: SetupNoCommand}}) {
+		t.Errorf("a repo without a setup: %+v, %v; want it listed as having no setup command", states, err)
 	}
 }
 
@@ -175,6 +175,7 @@ func TestSetupStates(t *testing.T) {
 		{Name: "docs", Worktree: "/wt/docs"},
 		{Name: "app", Worktree: "/wt/app", SetupDone: true},
 		{Name: "new", Worktree: "/wt/new"},
+		{Name: "bare", Path: "/primary/bare"},
 	}}
 	commands := map[string]string{"api": "a", "web": "b", "app": "c", "new": "d"}
 	panes := []tmux.Pane{
@@ -183,7 +184,7 @@ func TestSetupStates(t *testing.T) {
 		{Role: trackwin.RoleSetup, Title: "setup · app", State: SetupRunning},
 		{Role: trackwin.RoleSetup, Title: "setup · new"},
 	}
-	want := []SetupRepo{{"api", SetupFailed, 127}, {"web", SetupDone, 0}, {"app", SetupRunning, 0}, {"new", SetupRunning, 0}}
+	want := []SetupRepo{{"api", SetupFailed, 127}, {"web", SetupDone, 0}, {"docs", SetupNoCommand, 0}, {"app", SetupRunning, 0}, {"new", SetupRunning, 0}, {"bare", SetupNoWorktree, 0}}
 	if got := setupStates(tr, commands, panes); !slices.Equal(got, want) {
 		t.Errorf("setupStates = %+v, want %+v", got, want)
 	}

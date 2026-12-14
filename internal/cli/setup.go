@@ -16,7 +16,7 @@ func newSetupCmd() *cobra.Command {
 		Use:   "setup",
 		Short: "run this track's setup, or wait for it",
 		Long: "Runs the setup command of each of the track's repos that has one, such as pnpm install, " +
-			"in a pane of the track's window. Without --wait it returns at once and runs failed setups again. " +
+			"in a pane of the track's window, and says which repos have none. Without --wait it returns at once and runs failed setups again. " +
 			"With --wait it starts only setups that never ran, waits until none is running, and fails when one failed. " +
 			"Run inside a track: the track is $TRACKS_ID.",
 		Args: cobra.NoArgs,
@@ -69,6 +69,10 @@ func printSetup(out io.Writer, states []tracks.SetupRepo, waited bool) error {
 		switch st.State {
 		case tracks.SetupDone:
 			line += "done"
+		case tracks.SetupNoCommand:
+			line += "no setup command; set one on the Repositories tab if it needs one"
+		case tracks.SetupNoWorktree:
+			line += "no worktree, so nothing to set up"
 		case tracks.SetupRunning:
 			line += "running in its pane"
 		case tracks.SetupFailed:
