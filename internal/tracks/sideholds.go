@@ -164,7 +164,7 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 	main, err := s.Store.Track(ctx, t.Parent)
 	switch {
 	case errors.Is(err, store.ErrNotFound) || err == nil && !main.Open() && !main.Interrupted:
-		return s.dropHolds(ctx, holds)
+		return s.dropHeld(ctx, holds)
 	case err != nil:
 		return err
 	case !main.Open():
@@ -198,7 +198,7 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 			errs = append(errs, s.githubEvent(ctx, t, e))
 		}
 		// Its comments' instructions wait only while it's held for them.
-		if again, err := s.holdsOf(ctx, id); err == nil && !slices.ContainsFunc(again, func(a store.SideHold) bool { return a.URL == h.URL }) {
+		if again, err := s.holdsOf(ctx, id); err == nil && !slices.ContainsFunc(again, func(a store.SideHold) bool { return a.URL == h.URL && !a.Dead }) {
 			errs = append(errs, s.Store.DropInstructions(ctx, h.URL, instructionKinds(settings.EventReviewThreads)...))
 		}
 	}
@@ -212,6 +212,8 @@ func (s *Service) tellEnded(ctx context.Context, t track.Track, holds []store.Si
 	if main, err := s.Store.Track(ctx, t.Parent); err == nil && !main.Open() && main.Interrupted {
 		// Once it's back.
 		return nil
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
 	}
 	var errs []error
 	for _, h := range holds {
