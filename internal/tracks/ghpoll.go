@@ -30,8 +30,8 @@ type Query struct {
 // else having the last word), Remarks (its top-level comments and
 // review bodies, and the author's own words in threads, which say what
 // waits too, see remarks.Waiting), the repo's allowed merge methods, and
-// whether the PR's history has merge commits. Threads, Remarks, Allowed
-// and HasMergeCommits are read only for the PRs asked for by their links.
+// whether the PR's history has merge commits. Threads, Remarks, Allowed,
+// HasMergeCommits and the facts about a merge are read only for the PRs asked for by their links.
 type PRFacts struct {
 	track.PR
 	Threads         int
@@ -39,6 +39,14 @@ type PRFacts struct {
 	Allowed         mergeplan.AllowedMethods
 	HasMergeCommits bool
 	IsFork          bool
+	// DefaultBranch is the repo's default branch, "" when not read.
+	DefaultBranch string
+	// MergedAt is when a merged PR merged; BaseLanded says it merged
+	// into a branch other than the default one whose own PR had merged
+	// before, or which is gone: its changes didn't reach the default
+	// branch. Read by link only, for a PR that has merged.
+	MergedAt   time.Time
+	BaseLanded bool
 }
 
 // Answer is GitHub's answer to a Query: each branch's PRs, and each PR
@@ -67,6 +75,8 @@ const (
 `
 	prThreadsFragment = `fragment prThreads on PullRequest {
   ...pr
+  mergedAt
+  baseRef { name }
   history: commits(first: 100) { nodes { commit { parents(first: 2) { totalCount } } } }
   author { login }
   reviewThreads(first: 100) { nodes { isResolved comments(last: 1) { nodes { author { login } createdAt } } } }
@@ -89,7 +99,7 @@ func pollQuery(branches []BranchQuery, prs []track.PR) string {
 	}
 	for i, pr := range prs {
 		owner, name, _ := strings.Cut(pr.Repo, "/")
-		fmt.Fprintf(&b, "  p%d: repository(owner: %s, name: %s) { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed pullRequest(number: %d) { ...prThreads } }\n", i, quote(owner), quote(name), pr.Number)
+		fmt.Fprintf(&b, "  p%d: repository(owner: %s, name: %s) { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed pullRequest(number: %d) { ...prThreads } defaultBranchRef { name } }\n", i, quote(owner), quote(name), pr.Number)
 	}
 	b.WriteString("}\n")
 	if len(branches)+len(prs) > 0 {
@@ -132,6 +142,8 @@ type gqlPR struct {
 			}
 		}
 	} `json:"history"`
+	MergedAt      time.Time
+	BaseRef       *struct{ Name string }
 	Author        *struct{ Login string }
 	ReviewThreads struct {
 		Nodes []struct {
@@ -171,7 +183,7 @@ func (p gqlPR) facts(viewer string) (PRFacts, bool) {
 	if !ok {
 		return PRFacts{}, false
 	}
-	f := PRFacts{PR: pr, IsFork: p.IsCrossRepository}
+	f := PRFacts{PR: pr, IsFork: p.IsCrossRepository, MergedAt: p.MergedAt}
 	for _, n := range p.History.Nodes {
 		if n.Commit.Parents.TotalCount > 1 {
 			f.HasMergeCommits = true
@@ -286,6 +298,7 @@ func pollAnswer(out []byte, branches []BranchQuery, prs []track.PR, a Answer) er
 			SquashMergeAllowed bool
 			RebaseMergeAllowed bool
 			PullRequest        *gqlPR
+			DefaultBranchRef   *struct{ Name string }
 		}
 		if json.Unmarshal(answer(fmt.Sprintf("p%d", i)), &repo) != nil || repo == nil || repo.PullRequest == nil {
 			missing = append(missing, pr.URL)
@@ -303,6 +316,11 @@ func pollAnswer(out []byte, branches []BranchQuery, prs []track.PR, a Answer) er
 			Squash: repo.SquashMergeAllowed,
 			Rebase: repo.RebaseMergeAllowed,
 		}
+		if repo.DefaultBranchRef != nil {
+			f.DefaultBranch = repo.DefaultBranchRef.Name
+		}
+		// Settled by the follow-up read, which knows when its base landed.
+		f.BaseLanded = f.State == track.PRMerged && repo.PullRequest.BaseRef == nil
 		a.PRs[pr.URL] = f
 	}
 	if len(missing) > 0 {
@@ -332,6 +350,9 @@ func (g GH) Poll(ctx context.Context, q Query) (Answer, error) {
 			errs = append(errs, errors.Join(err, readErr))
 		}
 		branches, prs = branches[nb:], prs[np:]
+	}
+	if err := g.readLandings(ctx, a); err != nil {
+		errs = append(errs, err)
 	}
 	return a, errors.Join(errs...)
 }
