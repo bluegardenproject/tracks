@@ -54,9 +54,42 @@ func TestRelaySendReplyTo(t *testing.T) {
 		{"another relay's question", main.ID, a.Side, relay.Answer, elsewhere.ID, "no message"},
 		{"someone else's question", b.ID, a.Side, relay.Answer, q.ID, "asked @track"},
 		{"to someone else than the asker", main.ID, b.Side, relay.Answer, q.ID, "--to " + a.Side},
-		{"an answer", a.ID, "track", relay.Answer, ans.ID, "not a question"},
+		{"an answer", a.ID, "track", relay.Answer, ans.ID, "not a question or a report"},
 	} {
 		_, err := f.svc.RelaySend(ctx, tc.from, tc.to, tc.kind, "Hm.", relay.Fields{ReplyTo: tc.replyTo})
+		if !errors.As(err, &problem) || !strings.Contains(err.Error(), tc.why) {
+			t.Errorf("%s: %v, want a Problem saying %q", tc.name, err, tc.why)
+		}
+	}
+}
+
+// A report holds the questions its author leaves open: the main track
+// answers it by its number, to the side track that sent it.
+func TestRelaySendReplyToAReport(t *testing.T) {
+	ctx := context.Background()
+	f, main, a, b := siblingsFixture(t)
+	report, err := f.svc.RelaySend(ctx, a.ID, "track", relay.Report, "Done.\n\nOpen questions: which name?", relay.Fields{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, err := f.svc.RelaySend(ctx, main.ID, a.Side, relay.Answer, "Call it reply_to.", relay.Fields{ReplyTo: report.ID})
+	if err != nil {
+		t.Fatalf("answering a report: %v", err)
+	}
+	if kept, err := f.store.RelayMessage(ctx, main.ID, ans.ID); err != nil || kept.ReplyTo != report.ID || kept.To != a.Side {
+		t.Errorf("the answer as kept %+v, %v; want it to reply to the report, sent to its author", kept, err)
+	}
+	var problem Problem
+	for _, tc := range []struct {
+		name, from, to string
+		kind           relay.Kind
+		why            string
+	}{
+		{"to someone else than its author", main.ID, b.Side, relay.Answer, "--to " + a.Side},
+		{"as anything but an answer", main.ID, a.Side, relay.Question, "only an answer"},
+		{"by its author", a.ID, "track", relay.Answer, "asked @track"},
+	} {
+		_, err := f.svc.RelaySend(ctx, tc.from, tc.to, tc.kind, "Hm.", relay.Fields{ReplyTo: report.ID})
 		if !errors.As(err, &problem) || !strings.Contains(err.Error(), tc.why) {
 			t.Errorf("%s: %v, want a Problem saying %q", tc.name, err, tc.why)
 		}

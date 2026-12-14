@@ -47,8 +47,9 @@ const MaxBody = 64 << 10
 
 // Message is one message on a track's relay. To is "" for a notice to
 // everyone on it. Outcome, Refs and ReplyTo are optional: a message
-// without them is one from before they were. ReplyTo is the question an
-// answer replies to, by its ID on the same relay; 0 for none.
+// without them is one from before they were. ReplyTo is the question, or
+// the report with open questions, an answer replies to, by its ID on the
+// same relay; 0 for none.
 type Message struct {
 	ID      int64     `json:"id"`
 	From    string    `json:"from"`

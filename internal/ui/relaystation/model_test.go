@@ -244,6 +244,8 @@ func TestShowsTheQuestionAnAnswerAnswers(t *testing.T) {
 		{ID: 374, From: relay.TrackHandle, To: "side-1", Kind: relay.Answer,
 			Body: "Long.", At: now, ReplyTo: 375},
 		{ID: 375, From: "side-1", To: relay.TrackHandle, Kind: relay.Question, Body: strings.Repeat("why ", 40), At: now},
+		{ID: 376, From: "side-1", To: relay.TrackHandle, Kind: relay.Report, Body: "Done.\nOpen: which?", At: now},
+		{ID: 377, From: relay.TrackHandle, To: "side-1", Kind: relay.Answer, Body: "Report's answer.", At: now, ReplyTo: 376},
 	}
 	out := plain(run(60, 60, Loaded{Messages: msgs}))
 	lines := strings.Split(out, "\n")
@@ -251,6 +253,7 @@ func TestShowsTheQuestionAnAnswerAnswers(t *testing.T) {
 		{"reply_to.", "↩ answers @side-1's question: Which name?"},
 		{"Gone.", "↩ answers #9"},
 		{"Long.", "↩ answers @side-1's question: why why"},
+		{"Report's answer.", "↩ answers @side-1's report: Done."},
 	} {
 		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, tc.body) })
 		if at < 2 || !strings.Contains(lines[at-1], tc.want) {

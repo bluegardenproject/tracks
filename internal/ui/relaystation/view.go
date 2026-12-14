@@ -235,7 +235,11 @@ func (m Model) refLines(refs relay.Refs, width int) []refLine {
 func (m Model) answers(id int64) string {
 	for _, q := range m.msgs {
 		if q.ID == id {
-			return "↩ answers @" + clean(q.From) + "'s question: " + firstLine(clean(strings.TrimSpace(q.Body)))
+			what := "question"
+			if q.Kind == relay.Report {
+				what = "report"
+			}
+			return "↩ answers @" + clean(q.From) + "'s " + what + ": " + firstLine(clean(strings.TrimSpace(q.Body)))
 		}
 	}
 	return fmt.Sprintf("↩ answers #%d", id)
