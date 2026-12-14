@@ -73,6 +73,18 @@ func (s *Store) MarkRelayRead(ctx context.Context, id, reader string, upTo int64
 	return n > 0, err
 }
 
+// MarkRelayCaughtUp records that reader has read everything on track id's
+// relay so far, as a side track starts on its main track's: what was
+// there before it isn't news to it. A reader never goes back.
+func (s *Store) MarkRelayCaughtUp(ctx context.Context, id, reader string) error {
+	_, err := s.db.ExecContext(ctx,
+		"INSERT INTO relay_cursors (track_id, reader, last_id) "+
+			"SELECT ?, ?, MAX(id) FROM relay_messages WHERE track_id = ? HAVING COUNT(*) > 0 "+
+			"ON CONFLICT (track_id, reader) DO UPDATE SET last_id = excluded.last_id WHERE excluded.last_id > last_id",
+		id, reader, id)
+	return err
+}
+
 // RelayLog is every message on track id's relay, oldest first.
 func (s *Store) RelayLog(ctx context.Context, id string) ([]relay.Message, error) {
 	rows, err := s.db.QueryContext(ctx,

@@ -219,3 +219,46 @@ func TestRelayMessageKindMigration(t *testing.T) {
 		t.Errorf("a message isn't kept after the migration: %v", err)
 	}
 }
+
+func TestMarkRelayCaughtUp(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "tracks.db"))
+	for _, id := range []string{"a", "b"} {
+		if err := s.AddTrack(ctx, track.Track{ID: id, Kind: track.Work, Name: id, Engine: "claude", CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unread := func(id, reader string) []int64 {
+		t.Helper()
+		msgs, err := s.RelayUnread(ctx, id, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int64
+		for _, m := range msgs {
+			out = append(out, m.ID)
+		}
+		return out
+	}
+	if err := s.MarkRelayCaughtUp(ctx, "a", "side-1"); err != nil {
+		t.Fatalf("catching up on an empty relay: %v", err)
+	}
+	old, _ := s.AddRelayMessage(ctx, "a", relay.Message{From: "tracks", Kind: relay.Notice, Body: "Old."})
+	if got := unread("a", "side-1"); !slices.Equal(got, []int64{old.ID}) {
+		t.Fatalf("after catching up on an empty relay: %v, want the message that came after", got)
+	}
+	s.AddRelayMessage(ctx, "b", relay.Message{From: "tracks", Kind: relay.Notice, Body: "Other."})
+	if err := s.MarkRelayCaughtUp(ctx, "a", "side-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := unread("a", "side-1"); len(got) != 0 {
+		t.Errorf("after catching up: %v, want nothing", got)
+	}
+	fresh, _ := s.AddRelayMessage(ctx, "a", relay.Message{From: "track", To: "side-1", Kind: relay.FollowUp, Body: "New."})
+	if got := unread("a", "side-1"); !slices.Equal(got, []int64{fresh.ID}) {
+		t.Errorf("after a new message: %v, want it alone", got)
+	}
+	if got := unread("a", "side-2"); len(got) != 1 || got[0] != old.ID {
+		t.Errorf("another reader's unread: %v, want its own cursor kept (the broadcast)", got)
+	}
+}

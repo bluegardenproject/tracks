@@ -87,6 +87,7 @@ type Store interface {
 	AddRelayMessage(ctx context.Context, id string, m relay.Message) (relay.Message, error)
 	RelayUnread(ctx context.Context, id, reader string) ([]relay.Message, error)
 	MarkRelayRead(ctx context.Context, id, reader string, upTo int64) (bool, error)
+	MarkRelayCaughtUp(ctx context.Context, id, reader string) error
 	RelayMessage(ctx context.Context, id string, msg int64) (relay.Message, error)
 	RelayLog(ctx context.Context, id string) ([]relay.Message, error)
 	RelayUnseen(ctx context.Context, id, reader string) (int, error)

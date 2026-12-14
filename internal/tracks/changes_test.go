@@ -170,7 +170,7 @@ func TestWatchedNotifiesOnWrites(t *testing.T) {
 		"EndedBefore": true, "InterruptedTracks": true, "SideTracks": true, "FilteredTracks": true, "ProxyPorts": true, "Filter": true, "Unfolded": true, "UnsettledPRs": true, "PRTracks": true, "Drafts": true, "Draft": true,
 		"RelayUnread": true, "RelayMessage": true, "RelayLog": true, "RelayUnseen": true,
 		// A write no screen shows, so it needn't notify.
-		"ClaimPorts": true, "SavePRHealth": true, "SavePRThreads": true,
+		"ClaimPorts": true, "MarkRelayCaughtUp": true, "SavePRHealth": true, "SavePRThreads": true,
 		"AddInstruction": true, "WaitingInstructions": true, "InstructionTyped": true, "DropInstructions": true, "InstructionWaiting": true, "SetBase": true, "DropInstruction": true,
 		"SetAgentToken": true, "SetTrainToken": true, "DropTrainToken": true, "DropAgentTokens": true, "AgentToken": true, "AgentIdentity": true,
 		"Plugins": true, "Plugin": true, "AddTrain": true, "DropTrain": true, "Trains": true,

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bluegardenproject/tracks/internal/agents"
+	"github.com/bluegardenproject/tracks/internal/side"
 	"github.com/bluegardenproject/tracks/internal/track"
 	"github.com/bluegardenproject/tracks/internal/trackwin"
 )
@@ -241,6 +242,11 @@ func (s *Service) create(ctx context.Context, req Request, progress func(string)
 		}
 	}
 	s.sideNotice(undo, t, track.Created)
+	if side.Is(t) {
+		// What its main track's relay held before it isn't news to it: its
+		// first read shows what comes from now on.
+		_ = s.Store.MarkRelayCaughtUp(undo, t.Parent, t.Side)
+	}
 	s.startEager(undo, t)
 	return Created{Track: t, Window: win, DraftPRs: drafts, PR: takenURL}, nil
 }
