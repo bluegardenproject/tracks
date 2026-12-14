@@ -75,3 +75,32 @@ func TestPrintSides(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}
 }
+
+func TestSideNewPRNeedsALink(t *testing.T) {
+	t.Setenv("TRACKS_ID", "20261125-100000-aaaaaa")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(review.EnvMarker, "")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--pr", "--task-file", "brief.md"}, "--pr expects a pull request link, got --task-file"},
+		{[]string{"--pr", "--task", "x"}, "--pr expects a pull request link, got --task"},
+		{[]string{"--pr", "", "--task", "x"}, "--pr expects a pull request link, got "},
+		{[]string{"--pr", "42", "--task", "x"}, "--pr expects a pull request link, got 42"},
+		{[]string{"--pr=https://example.com/o/r/pull/1", "--task", "x"}, "--pr expects a pull request link, got https://example.com/o/r/pull/1"},
+	} {
+		cmd := newSideCmd()
+		cmd.SetArgs(append([]string{"new"}, tc.args...))
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		if err := cmd.Execute(); err == nil || err.Error() != tc.want {
+			t.Errorf("side new %v: %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	for _, link := range []string{"https://github.com/o/r/pull/42", " https://github.com/o/r/pull/42/files "} {
+		if err := checkPRFlag(link); err != nil {
+			t.Errorf("checkPRFlag(%q) = %v, want a link accepted", link, err)
+		}
+	}
+}
