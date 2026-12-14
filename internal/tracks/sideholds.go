@@ -85,6 +85,16 @@ func (s *Service) settleHolds(ctx context.Context, facts map[string]PRFacts) err
 	return errors.Join(errs...)
 }
 
+// dropHeld forgets holds, and the instructions about comments on their
+// PRs, which an answer made moot.
+func (s *Service) dropHeld(ctx context.Context, holds []store.SideHold) error {
+	var errs []error
+	for _, h := range holds {
+		errs = append(errs, s.Store.DropInstructions(ctx, h.URL, instructionKinds(settings.EventReviewThreads)...))
+	}
+	return errors.Join(append(errs, s.dropHolds(ctx, holds))...)
+}
+
 // holdsOf are side track id's holds, as saved now.
 func (s *Service) holdsOf(ctx context.Context, id string) ([]store.SideHold, error) {
 	all, err := s.Store.SideHolds(ctx)
@@ -157,8 +167,9 @@ func (s *Service) settleHeld(ctx context.Context, id string, facts map[string]PR
 		}
 		pr := f.PR
 		e := prEvents(pr, track.PROpen, pr.Health)[0]
-		s.sideSettled(ctx, t, &e, facts, otherPRs(settling, h.URL))
-		errs = append(errs, s.githubEvent(ctx, t, e))
+		if !s.sideSettled(ctx, t, &e, facts, otherPRs(settling, h.URL)) {
+			errs = append(errs, s.githubEvent(ctx, t, e))
+		}
 	}
 	return errors.Join(append(errs, s.endHeld(ctx, id, facts))...)
 }
@@ -197,11 +208,11 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 	}
 	if end, _ := side.OnHeld(t, held); !end {
 		// What's answered holds nothing, whatever keeps it open.
-		return s.dropHolds(ctx, answered)
+		return s.dropHeld(ctx, answered)
 	}
 	if len(told) < len(holds) {
 		// A PR it's still to tell its main track of: that comes first.
-		return s.dropHolds(ctx, answered)
+		return s.dropHeld(ctx, answered)
 	}
 	gh, err := s.githubSettings()
 	switch {
@@ -209,7 +220,7 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 		// A settings.yaml that doesn't read: nothing acts on its own.
 		return nil
 	case !gh.EndsOnMerge():
-		return s.dropHolds(ctx, told)
+		return s.dropHeld(ctx, told)
 	}
 	// Moot now: it would be handed to the main track as one that
 	// went unsaid.
