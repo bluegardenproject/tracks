@@ -258,8 +258,9 @@ func (s *Service) endHeld(ctx context.Context, id string, facts map[string]PRFac
 		return s.dropHeld(ctx, answered)
 	}
 	if len(told) < len(holds) {
-		// A PR it's still to tell its main track of: that comes first.
-		return s.dropHeld(ctx, answered)
+		// A PR it's still to tell its main track of: that comes first,
+		// and the answered ones wait for it.
+		return nil
 	}
 	gh, err := s.githubSettings()
 	switch {
