@@ -51,6 +51,9 @@ func (g GH) readLandings(ctx context.Context, a Answer) error {
 			urls = urls[n:]
 			continue
 		}
+		if err != nil {
+			errs = append(errs, err)
+		}
 		failed := map[string]bool{}
 		anywhere := false
 		for _, e := range r.Errors {
