@@ -22,8 +22,9 @@ supersede. A milestone here is not a list of features available today.
 
 ## Build the previews
 
-The two entry points currently support help, `--version` and `paths`.
-They don't start a server, attach a terminal or create files. Both use
+Both entry points support help, `--version` and `paths` without starting
+a process or creating a profile. Core also has a [PTY proof](#pty-proof).
+Both previews use
 `tracks-v4` under the XDG config and state roots, separate from v3's
 `tracks`. `paths` shows the local Core socket they will share.
 
@@ -49,6 +50,48 @@ and `docs/v4/`. Release Please excludes those commits when it later
 scans history. Changes to shared files such as `go.mod` or `Makefile`,
 and commits mixing v3 and v4, still count for v3. Keep v4-only feature
 commits separate. Building a preview doesn't publish a release.
+
+## PTY proof
+
+`tracks-core-v4 supervise -- program [args...]` runs the
+[supervisor](../../apps/core/internal/supervisor) as its own foreground
+process. It starts **one** program in a fresh PTY, prints the path of a
+private Unix socket and keeps the screen and exit status until interrupted.
+The supervisor uses `creack/pty` for the controlling terminal and Charm's
+`cvt` for emulation. Both build without CGO on macOS and Linux.
+
+To try it with the build above, use a disposable directory and a simple
+interactive program:
+
+```sh
+HOME="$preview" XDG_CONFIG_HOME="$preview/config" XDG_STATE_HOME="$preview/state" \
+  "$preview/tracks-core-v4" supervise -- /bin/cat
+```
+
+In another terminal set `socket` to the printed path. Each command below
+opens a new connection, exchanges one JSON request and response, then
+disconnects. `nc` needs Unix socket support.
+
+```sh
+printf '%s\n' '{"op":"resize","cols":96,"rows":32}' | nc -U "$socket"
+printf '%s\n' '{"op":"paste","text":"hello"}' | nc -U "$socket"
+printf '%s\n' '{"op":"input","text":"\n"}' | nc -U "$socket"
+printf '%s\n' '{"op":"snapshot"}' | nc -U "$socket"
+```
+
+The PTY starts at 80×24. Input is queued, not proof that the child has
+processed it. A snapshot returns the rendered screen, zero-based cursor,
+alternate-screen and visibility flags, dimensions, up to 256 lines of
+main-screen scrollback and `exit_code` once known (`-1` for a signal).
+Send `{"op":"input","text":"\u0004"}` to end `cat` on an empty line.
+Take another snapshot, then press Ctrl+C in the supervisor terminal to
+remove the socket and stop the child if it's still running.
+
+This is a local experiment for trusted programs running as you. It has
+no remote listener, agent integration or session registry. The socket
+is **not** the Core API. It serves one request at a time, up to 64 KiB.
+Use `go test -race -count=1 ./apps/core/internal/supervisor` to exercise
+the terminal without a provider account.
 
 ## Starting from v3
 

@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func Main(name, description string) {
+func Main(name, description string, commands ...*cobra.Command) {
 	root := &cobra.Command{
 		Use:          name,
 		Short:        description,
@@ -18,6 +18,7 @@ func Main(name, description string) {
 		SilenceUsage: true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.AddCommand(commands...)
 	root.AddCommand(&cobra.Command{
 		Use:   "paths",
 		Short: "Show the local preview paths without creating them",
