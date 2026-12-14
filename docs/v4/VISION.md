@@ -46,6 +46,15 @@ The same machinery should support an investigation that ends in a finding
 and no code change. A workflow defines success; the number of PRs or
 agents doesn't.
 
+## Spend less without lowering the bar
+
+Use a fast, inexpensive model for a well-defined assignment and reserve
+more expensive reasoning for the parts that need it. The same
+[quality contract](QUALITY.md) applies if the assignment changes hands.
+For a large task, the payoff is parallel work that reaches the same
+acceptance criteria sooner and at lower total cost. Measure both through
+handoff, including retries, review and integration.
+
 ## What the user sees
 
 Keep the dark theme, cyan borders, amber focus, rounded frames with titles
