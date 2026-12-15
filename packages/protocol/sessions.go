@@ -7,6 +7,8 @@ type Request struct {
 	ID      string   `json:"id,omitempty"`
 	Argv    []string `json:"argv,omitempty"`
 	Dir     string   `json:"dir,omitempty"`
+	Name    string   `json:"name,omitempty"`
+	Engine  string   `json:"engine,omitempty"`
 	Text    string   `json:"text,omitempty"`
 	Cols    int      `json:"cols,omitempty"`
 	Rows    int      `json:"rows,omitempty"`
@@ -16,6 +18,7 @@ type Reply struct {
 	Version      int       `json:"version"`
 	Error        string    `json:"error,omitempty"`
 	Capabilities []string  `json:"capabilities,omitempty"`
+	KeptBranch   string    `json:"kept_branch,omitempty"`
 	Sessions     []Session `json:"sessions,omitempty"`
 	Session      *Session  `json:"session,omitempty"`
 	Terminal     *Terminal `json:"terminal,omitempty"`
@@ -25,6 +28,18 @@ type Session struct {
 	ID       string `json:"id"`
 	State    string `json:"state"`
 	ExitCode *int   `json:"exit_code,omitempty"`
+	Track    *Track `json:"track,omitempty"`
+}
+
+// Track describes the workspace independently of its agent's PTY session.
+type Track struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Engine string `json:"engine"`
+	Dir    string `json:"dir"`
+	Repo   string `json:"repo,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	Base   string `json:"base,omitempty"`
 }
 
 // Terminal is a rendered snapshot, not an output log or a replay of input.

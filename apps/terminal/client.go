@@ -38,6 +38,9 @@ func request(socket string, req protocol.Request) tea.Cmd {
 		}
 		defer conn.Close()
 		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		if req.Op == "create_track" || req.Op == "end_track" {
+			conn.SetDeadline(time.Now().Add(3 * time.Minute))
+		}
 		if _, r.err = conn.Write(append(buf, '\n')); r.err != nil {
 			return r
 		}
@@ -60,7 +63,7 @@ func request(socket string, req protocol.Request) tea.Cmd {
 			}
 		case r.Error == "" && req.Op == "attach" && (r.Session == nil || r.Session.ID != req.ID || r.Terminal == nil):
 			r.err = errors.New("incomplete attachment from Core")
-		case r.Error == "" && req.Op == "start" && (r.Session == nil || r.Session.ID == ""):
+		case r.Error == "" && (req.Op == "start" || req.Op == "create_track") && (r.Session == nil || r.Session.ID == ""):
 			r.err = errors.New("missing session ID from Core")
 		}
 		return r
@@ -118,13 +121,14 @@ func (m *model) receive(r result, now time.Time) {
 		if len(m.pending) != 0 || m.changing || r.req.Op == "input" || r.req.Op == "paste" {
 			m.notice = "Delivery uncertain. Check the session before retrying."
 		}
-		m.pending, m.changing = nil, false
+		m.pending, m.changing, m.form = nil, false, nil
 		m.online, m.attached = false, false
 		m.connection = r.err.Error()
 		m.retry = now.Add(time.Second)
 		return
 	}
-	if r.req.Op == "start" || r.req.Op == "stop" {
+	switch r.req.Op {
+	case "start", "stop", "create_track", "end_track":
 		m.changing = false
 		m.listAt = time.Time{}
 	}
@@ -133,6 +137,12 @@ func (m *model) receive(r result, now time.Time) {
 	}
 	if r.Error != "" {
 		switch r.req.Op {
+		case "create_track":
+			m.notice = r.Error
+			if r.Session != nil {
+				m.form = nil
+				m.open("")
+			}
 		case "attach":
 			if r.req.ID == m.active {
 				m.attached = false
@@ -152,6 +162,7 @@ func (m *model) receive(r result, now time.Time) {
 	switch r.req.Op {
 	case "hello":
 		m.online, m.connection = true, ""
+		m.tracks = slices.Contains(r.Capabilities, "create_track") && slices.Contains(r.Capabilities, "end_track")
 		m.listAt, m.frameAt = time.Time{}, time.Time{}
 		m.resize = true
 		if len(m.launch) != 0 {
@@ -169,10 +180,14 @@ func (m *model) receive(r result, now time.Time) {
 		} else if m.index(m.selected) < 0 {
 			m.selected = m.sessions[0].ID
 		}
-	case "start":
+	case "start", "create_track":
+		m.form = nil
 		m.sessions = append(m.sessions, *r.Session)
 		m.open(r.Session.ID)
-	case "stop":
+	case "stop", "end_track":
+		if r.KeptBranch != "" {
+			m.notice = "Kept branch " + r.KeptBranch
+		}
 		m.sessions = slices.DeleteFunc(m.sessions, func(s protocol.Session) bool { return s.ID == r.req.ID })
 		if m.active == r.req.ID {
 			m.open("")

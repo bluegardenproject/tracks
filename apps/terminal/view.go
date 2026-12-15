@@ -97,7 +97,11 @@ func (m *model) View() tea.View {
 	}
 	p := m.draw()
 	content := strings.Join(p.lines, "\n")
-	if m.menu != nil {
+	if m.form != nil {
+		x, y, w := m.formBox()
+		content = lipgloss.NewCompositor(lipgloss.NewLayer(content),
+			lipgloss.NewLayer(m.form.view(w)).X(x).Y(y).Z(1)).Render()
+	} else if m.menu != nil {
 		x, y, w, h := m.menuBox()
 		content = lipgloss.NewCompositor(lipgloss.NewLayer(content),
 			lipgloss.NewLayer(m.menu.View(palette, w, h)).X(x).Y(y).Z(1)).Render()
@@ -139,6 +143,9 @@ func (m *model) header(p *page, h int) {
 	if h == 4 {
 		row := p.button(2, 1, "+ New shell", "new", widget.ButtonAccent) + "  " +
 			p.button(17, 1, "Quick Access", "quick", widget.ButtonDefault)
+		if m.tracks {
+			row += "  " + p.button(33, 1, "+ New Track", "track", widget.ButtonAccent)
+		}
 		copy(p.lines, widget.BorderTitledFrame(palette, "Fast Tracks", []string{row}, m.width, 3, theme.BorderDefault))
 		return
 	}
@@ -154,6 +161,9 @@ func (m *model) header(p *page, h int) {
 		" New shell     " + fg(theme.TextMuted, pad(widget.Cut(termtext.SingleLine(m.shell), 32), 34)) + p.button(m.width-13, 1, "Start", "new", widget.ButtonAccent),
 		"",
 		" Quick Access  " + fg(theme.TextMuted, pad("Find sessions and actions", 34)) + p.button(m.width-13, 3, "Find", "quick", widget.ButtonDefault),
+	}
+	if m.tracks {
+		rows[1] = " New Track     " + fg(theme.TextMuted, pad("Agent in a Git worktree", 34)) + p.button(m.width-13, 2, "Create", "track", widget.ButtonAccent)
 	}
 	for i, line := range widget.BorderTitledFrame(palette, "Fast Tracks", rows, 64, 5, theme.BorderDefault) {
 		mark := lipgloss.NewStyle().Bold(true).Foreground(colors[i]).Render(logo[i])
@@ -208,7 +218,7 @@ func (m *model) navigation(p *page, top, h int) []string {
 		if s.State == "running" {
 			marker = "●"
 		}
-		body = append(body, row(" "+marker+" "+s.ID, s.ID == m.active, top+1+len(body)))
+		body = append(body, row(" "+marker+" "+label(s), s.ID == m.active, top+1+len(body)))
 	}
 	lines := widget.BorderTitledFrame(palette, "Navigation", body, w, h, theme.BorderDefault)
 	lines[0] = ansi.Cut(lines[0], 0, w-6) + p.button(w-6, top, "‹", "toggle", widget.ButtonAccent) + ansi.Cut(lines[0], w-3, w)
@@ -223,6 +233,9 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 	case len(m.sessions) == 0:
 		body = []string{"", fg(theme.TextAccent, "No sessions yet"), "Start a shell here:", fg(theme.TextMuted, widget.Cut(termtext.SingleLine(m.cwd), w-4)), "",
 			"Press n or click New shell.", "Quit Terminal to leave it running."}
+		if m.tracks {
+			body[2], body[5] = "Start a Track or shell here:", "t New Track · n New shell"
+		}
 	default:
 		col := min(36, w-19)
 		body = append(body, fg(theme.TableTextMuted, pad("   Session", col)+"Status"), "")
@@ -233,10 +246,11 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 			}
 			y := top + 1 + len(body)
 			p.hits = append(p.hits, hit{x + 2, y, w - 4, action{"open", s.ID}})
-			label := "   " + s.ID
+			name := label(s)
+			label := "   " + name
 			fill := lipgloss.NewStyle()
 			if s.ID == m.selected {
-				label = " › " + s.ID
+				label = " › " + name
 				fill = fill.Background(palette.Color(theme.TableBgSelected))
 			} else if p.hover(x+2, y, w-4) {
 				fill = fill.Background(palette.Color(theme.TableBgHighlight))
@@ -252,6 +266,9 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 func (m *model) terminal(p *page, x, w, h int) []string {
 	title := "Session " + m.active
 	if i := m.index(m.active); i >= 0 {
+		if t := m.track(); t != nil {
+			title = label(m.sessions[i]) + " · " + t.Engine
+		}
 		title += " · " + state(m.sessions[i])
 	}
 	var body []string
@@ -275,6 +292,9 @@ func (m *model) terminal(p *page, x, w, h int) []string {
 		}
 	} else if m.attachError != "" {
 		body = []string{"", fg(theme.StateWarningText, termtext.SingleLine(m.attachError))}
+		if t := m.track(); t != nil {
+			body = append(body, t.Branch, termtext.SingleLine(t.Dir))
+		}
 	} else {
 		body = []string{"Attaching…"}
 	}
@@ -286,6 +306,9 @@ func (m *model) footer(p *page) {
 	location := "Grand Central"
 	if m.active != "" {
 		location += " › " + m.active
+		if t := m.track(); t != nil {
+			location = termtext.SingleLine(t.Dir)
+		}
 	}
 	status := fg(theme.FooterActiveText, "● Connected")
 	if !m.online {
@@ -297,12 +320,14 @@ func (m *model) footer(p *page) {
 	switch {
 	case !m.online && m.connection != "":
 		info = m.connection
-	case m.attachError != "":
-		info = m.attachError
 	case m.changing:
 		info = "Waiting for Core…"
+	case m.form != nil && info == "":
+		info = "Tab Next · ←→ Agent · Enter Create · Esc Cancel"
+	case m.attachError != "" && info == "":
+		info = m.attachError
 	case m.prefix:
-		info = "Ctrl+B  q Quick Access · d Home · n New · s Sidebar · x Stop · z Quit"
+		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · s Sidebar · x End · z Quit"
 	case m.menu != nil:
 		info = "↑↓ Choose · Enter Select · Esc Cancel"
 	case m.scroll > 0:
@@ -327,11 +352,16 @@ func (m *model) footer(p *page) {
 			add("Live", "live", widget.ButtonAccent)
 		}
 	} else {
-		add("+ New shell", "new", widget.ButtonAccent)
+		if m.tracks {
+			add("+ New Track", "track", widget.ButtonAccent)
+		}
+		if !m.tracks || w >= 46 {
+			add("+ New shell", "new", widget.ButtonAccent)
+		}
 	}
 	add("Quick Access", "quick", widget.ButtonDefault)
 	if m.active != "" {
-		add("Stop…", "stop", widget.ButtonDanger)
+		add(m.stopLabel(), "stop", widget.ButtonDanger)
 	}
 	if w >= 60 {
 		name := "Show sidebar"
@@ -343,7 +373,7 @@ func (m *model) footer(p *page) {
 	add("Quit", "quit", widget.ButtonDefault)
 	p.lines[y+1] = strings.TrimRight(line, " ")
 	system := " Tracks v" + preview.Version + fmt.Sprintf("  ·  API %d", protocol.Version)
-	if m.menu != nil {
+	if m.menu != nil || m.form != nil {
 		system += "  ·  Click outside or press Esc to cancel"
 	} else if m.active != "" {
 		system += "  ·  Ctrl+B d Home  ·  Ctrl+B Q Quick Access"

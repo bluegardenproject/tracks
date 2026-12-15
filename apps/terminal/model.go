@@ -22,6 +22,8 @@ type model struct {
 	hoverX, hoverY, navScroll       int
 	drag, prefix, blurred           bool
 	menu                            *menu
+	form                            *trackForm
+	tracks                          bool
 
 	sessions                        []protocol.Session
 	active, selected                string
@@ -51,19 +53,27 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resize = true
 		m.drag = false
 		if m.small() {
-			m.prefix, m.menu = false, nil
+			m.prefix, m.menu, m.form = false, nil, nil
 		}
 	case tea.BlurMsg:
 		m.blurred, m.prefix, m.drag = true, false, false
 	case tea.FocusMsg:
 		m.blurred = false
 	case tea.KeyPressMsg:
-		if m.key(msg) {
+		if m.form != nil {
+			cmd = m.formInput(msg)
+		} else if m.key(msg) {
 			return m, tea.Quit
 		}
 	case tea.PasteMsg:
-		if !m.blurred && !m.small() && m.menu == nil && !m.prefix {
+		if m.form != nil {
+			cmd = m.formInput(msg)
+		} else if !m.blurred && !m.small() && m.menu == nil && !m.prefix {
 			m.send("paste", msg.Content)
+		}
+	case tea.ClipboardMsg:
+		if m.form != nil {
+			cmd = m.formInput(msg)
 		}
 	case tea.MouseMsg:
 		if m.mouse(msg) {
@@ -133,6 +143,8 @@ func (m *model) act(a action) bool {
 		if a.id != m.active && m.index(a.id) >= 0 {
 			m.open(a.id)
 		}
+	case "track":
+		m.newTrack()
 	case "new":
 		if m.online {
 			m.start([]string{m.shell})
@@ -155,8 +167,12 @@ func (m *model) act(a action) bool {
 		}
 	case "confirmed":
 		if a.id == m.active && m.active != "" && m.online {
+			op := "stop"
+			if m.track() != nil {
+				op = "end_track"
+			}
 			m.changing = true
-			m.pending = append(m.pending, protocol.Request{Op: "stop", ID: a.id})
+			m.pending = append(m.pending, protocol.Request{Op: op, ID: a.id})
 		}
 	case "live":
 		m.scroll = 0
@@ -209,21 +225,28 @@ func (m *model) quick() {
 		p.actions = append(p.actions, action{name, id})
 	}
 	add("Grand Central", "Ctrl+B d", "home", "")
+	if m.tracks {
+		add("New Track", "Ctrl+B t", "track", "")
+	}
 	add("New shell", "Ctrl+B n", "new", "")
 	add("Toggle sidebar", "Ctrl+B s", "toggle", "")
 	if m.active != "" {
-		add("Stop session…", "Ctrl+B x", "stop", "")
+		add(m.stopLabel(), "Ctrl+B x", "stop", "")
 	}
 	add("Quit Terminal", "Ctrl+B z", "quit", "")
 	for _, s := range m.sessions {
-		add(s.ID, state(s), "open", s.ID)
+		add(label(s), state(s), "open", s.ID)
 	}
 	m.menu = p
 }
 
 func (m *model) confirm() {
-	m.menu = &menu{Picker: widget.NewPicker("Stop "+m.active+"?", []widget.PickerItem{
-		{Label: "Cancel"}, {Label: "Stop and remove session"},
+	title, choice := "Stop "+m.active+"?", "Stop and remove session"
+	if m.track() != nil {
+		title, choice = "End "+label(m.sessions[m.index(m.active)])+"?", "Stop agent and remove clean worktree"
+	}
+	m.menu = &menu{Picker: widget.NewPicker(title, []widget.PickerItem{
+		{Label: "Cancel"}, {Label: choice},
 	}, -1), actions: []action{{name: "cancel"}, {name: "confirmed", id: m.active}}}
 }
 

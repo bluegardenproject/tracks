@@ -32,6 +32,8 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 			return m.act(action{name: "home"})
 		case "n":
 			return m.act(action{name: "new"})
+		case "t":
+			return m.act(action{name: "track"})
 		case "x":
 			return m.act(action{name: "stop"})
 		case "z":
@@ -74,6 +76,8 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		return true
 	case "n":
 		return m.act(action{name: "new"})
+	case "t":
+		return m.act(action{name: "track"})
 	case "s":
 		return m.act(action{name: "toggle"})
 	case "/":
@@ -178,6 +182,12 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 		return false
 	}
 	e := msg.Mouse()
+	if m.form != nil {
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			m.formClick(e)
+		}
+		return false
+	}
 	step := 0
 	if e.Button == tea.MouseWheelUp {
 		step = -1

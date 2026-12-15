@@ -57,17 +57,33 @@ func (c *service) start(req protocol.Request) (protocol.Reply, error) {
 	if req.Dir != "" && !filepath.IsAbs(req.Dir) {
 		return protocol.Reply{}, errors.New("dir must be absolute")
 	}
+	return c.launch(req.Argv, req.Dir, nil)
+}
+
+func (c *service) launch(argv []string, dir string, track *protocol.Track) (protocol.Reply, error) {
 	id := rand.Text()[:idSize]
 	// Commit the identity before launching. Recovery probes that identity;
 	// it never needs the original command and cannot run it twice.
-	if err := c.db.Add(id); err != nil {
+	if err := c.db.Add(id, track); err != nil {
 		return protocol.Reply{}, err
 	}
-	keep, err := supervisor.Launch(filepath.Join(c.dir, id), req.Argv, req.Dir)
+	var env []string
+	if track != nil {
+		if err := checkout(track); err != nil {
+			return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
+		}
+		env = trackEnv(dir)
+	}
+	keep, err := supervisor.Launch(filepath.Join(c.dir, id), argv, dir, env)
 	if !keep {
+		if track != nil {
+			if _, cleanup := removeWorktree(track); cleanup != nil {
+				err = errors.Join(err, fmt.Errorf("check %s: %w", dir, cleanup))
+			}
+		}
 		return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
 	}
-	record := protocol.Session{ID: id, State: "running"}
+	record := protocol.Session{ID: id, State: "running", Track: track}
 	if err != nil {
 		record.State = "unavailable"
 	}
@@ -144,6 +160,12 @@ func (c *service) visit(req protocol.Request) (protocol.Reply, error) {
 		op = "snapshot"
 	}
 	path := filepath.Join(c.dir, s.ID)
+	if op == "end_track" {
+		return c.endTrack(s, path)
+	}
+	if op == "stop" && s.Track != nil {
+		return protocol.Reply{}, errors.New("use end_track for a Track")
+	}
 	terminal, code, err := supervisor.Call(path, op, req)
 	var reply protocol.Reply
 	switch op {
@@ -154,14 +176,7 @@ func (c *service) visit(req protocol.Request) (protocol.Reply, error) {
 		if code == nil && s.ExitCode == nil {
 			return reply, errors.New("stop not confirmed: missing exit status")
 		}
-		if err := c.db.Remove(s.ID); err != nil {
-			return reply, err
-		}
-		c.mu.Lock()
-		delete(c.sessions, s.ID)
-		c.mu.Unlock()
-		s.State = "stopped"
-		return reply, nil
+		return reply, c.forget(s)
 	case "snapshot":
 		if updateErr := c.observe(s, code, err); updateErr != nil {
 			return reply, updateErr
@@ -173,4 +188,15 @@ func (c *service) visit(req protocol.Request) (protocol.Reply, error) {
 		}
 	}
 	return reply, err
+}
+
+func (c *service) forget(s *session) error {
+	if err := c.db.Remove(s.ID); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	delete(c.sessions, s.ID)
+	c.mu.Unlock()
+	s.State = "stopped"
+	return nil
 }

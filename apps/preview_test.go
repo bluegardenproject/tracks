@@ -54,6 +54,9 @@ func TestPreviewBinaries(t *testing.T) {
 		testSessions(t, filepath.Join(bin, "tracks-core-v4"))
 	})
 	t.Run("terminal", func(t *testing.T) {
-		testTerminal(t, bin)
+		testTerminal(t, bin, false)
+	})
+	t.Run("interactive", func(t *testing.T) {
+		testTerminal(t, bin, true)
 	})
 }
