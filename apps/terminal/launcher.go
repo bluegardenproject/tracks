@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -50,11 +49,19 @@ func ensureCore(socket string) error {
 	if err != nil {
 		return err
 	}
-	var stderr bytes.Buffer
+	// Keep startup diagnostics without tying Core's stderr to Terminal's lifetime.
+	stderr, err := os.CreateTemp("", "tracks-core-start-*")
+	if err != nil {
+		return err
+	}
+	defer stderr.Close()
+	if err := os.Remove(stderr.Name()); err != nil {
+		return err
+	}
 	cmd := exec.Command(filepath.Join(filepath.Dir(exe), "tracks-core-v4"), "serve")
 	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Stderr = &stderr
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start Core beside Terminal: %w", err)
 	}
@@ -70,7 +77,9 @@ func ensureCore(socket string) error {
 	for {
 		select {
 		case err := <-done:
-			if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			var buf [4096]byte
+			n, _ := stderr.ReadAt(buf[:], 0)
+			if msg := strings.TrimSpace(string(buf[:n])); msg != "" {
 				err = errors.New(msg)
 			}
 			if err == nil || !strings.Contains(err.Error(), "cannot lock profile") {
