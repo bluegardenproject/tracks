@@ -91,7 +91,11 @@ func TestSidebarMouseAndPreference(t *testing.T) {
 	if restored.side() != 0 {
 		t.Fatal("did not collapse automatically")
 	}
-	restored.act(action{name: "toggle"})
+	top := restored.headerHeight()
+	if !strings.HasPrefix(ansi.Strip(restored.draw().lines[top]), "╭ › Grand Central") {
+		t.Fatal("missing expand button on Grand Central")
+	}
+	restored.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 2, Y: top})
 	m.readSidebar()
 	m.width = 80
 	if m.side() != 35 {
@@ -100,6 +104,13 @@ func TestSidebarMouseAndPreference(t *testing.T) {
 	m.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 30, Y: 0})
 	if m.side() != 0 || m.active == "" {
 		t.Fatal("collapse detached a session or didn't hide navigation")
+	}
+	if !strings.HasPrefix(ansi.Strip(m.draw().lines[0]), "╭ › Session "+m.active) {
+		t.Fatal("missing expand button on active session")
+	}
+	m.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 2, Y: 0})
+	if m.side() != 35 || !m.attached {
+		t.Fatal("expand did not restore the previous width and session")
 	}
 }
 

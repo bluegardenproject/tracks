@@ -129,6 +129,11 @@ func (m *model) draw() page {
 	} else {
 		main = m.terminal(&p, x, w, h)
 	}
+	if x == 0 && m.width >= 60 {
+		title := main[0]
+		main[0] = ansi.Cut(title, 0, 1) + p.button(1, top, "›", "toggle", widget.ButtonAccent) +
+			ansi.Cut(title, 3, w-2) + ansi.Cut(title, w-1, w)
+	}
 	for i, line := range main {
 		if x > 0 {
 			line = nav[i] + "  " + line
