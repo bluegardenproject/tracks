@@ -21,6 +21,43 @@ Mark work **implemented** only when it ships, with a link to the change.
 Record changes of direction in the decision log, including what they
 supersede. A milestone here is not a list of features available today.
 
+## Local development install
+
+From the checkout you want to test, with Go and Make installed:
+
+```sh
+sh apps/install.sh
+tracks-v4
+```
+
+This installs only `tracks-v4` and `tracks-core-v4` in `~/.local/bin`.
+Keep them together. If that directory isn't on `PATH`, run
+`~/.local/bin/tracks-v4` or pass an absolute destination directory to
+the script. This is a temporary source install; neither a v3 release
+nor `tracks update` updates it. Your existing `tracks` stays in place.
+
+Terminal reuses the profile's local Core or starts the sibling binary
+in the background on launch. Quitting Terminal leaves Core and sessions
+running. Core inherits the environment of the first launch, including
+the agent search path. Start from a normal shell. The preview uses
+separate Tracks state, **not** separate provider accounts or home
+directories. Use the [disposable profile](#headless-core) for isolation.
+
+To refresh after pulling changes, quit Terminal and run:
+
+```sh
+tracks-v4 stop-core
+sh apps/install.sh
+tracks-v4
+```
+
+`stop-core` asks this profile's Core to drain current requests and exit
+without ending supervised programs. It also stops a manually started
+Core for that profile. Other clients disconnect until you launch again.
+Existing supervisors keep their original code until their sessions end.
+To remove the preview, end its Tracks and plain sessions first, stop
+Core and remove only the two preview binaries.
+
 ## Build the previews
 
 Both entry points support help, `--version` and `paths` without starting
@@ -122,9 +159,10 @@ an exit while Core is down.
 
 ## Terminal
 
-Build both previews and start [Core](#headless-core) as above. In a second
-terminal set `preview` and `demo` to the **same two directories** as in
-the first. Run from the directory where you want your shell to start:
+For an isolated test, use `preview` from [the build](#build-the-previews)
+and `demo` from [the disposable profile](#headless-core). Starting Core
+manually is optional. Run from the directory where you want your shell
+to start:
 
 ```sh
 HOME="$demo" XDG_CONFIG_HOME="$demo/config" XDG_STATE_HOME="$demo/state" \
