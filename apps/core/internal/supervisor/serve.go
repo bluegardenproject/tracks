@@ -115,7 +115,7 @@ func (s *session) handle(req request) response {
 	if req.Op == "snapshot" {
 		return s.snapshot()
 	}
-	if req.Op == "status" {
+	if req.Op == "status" && (s.exit != nil || s.failure == nil) {
 		return response{ExitCode: s.exit}
 	}
 	if s.failure != nil {

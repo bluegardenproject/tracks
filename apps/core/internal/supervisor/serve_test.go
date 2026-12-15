@@ -15,6 +15,13 @@ import (
 	"time"
 )
 
+func TestStatusWithoutProcessState(t *testing.T) {
+	s := &session{failure: errors.New("wait failed"), closed: true}
+	if r := s.handle(request{Op: "status"}); r.Error != "wait failed" || r.ExitCode != nil {
+		t.Fatalf("failed wait reported as running: %+v", r)
+	}
+}
+
 func TestPrivateSocketLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
