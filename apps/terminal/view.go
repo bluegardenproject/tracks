@@ -308,7 +308,7 @@ func (m *model) terminal(p *page, x, w, h int) []string {
 	} else {
 		body = []string{"Attaching…"}
 	}
-	return widget.BorderTitledFrame(palette, title, body, w, h, theme.BorderFocus)
+	return widget.BorderTitledFrame(palette, title, body, w, h, theme.BorderDefault)
 }
 
 func (m *model) footer(p *page) {
