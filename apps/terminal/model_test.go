@@ -1,0 +1,188 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/bluegardenproject/tracks/packages/protocol"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func attached() *model {
+	s := protocol.Session{ID: "QX75SYB47L2476MYCQQA", State: "running"}
+	return &model{width: 128, height: 38, online: true, attached: true,
+		sessions: []protocol.Session{s}, active: s.ID, selected: s.ID,
+		screen: &protocol.Terminal{Cols: 92, Rows: 32, Screen: "界🙂\nsecond", CursorX: 4, CursorY: 0}}
+}
+
+func TestLayout(t *testing.T) {
+	for _, sz := range [][2]int{{128, 38}, {106, 26}, {96, 24}, {80, 24}, {60, 17}, {36, 10}, {20, 6}, {0, 0}} {
+		t.Run(fmt.Sprint(sz), func(t *testing.T) {
+			m := attached()
+			m.width, m.height = sz[0], sz[1]
+			for i := range 40 {
+				m.sessions = append(m.sessions, protocol.Session{ID: fmt.Sprintf("S-%d", i), State: "running"})
+			}
+			check := func() {
+				t.Helper()
+				view := m.View()
+				if m.width == 0 && view.Content == "" {
+					return
+				}
+				lines := strings.Split(view.Content, "\n")
+				if len(lines) > m.height {
+					t.Fatalf("%d rows in %d", len(lines), m.height)
+				}
+				for _, line := range lines {
+					if w := lipgloss.Width(line); w > m.width {
+						t.Fatalf("%d cols: %q", w, ansi.Strip(line))
+					}
+				}
+			}
+			check()
+			m.quick()
+			check()
+			m.open("")
+			m.move(100)
+			check()
+			if m.small() {
+				return
+			}
+			raw := ansi.Strip(m.View().Content)
+			if !strings.Contains(raw, "S-39") || !strings.Contains(raw, "Grand Central") {
+				t.Fatal(raw)
+			}
+			if strings.Contains(raw, "__________") != (m.headerHeight() == 6) {
+				t.Fatal("banner visibility")
+			}
+			p := m.draw()
+			if p.lines[m.height-4] != "" {
+				t.Fatal("reserved footer row used")
+			}
+			for _, b := range p.hits {
+				label := strings.TrimSpace(ansi.Strip(ansi.Cut(p.lines[b.y], b.x, b.x+b.w)))
+				if label == "" || b.x+b.w > m.width {
+					t.Errorf("%v is not visible", b)
+				}
+			}
+		})
+	}
+}
+
+func TestSidebarMouseAndPreference(t *testing.T) {
+	m := attached()
+	m.preferences = filepath.Join(t.TempDir(), "profile", "sidebar")
+	m.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 29, Y: 2})
+	m.mouse(tea.MouseMotionMsg{Button: tea.MouseLeft, X: 34, Y: 2})
+	m.mouse(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: 34, Y: 2})
+	restored := &model{width: 128, height: 38, preferences: m.preferences}
+	restored.readSidebar()
+	if restored.side() != 35 {
+		t.Fatalf("width %d after drag", restored.side())
+	}
+	restored.width = 80
+	if restored.side() != 0 {
+		t.Fatal("did not collapse automatically")
+	}
+	restored.act(action{name: "toggle"})
+	m.readSidebar()
+	m.width = 80
+	if m.side() != 35 {
+		t.Fatalf("explicit show on narrow screen: %d", m.side())
+	}
+	m.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 30, Y: 0})
+	if m.side() != 0 || m.active == "" {
+		t.Fatal("collapse detached a session or didn't hide navigation")
+	}
+}
+
+func TestInputOwnershipAndOrder(t *testing.T) {
+	m := attached()
+	m.busy = true
+	ctrlB := tea.KeyPressMsg{Mod: tea.ModCtrl, Code: 'b'}
+	key := func(k rune) { m.Update(tea.KeyPressMsg{Code: k, Text: string(k)}) }
+	m.Update(tea.BlurMsg{})
+	key('a')
+	m.Update(tea.PasteMsg{Content: "not focused"})
+	if m.View().Cursor != nil {
+		t.Fatal("cursor visible when blurred")
+	}
+	m.Update(tea.FocusMsg{})
+	if cur := m.View().Cursor; cur == nil || cur.X != 38 || cur.Y != 1 {
+		t.Fatalf("cursor %+v", cur)
+	}
+	m.Update(ctrlB)
+	key('q')
+	key('y')
+	m.Update(tea.PasteMsg{Content: "menu text"})
+	if m.menu == nil || m.View().Cursor != nil {
+		t.Fatal("menu didn't take focus")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	key('q')
+	m.Update(ctrlB)
+	m.Update(ctrlB)
+	m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt})
+	m.Update(tea.PasteMsg{Content: "hello 界"})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.Update(ctrlB)
+	key('d')
+	if m.active != "" || len(m.pending) != 3 {
+		t.Fatalf("queued: %+v", m.pending)
+	}
+	for i, want := range []string{"q\x02\x03\x1b[1;3D", "hello 界", "\r"} {
+		r := m.pending[i]
+		if r.Text != want || r.ID != m.selected || (r.Op == "paste") != (i == 1) {
+			t.Errorf("request %d: %+v", i, r)
+		}
+	}
+}
+
+func TestLostReplyAndStaleScreen(t *testing.T) {
+	m := attached()
+	now := time.Now()
+	m.send("input", "do not replay")
+	m.receive(result{req: protocol.Request{Op: "input"}, err: errors.New("offline")}, now)
+	m.send("input", "while offline")
+	if m.online || len(m.pending) != 0 || m.next(now) != nil {
+		t.Fatal("replaying after disconnect")
+	}
+	m.receive(result{req: protocol.Request{Op: "hello"}}, now)
+	m.send("input", "before fresh screen")
+	if len(m.pending) != 0 {
+		t.Fatal("input before attachment")
+	}
+	m.open("other")
+	m.receive(result{req: protocol.Request{Op: "attach", ID: m.selected + "old"},
+		Reply: protocol.Reply{Terminal: &protocol.Terminal{Screen: "stale"}}}, now)
+	if m.screen != nil || m.attached {
+		t.Fatal("attached a stale response")
+	}
+}
+
+func TestScrollAndAlternateScreen(t *testing.T) {
+	m := attached()
+	m.height = 10
+	m.screen.Scrollback = []string{"oldest", "older", "old"}
+	m.scrollBy(20)
+	v := m.View()
+	if v.Cursor != nil || !strings.Contains(ansi.Strip(v.Content), "oldest") {
+		t.Fatal("missing scrollback")
+	}
+	m.screen.Alternate = true
+	m.scrollBy(20)
+	if m.scroll != 0 || strings.Contains(ansi.Strip(m.View().Content), "oldest") {
+		t.Fatal("primary history on alternate screen")
+	}
+	m.screen.CursorHidden = true
+	if m.View().Cursor != nil {
+		t.Fatal("child hid cursor")
+	}
+}

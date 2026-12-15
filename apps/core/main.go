@@ -18,7 +18,7 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	preview.Main("tracks-core-v4", "Tracks Core preview", &cobra.Command{
+	preview.Main(&cobra.Command{Use: "tracks-core-v4", Short: "Tracks Core preview"}, &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the local Tracks API in the foreground",
 		Args:  cobra.NoArgs,

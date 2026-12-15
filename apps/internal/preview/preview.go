@@ -10,13 +10,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func Main(name, description string, commands ...*cobra.Command) {
-	root := &cobra.Command{
-		Use:          name,
-		Short:        description,
-		Version:      fmt.Sprintf("4.0.0-dev (API %d)", protocol.Version),
-		SilenceUsage: true,
-	}
+const Version = "4.0.0-dev"
+
+func Main(root *cobra.Command, commands ...*cobra.Command) {
+	root.Version = fmt.Sprintf("%s (API %d)", Version, protocol.Version)
+	root.SilenceUsage = true
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(commands...)
 	root.AddCommand(&cobra.Command{
