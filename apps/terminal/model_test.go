@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/cvt"
 	"charm.land/lipgloss/v2"
 	"github.com/bluegardenproject/tracks/packages/protocol"
 	"github.com/charmbracelet/x/ansi"
@@ -164,6 +165,44 @@ func TestLostReplyAndStaleScreen(t *testing.T) {
 		Reply: protocol.Reply{Terminal: &protocol.Terminal{Screen: "stale"}}}, now)
 	if m.screen != nil || m.attached {
 		t.Fatal("attached a stale response")
+	}
+}
+
+func TestLaunchOnlyOnce(t *testing.T) {
+	m := &model{launch: []string{"/bin/cat"}}
+	hello := result{req: protocol.Request{Op: "hello"}}
+	now := time.Now()
+	m.receive(hello, now)
+	if len(m.pending) != 1 || m.pending[0].Op != "start" || m.pending[0].Argv[0] != "/bin/cat" {
+		t.Fatalf("expected one launch, got %+v", m.pending)
+	}
+	m.receive(result{req: m.pending[0], err: errors.New("lost acknowledgement")}, now)
+	m.receive(hello, now)
+	if len(m.pending) != 0 || m.changing {
+		t.Fatal("replayed an unacknowledged launch")
+	}
+}
+
+func TestSessionSelection(t *testing.T) {
+	m := attached()
+	m.act(action{"open", m.active})
+	if !m.attached || m.screen == nil {
+		t.Fatal("selecting the open session cleared its screen")
+	}
+	m.open("")
+	p := m.draw()
+	line := p.lines[m.headerHeight()+3]
+	term := cvt.NewEmulator(m.width, 2)
+	defer term.Close()
+	if _, err := term.Write([]byte(line)); err != nil {
+		t.Fatal(err)
+	}
+	start := m.workspace() + 2
+	for x := start; x < m.width-2; x++ {
+		cell := term.CellAt(x, 0)
+		if cell == nil || cell.Style.Bg == nil || cell.Style.Bg != term.CellAt(start, 0).Style.Bg {
+			t.Fatalf("selection lost its background at column %d", x)
+		}
 	}
 }
 

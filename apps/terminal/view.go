@@ -231,15 +231,18 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 			if len(body) >= h-2 {
 				break
 			}
-			p.hits = append(p.hits, hit{x + 2, top + 1 + len(body), w - 4, action{"open", s.ID}})
+			y := top + 1 + len(body)
+			p.hits = append(p.hits, hit{x + 2, y, w - 4, action{"open", s.ID}})
 			label := "   " + s.ID
+			fill := lipgloss.NewStyle()
 			if s.ID == m.selected {
 				label = " › " + s.ID
+				fill = fill.Background(palette.Color(theme.TableBgSelected))
+			} else if p.hover(x+2, y, w-4) {
+				fill = fill.Background(palette.Color(theme.TableBgHighlight))
 			}
-			line := fg(theme.TableTextDefault, pad(widget.Cut(label, col-1), col)) + fg(statusColor(s), state(s))
-			if s.ID == m.selected || p.hover(x+2, top+1+len(body), w-4) {
-				line = lipgloss.NewStyle().Background(palette.Color(theme.TableBgSelected)).Render(pad(line, w-4))
-			}
+			line := fill.Foreground(palette.Color(theme.TableTextDefault)).Render(pad(widget.Cut(label, col-1), col)) +
+				fill.Foreground(palette.Color(statusColor(s))).Render(pad(state(s), w-4-col))
 			body = append(body, line)
 		}
 	}
