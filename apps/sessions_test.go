@@ -11,9 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -78,7 +76,8 @@ func testSessions(t *testing.T, binary string) {
 		if req.Version == 0 {
 			req.Version = protocol.Version
 		}
-		reply, err := exchange(socket, req)
+		var reply protocol.Reply
+		err := exchange(socket, req, &reply)
 		if err != nil || reply.Version != protocol.Version {
 			t.Fatalf("%s: %+v, %v", req.Op, reply, err)
 		}
@@ -138,17 +137,13 @@ func testSessions(t *testing.T, binary string) {
 		read -r more
 	`)
 	away := start(`
-		printf 'waiting %s' "$$"
+		printf waiting
 		while [ ! -f finish ]; do sleep 0.05; done
 		printf '\nfinished'
 		exit 23
 	`)
 	ready := strings.TrimSpace(attach(live, "ready ").Terminal.Screen)
-	waiting := strings.TrimSpace(attach(away, "waiting ").Terminal.Screen)
-	pid, err := strconv.Atoi(strings.TrimPrefix(waiting, "waiting "))
-	if err != nil || pid <= 1 {
-		t.Fatalf("invalid child: %q", waiting)
-	}
+	attach(away, "waiting")
 	if r := call(protocol.Request{Version: protocol.Version + 1, Op: "stop", ID: live}); !strings.Contains(r.Error, "incompatible") {
 		t.Fatalf("incompatible stop: %+v", r)
 	}
@@ -159,11 +154,20 @@ func testSessions(t *testing.T, binary string) {
 	if err := os.WriteFile(filepath.Join(home, "finish"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH); {
-		if time.Now().After(deadline) {
-			t.Fatal("child did not exit while Core was down")
+	// The supervisor publishes exit only after draining the final PTY output.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var status struct {
+			ExitCode *int `json:"exit_code"`
 		}
-		time.Sleep(10 * time.Millisecond)
+		if err := exchange(filepath.Join(state, away), protocol.Request{Op: "status"}, &status); err != nil {
+			t.Fatal(err)
+		}
+		if status.ExitCode != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("supervisor did not publish exit while Core was down")
+		}
 	}
 	core = startCore()
 	records := list()
@@ -225,24 +229,22 @@ func exited(s protocol.Session, code int) bool {
 	return s.State == "exited" && s.ExitCode != nil && *s.ExitCode == code
 }
 
-func exchange(path string, req protocol.Request) (protocol.Reply, error) {
-	var reply protocol.Reply
+func exchange(path string, req protocol.Request, reply any) error {
 	conn, err := net.DialTimeout("unix", path, time.Second)
 	if err != nil {
-		return reply, err
+		return err
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(8 * time.Second))
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return reply, err
+		return err
 	}
-	err = json.NewDecoder(conn).Decode(&reply)
-	return reply, err
+	return json.NewDecoder(conn).Decode(reply)
 }
 
 func retire(path string) error {
-	r, err := exchange(path, protocol.Request{Op: "stop"})
-	if err != nil {
+	var r protocol.Reply
+	if err := exchange(path, protocol.Request{Op: "stop"}, &r); err != nil {
 		return err
 	}
 	if r.Error != "" {
