@@ -173,17 +173,17 @@ func testTerminal(t *testing.T, bin string, interactive bool) {
 	core = startCore()
 	wait("Connected")
 	wait("original=" + pid)
-	term.Resize(80, 24)
-	if err := pty.Setsize(pt, &pty.Winsize{Cols: 80, Rows: 24}); err != nil {
+	term.Resize(90, 24)
+	if err := pty.Setsize(pt, &pty.Winsize{Cols: 90, Rows: 24}); err != nil {
 		t.Fatal(err)
 	}
-	wait("running · 76×18")
+	wait("running · 54×18")
 	send("\x1b[200~界\x1b[201~\r")
 	wait("resumed=" + pid + " 界")
-	wait("18 76")
+	wait("18 54")
 	send("i=1; while [ $i -le 35 ]; do echo output-$i; i=$((i+1)); done\r")
 	wait("output-35")
-	send("\x1b[<64;20;8M")
+	send("\x1b[<64;45;8M")
 	wait("Scrollback")
 	send("\x1b")
 	wait("output-35")

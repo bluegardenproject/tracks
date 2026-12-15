@@ -23,9 +23,9 @@ opens up between the logo and the shortcuts.
 ![Grand Central with the Tracks logo, Fast Tracks, global navigation, two decisions, six active items and the footer](grand-central.png)
 
 **Compact proposal, 80 × 24.** Keep the questions, their owners and the
-actions. Hide the banner, collapse navigation behind a visible button,
-drop the Latest column and combine the two creation actions under New.
-The work and its state are the same in both views.
+actions. Hide the banner, drop the Latest column and combine the two
+creation actions under New. The earlier mockup below hides navigation;
+the current preview keeps it visible at this size.
 
 ![Compact Grand Central showing the same decisions and work, with Navigation and Quick Access in the footer](grand-central-compact.png)
 
@@ -45,10 +45,10 @@ Pair colour with text or a symbol so status and focus remain legible.
 - **One level of work.** Each active Track or workflow run gets a name
   and one overall status marker. Don't list Side Tracks, Trains, retries
   or terminals as siblings. Completed work moves to Station history.
-- **Sidebar behaviour.** Visible on wide screens, including conversations:
-  it keeps lines readable. Allow manual toggling and drag resizing. On
-  narrow screens it can collapse automatically. Remember the preference
-  per client; a temporary resize shouldn't overwrite the user's choice.
+- **Sidebar behaviour.** Keep navigation visible whenever both panes fit,
+  including during conversations. Allow drag resizing and remember the
+  width per client. Keep the collapse feature dormant for now, without
+  arrows, shortcuts or a footer action.
 - **Quick Access (`Ctrl+B Q`).** Search work, participants and actions
   across Stations, including items hidden from the sidebar. Back returns
   to the previous view and focus. Don't add tabs for open Tracks or runs.

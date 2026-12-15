@@ -51,8 +51,17 @@ func pad(s string, w int) string {
 
 func (m *model) small() bool { return m.width < 36 || m.height < 10 }
 
+const minWidthWithSidebar = 60
+
+func (m *model) canToggleSidebar() bool {
+	return m.collapsibleSidebar && m.width >= minWidthWithSidebar
+}
+
 func (m *model) side() int {
-	if m.width < 60 || m.sidebar == "hide" || m.sidebar != "show" && m.width < 96 {
+	if m.width < minWidthWithSidebar {
+		return 0
+	}
+	if m.collapsibleSidebar && (m.sidebar == "hide" || m.sidebar != "show" && m.width < 96) {
 		return 0
 	}
 	w := m.sideWidth
@@ -134,7 +143,7 @@ func (m *model) draw() page {
 	} else {
 		main = m.terminal(&p, x, w, h)
 	}
-	if x == 0 && m.width >= 60 {
+	if x == 0 && m.canToggleSidebar() {
 		title := main[0]
 		main[0] = ansi.Cut(title, 0, 1) + p.button(1, top, "›", "toggle", widget.ButtonAccent) +
 			ansi.Cut(title, 3, w-2) + ansi.Cut(title, w-1, w)
@@ -231,7 +240,9 @@ func (m *model) navigation(p *page, top, h int) []string {
 		body = append(body, row(" "+marker+" "+label(s), s.ID == m.active, top+1+len(body)))
 	}
 	lines := widget.BorderTitledFrame(palette, "Navigation", body, w, h, theme.BorderDefault)
-	lines[0] = ansi.Cut(lines[0], 0, w-6) + p.button(w-6, top, "‹", "toggle", widget.ButtonAccent) + ansi.Cut(lines[0], w-3, w)
+	if m.canToggleSidebar() {
+		lines[0] = ansi.Cut(lines[0], 0, w-6) + p.button(w-6, top, "‹", "toggle", widget.ButtonAccent) + ansi.Cut(lines[0], w-3, w)
+	}
 	return lines
 }
 
@@ -337,7 +348,10 @@ func (m *model) footer(p *page) {
 	case m.attachError != "" && info == "":
 		info = m.attachError
 	case m.prefix:
-		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · s Sidebar · x End"
+		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · x End"
+		if m.canToggleSidebar() {
+			info += " · s Sidebar"
+		}
 	case m.menu != nil:
 		info = "↑↓ Choose · Enter Select · Esc Cancel"
 	case m.scroll > 0:
@@ -373,7 +387,7 @@ func (m *model) footer(p *page) {
 	if m.active != "" {
 		add(m.stopLabel(), "stop", widget.ButtonDanger)
 	}
-	if w >= 60 {
+	if m.canToggleSidebar() {
 		name := "Show sidebar"
 		if m.side() > 0 {
 			name = "Hide sidebar"

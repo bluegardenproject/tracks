@@ -76,13 +76,47 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+func TestSidebarCollapseHiddenByDefault(t *testing.T) {
+	m := attached()
+	m.sideWidth = 35
+	for _, tc := range []struct {
+		width int
+		mode  string
+	}{{128, "hide"}, {80, ""}} {
+		m.width, m.sidebar = tc.width, tc.mode
+		m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+		view := ansi.Strip(m.View().Content)
+		if !strings.Contains(view, "Navigation") || strings.Contains(view, "‹") || strings.Contains(strings.ToLower(view), "sidebar") {
+			t.Fatal(view)
+		}
+		for _, hit := range m.draw().hits {
+			if hit.name == "toggle" {
+				t.Fatal("hidden toggle still clickable")
+			}
+		}
+		m.key(tea.KeyPressMsg{Code: 's'})
+		if m.side() != 35 || m.sidebar != tc.mode {
+			t.Fatal("shortcut changed the sidebar or its saved preference")
+		}
+		m.quick()
+		if strings.Contains(ansi.Strip(m.View().Content), "Toggle sidebar") {
+			t.Fatal("sidebar toggle still in Quick Access")
+		}
+		m.open("")
+	}
+	m.width = 59
+	if m.side() != 0 {
+		t.Fatal("not enough room for navigation")
+	}
+}
+
 func TestSidebarMouseAndPreference(t *testing.T) {
 	m := attached()
 	m.preferences = filepath.Join(t.TempDir(), "profile", "sidebar")
 	m.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 29, Y: 2})
 	m.mouse(tea.MouseMotionMsg{Button: tea.MouseLeft, X: 34, Y: 2})
 	m.mouse(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: 34, Y: 2})
-	restored := &model{width: 128, height: 38, preferences: m.preferences}
+	restored := &model{width: 128, height: 38, preferences: m.preferences, collapsibleSidebar: true}
 	restored.readSidebar()
 	if restored.side() != 35 {
 		t.Fatalf("width %d after drag", restored.side())
@@ -96,6 +130,7 @@ func TestSidebarMouseAndPreference(t *testing.T) {
 		t.Fatal("missing expand button on Grand Central")
 	}
 	restored.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: 2, Y: top})
+	m.collapsibleSidebar = true
 	m.readSidebar()
 	m.width = 80
 	if m.side() != 35 {

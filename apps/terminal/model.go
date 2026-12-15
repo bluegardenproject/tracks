@@ -18,6 +18,7 @@ type model struct {
 	launch                          []string
 	width, height                   int
 	sidebar                         string
+	collapsibleSidebar              bool
 	sideWidth                       int
 	hoverX, hoverY, navScroll       int
 	drag, prefix, blurred           bool
@@ -141,7 +142,7 @@ func (m *model) act(a action) bool {
 	case "quit-confirmed":
 		return true
 	}
-	if m.changing {
+	if m.changing || a.name == "toggle" && !m.canToggleSidebar() {
 		return false
 	}
 	m.notice = ""
@@ -242,7 +243,9 @@ func (m *model) quick() {
 		add("New Track", "Ctrl+B t", "track", "")
 	}
 	add("New shell", "Ctrl+B n", "new", "")
-	add("Toggle sidebar", "Ctrl+B s", "toggle", "")
+	if m.canToggleSidebar() {
+		add("Toggle sidebar", "Ctrl+B s", "toggle", "")
+	}
 	if m.active != "" {
 		add(m.stopLabel(), "Ctrl+B x", "stop", "")
 	}
