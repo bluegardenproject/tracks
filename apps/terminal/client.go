@@ -19,55 +19,57 @@ type result struct {
 }
 
 func request(socket string, req protocol.Request) tea.Cmd {
+	return func() tea.Msg { return exchange(socket, req) }
+}
+
+func exchange(socket string, req protocol.Request) result {
 	req.Version = protocol.Version
-	return func() tea.Msg {
-		r := result{req: req}
-		buf, err := json.Marshal(req)
-		if err != nil {
-			r.Error = err.Error()
-			return r
-		}
-		if len(buf) > 64<<10 {
-			r.Error = "Request exceeds Core's 64 KiB limit"
-			return r
-		}
-		conn, err := net.DialTimeout("unix", socket, time.Second)
-		if err != nil {
-			r.err = err
-			return r
-		}
-		defer conn.Close()
-		conn.SetDeadline(time.Now().Add(10 * time.Second))
-		if req.Op == "create_track" || req.Op == "end_track" {
-			conn.SetDeadline(time.Now().Add(3 * time.Minute))
-		}
-		if _, r.err = conn.Write(append(buf, '\n')); r.err != nil {
-			return r
-		}
-		if r.err = json.NewDecoder(conn).Decode(&r.Reply); r.err != nil {
-			return r
-		}
-		switch {
-		case r.Version != protocol.Version:
-			r.err = fmt.Errorf("Core API %d incompatible with Terminal API %d", r.Version, protocol.Version)
-		case req.Op == "hello":
-			if r.Error != "" {
-				r.err = errors.New(r.Error)
-				return r
-			}
-			for _, op := range []string{"list", "attach", "input", "paste", "resize", "start", "stop"} {
-				if !slices.Contains(r.Capabilities, op) {
-					r.err = fmt.Errorf("Core lacks %s support", op)
-					break
-				}
-			}
-		case r.Error == "" && req.Op == "attach" && (r.Session == nil || r.Session.ID != req.ID || r.Terminal == nil):
-			r.err = errors.New("incomplete attachment from Core")
-		case r.Error == "" && (req.Op == "start" || req.Op == "create_track") && (r.Session == nil || r.Session.ID == ""):
-			r.err = errors.New("missing session ID from Core")
-		}
+	r := result{req: req}
+	buf, err := json.Marshal(req)
+	if err != nil {
+		r.Error = err.Error()
 		return r
 	}
+	if len(buf) > 64<<10 {
+		r.Error = "Request exceeds Core's 64 KiB limit"
+		return r
+	}
+	conn, err := net.DialTimeout("unix", socket, time.Second)
+	if err != nil {
+		r.err = err
+		return r
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	if req.Op == "create_track" || req.Op == "end_track" || req.Op == "shutdown" {
+		conn.SetDeadline(time.Now().Add(3 * time.Minute))
+	}
+	if _, r.err = conn.Write(append(buf, '\n')); r.err != nil {
+		return r
+	}
+	if r.err = json.NewDecoder(conn).Decode(&r.Reply); r.err != nil {
+		return r
+	}
+	switch {
+	case r.Version != protocol.Version:
+		r.err = fmt.Errorf("Core API %d incompatible with Terminal API %d", r.Version, protocol.Version)
+	case req.Op == "hello":
+		if r.Error != "" {
+			r.err = errors.New(r.Error)
+			return r
+		}
+		for _, op := range []string{"list", "attach", "input", "paste", "resize", "start", "stop"} {
+			if !slices.Contains(r.Capabilities, op) {
+				r.err = fmt.Errorf("Core lacks %s support", op)
+				break
+			}
+		}
+	case r.Error == "" && req.Op == "attach" && (r.Session == nil || r.Session.ID != req.ID || r.Terminal == nil):
+		r.err = errors.New("incomplete attachment from Core")
+	case r.Error == "" && (req.Op == "start" || req.Op == "create_track") && (r.Session == nil || r.Session.ID == ""):
+		r.err = errors.New("missing session ID from Core")
+	}
+	return r
 }
 
 type tick time.Time

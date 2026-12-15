@@ -15,7 +15,7 @@ import (
 func main() {
 	preview.Main(&cobra.Command{
 		Use:   "tracks-v4 [-- program [args...]]",
-		Short: "Open Grand Central or start a program on the local Tracks Core",
+		Short: "Open Grand Central or start a program, starting local Core if needed",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
 				return errors.New("use -- before the program to start")
@@ -35,11 +35,25 @@ func main() {
 			if !filepath.IsAbs(shell) {
 				shell = "/bin/sh"
 			}
+			if err := ensureCore(paths.Socket); err != nil {
+				return err
+			}
 			m := &model{socket: paths.Socket, cwd: dir, shell: shell, launch: args}
 			m.preferences = filepath.Join(paths.Config, "sidebar")
 			m.readSidebar()
 			_, err = tea.NewProgram(m, tea.WithContext(cmd.Context())).Run()
 			return err
+		},
+	}, &cobra.Command{
+		Use:   "stop-core",
+		Short: "Stop this profile's Core without ending its sessions",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			paths, err := profile.Resolve()
+			if err != nil {
+				return err
+			}
+			return stopCore(paths.Socket)
 		},
 	})
 }

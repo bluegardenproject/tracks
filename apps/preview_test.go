@@ -12,10 +12,17 @@ import (
 )
 
 func TestPreviewBinaries(t *testing.T) {
-	bin := t.TempDir()
-	build := exec.Command("make", "-C", "..", "build-v4", "V4_BIN_DIR="+bin)
+	bin := filepath.Join(t.TempDir(), "preview bin")
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(bin, "tracks"), "stable")
+	build := exec.Command("sh", "install.sh", bin)
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build previews: %v\n%s", err, out)
+		t.Fatalf("install previews: %v\n%s", err, out)
+	}
+	if read(t, filepath.Join(bin, "tracks")) != "stable" {
+		t.Fatal("preview installer changed v3")
 	}
 	home := t.TempDir()
 	for _, name := range []string{"tracks-core-v4", "tracks-v4"} {
@@ -40,6 +47,10 @@ func TestPreviewBinaries(t *testing.T) {
 				t.Errorf("unexpected version: %q", version)
 			}
 			paths := run("paths")
+			run("--help")
+			if name == "tracks-v4" {
+				run("stop-core")
+			}
 			for _, path := range []string{"/config/tracks-v4", "/state/tracks-v4", "/state/tracks-v4/core.sock"} {
 				if !strings.Contains(paths, home+path+"\n") {
 					t.Errorf("missing %s in %q", path, paths)
@@ -58,5 +69,8 @@ func TestPreviewBinaries(t *testing.T) {
 	})
 	t.Run("interactive", func(t *testing.T) {
 		testTerminal(t, bin, true)
+	})
+	t.Run("launcher", func(t *testing.T) {
+		testLauncher(t, bin)
 	})
 }

@@ -23,6 +23,16 @@ import (
 
 // Run holds the profile lock until the listener and all requests have drained.
 func Run(ctx context.Context, paths profile.Paths, ready io.Writer) error {
+	// A client may relaunch immediately on acknowledgement. Drain requests
+	// and release the database and profile lock before replying to shutdown.
+	var shutdownMu sync.Mutex
+	var shutdown []net.Conn
+	defer func() {
+		for _, conn := range shutdown {
+			_ = json.NewEncoder(conn).Encode(protocol.Reply{Version: protocol.Version})
+			conn.Close()
+		}
+	}()
 	lock, err := lockProfile(paths.State)
 	if err != nil {
 		return err
@@ -62,16 +72,22 @@ func Run(ctx context.Context, paths profile.Paths, ready io.Writer) error {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return nil
 			}
 			return err
 		}
 		clients.Go(func() {
-			defer conn.Close()
 			interrupt := context.AfterFunc(ctx, func() { conn.Close() })
 			defer interrupt()
-			service.serve(conn)
+			if service.serve(conn) {
+				shutdownMu.Lock()
+				shutdown = append(shutdown, conn)
+				shutdownMu.Unlock()
+				listener.Close()
+				return
+			}
+			conn.Close()
 		})
 	}
 }
@@ -101,7 +117,7 @@ func lockProfile(dir string) (*os.File, error) {
 	return lock, nil
 }
 
-func (c *service) serve(conn net.Conn) {
+func (c *service) serve(conn net.Conn) (shutdown bool) {
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
 	var req protocol.Request
 	var reply protocol.Reply
@@ -115,8 +131,12 @@ func (c *service) serve(conn net.Conn) {
 	reply.Version = protocol.Version
 	if err != nil {
 		reply.Error = err.Error()
+	} else if req.Op == "shutdown" {
+		conn.SetWriteDeadline(time.Now().Add(3 * time.Minute))
+		return true
 	}
 	_ = json.NewEncoder(conn).Encode(reply)
+	return false
 }
 
 func (c *service) call(req protocol.Request) (protocol.Reply, error) {
@@ -125,7 +145,9 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 	}
 	switch req.Op {
 	case "hello":
-		return protocol.Reply{Capabilities: []string{"start", "list", "attach", "input", "paste", "resize", "stop", "create_track", "end_track"}}, nil
+		return protocol.Reply{Capabilities: []string{"start", "list", "attach", "input", "paste", "resize", "stop", "create_track", "end_track", "shutdown"}}, nil
+	case "shutdown":
+		return protocol.Reply{}, nil
 	case "create_track":
 		return c.createTrack(req)
 	case "start":
