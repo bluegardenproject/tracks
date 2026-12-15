@@ -16,6 +16,10 @@ and Quick Access, and breakpoints are proposals.
 an answer. A review is ready to read and a test run is progressing on
 its own. Only the decisions belong in **Needs attention**.
 
+Align **Fast Tracks** with the right edge of the work area. While the
+logo is visible, cap the frame's width (64 columns here) so extra space
+opens up between the logo and the shortcuts.
+
 ![Grand Central with the Tracks logo, Fast Tracks, global navigation, two decisions, six active items and the footer](grand-central.png)
 
 **Compact proposal, 80 × 24.** Keep the questions, their owners and the
@@ -47,7 +51,20 @@ Pair colour with text or a symbol so status and focus remain legible.
   per client; a temporary resize shouldn't overwrite the user's choice.
 - **Quick Access (`Ctrl+B Q`).** Search work, participants and actions
   across Stations, including items hidden from the sidebar. Back returns
-  to the previous view and focus. Start without a tab bar.
+  to the previous view and focus. Don't add tabs for open Tracks or runs.
+
+## Settings
+
+Open Settings from the sidebar. Keep [v3's horizontal tabs](../../internal/ui/tracksview/tabs.go)
+inside this page so users can switch between configuration areas by
+mouse or keyboard. For example:
+
+```text
+General   [ Repositories ]   Engines   Plugins   Proxy
+```
+
+Use Repositories to add and configure repos, and Engines to manage
+agent CLIs. The settings tabs stay local to this page.
 
 ## Inside a Track or run
 
