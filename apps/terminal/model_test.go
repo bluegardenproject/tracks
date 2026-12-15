@@ -157,6 +157,64 @@ func TestInputOwnershipAndOrder(t *testing.T) {
 	}
 }
 
+func TestQuitOnlyThroughQuickAccess(t *testing.T) {
+	m := attached()
+	click := func(text string) bool {
+		t.Helper()
+		for y, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+			if before, _, ok := strings.Cut(line, text); ok {
+				return m.mouse(tea.MouseClickMsg{Button: tea.MouseLeft, X: lipgloss.Width(before), Y: y})
+			}
+		}
+		t.Fatalf("missing %q", text)
+		return false
+	}
+	confirm := func() {
+		t.Helper()
+		if click("Quick Access") || click("Quit Terminal…") || !strings.Contains(ansi.Strip(m.View().Content), "Quit Terminal?") {
+			t.Fatal("expected confirmation before quitting")
+		}
+	}
+	if strings.Contains(ansi.Strip(m.View().Content), "Quit") {
+		t.Fatal("quit outside Quick Access")
+	}
+	confirm()
+	if m.key(tea.KeyPressMsg{Code: tea.KeyEnter}) || m.menu != nil || !m.attached {
+		t.Fatal("Enter should default to Cancel and keep the session attached")
+	}
+	confirm()
+	if m.key(tea.KeyPressMsg{Code: tea.KeyEsc}) || m.menu != nil {
+		t.Fatal("Escape should dismiss confirmation")
+	}
+	confirm()
+	if !click("Sessions keep running") || len(m.pending) != 0 {
+		t.Fatal("confirmed quit should exit only Terminal")
+	}
+}
+
+func TestNoDirectQuitShortcuts(t *testing.T) {
+	m := attached()
+	m.open("")
+	for _, width := range []int{128, 28} {
+		m.width = width
+		for _, key := range []tea.KeyPressMsg{
+			{Code: 'q'}, {Code: 'c', Mod: tea.ModCtrl}, {Code: 'b', Mod: tea.ModCtrl}, {Code: 'z'},
+		} {
+			if m.key(key) || m.menu != nil {
+				t.Fatalf("%s bypassed Quick Access", key.String())
+			}
+		}
+	}
+	for _, code := range []rune{'/', tea.KeyEnter, tea.KeyDown} {
+		if m.key(tea.KeyPressMsg{Code: code}) {
+			t.Fatal("quit before confirmation on small screen")
+		}
+	}
+	if !m.key(tea.KeyPressMsg{Code: tea.KeyEnter}) {
+		t.Fatal("cannot quit through Quick Access on small screen")
+	}
+}
+
 func TestLostReplyAndStaleScreen(t *testing.T) {
 	m := attached()
 	now := time.Now()

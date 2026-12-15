@@ -12,12 +12,16 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 	if m.blurred {
 		return false
 	}
-	if m.small() {
-		return key == "q" || key == "ctrl+c"
-	}
 	if m.menu != nil {
 		m.menuBox()
 		return m.choose(m.menu.Key(key))
+	}
+	if m.small() {
+		if m.width >= 20 && m.height >= 4 && (key == "/" || m.prefix && (key == "q" || key == "Q")) {
+			return m.act(action{name: "quick"})
+		}
+		m.prefix = key == "ctrl+b"
+		return false
 	}
 	if m.prefix {
 		m.prefix = false
@@ -36,8 +40,6 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 			return m.act(action{name: "track"})
 		case "x":
 			return m.act(action{name: "stop"})
-		case "z":
-			return true
 		case "up", "down":
 			if m.active != "" {
 				if key == "up" {
@@ -72,8 +74,6 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		return false
 	}
 	switch key {
-	case "q", "ctrl+c":
-		return true
 	case "n":
 		return m.act(action{name: "new"})
 	case "t":
@@ -178,7 +178,7 @@ func (m *model) scrollBy(delta int) {
 }
 
 func (m *model) mouse(msg tea.MouseMsg) bool {
-	if m.small() || m.blurred {
+	if m.small() && m.menu == nil || m.blurred {
 		return false
 	}
 	e := msg.Mouse()

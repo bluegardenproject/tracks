@@ -69,7 +69,7 @@ func testLauncher(t *testing.T, bin string) {
 					t.Fatalf("expected %q in %s", text, screen)
 				}
 			}
-			if _, err := io.WriteString(pt, "\x02z"); err != nil {
+			if _, err := io.WriteString(pt, "\x02qquit\r\x1b[B\r"); err != nil {
 				t.Fatal(err)
 			}
 			if err := cmd.Wait(); err != nil {
