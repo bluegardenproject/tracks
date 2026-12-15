@@ -20,7 +20,7 @@ import (
 
 // Exercise the actual terminal application through a second PTY. Inspect
 // what a terminal displays, not fragments of Bubble Tea's differential output.
-func testTerminal(t *testing.T, bin string) {
+func testTerminal(t *testing.T, bin string, interactive bool) {
 	home, err := os.MkdirTemp("/tmp", "terminal-")
 	if err != nil {
 		t.Fatal(err)
@@ -30,10 +30,17 @@ func testTerminal(t *testing.T, bin string) {
 	defer cancel()
 	state := filepath.Join(home, "state", "tracks-v4")
 	socket := filepath.Join(state, "core.sock")
+	dir := home
+	if interactive {
+		dir = setupAgent(t, home)
+	}
 	command := func(name string, args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, filepath.Join(bin, name), args...)
-		cmd.Dir = home
+		cmd.Dir = dir
 		cmd.Env = []string{"PATH=/bin:/usr/bin", "SHELL=/bin/sh", "TERM=xterm-256color", "HOME=" + home, "XDG_CONFIG_HOME=" + home + "/config", "XDG_STATE_HOME=" + home + "/state"}
+		if interactive {
+			cmd.Env = append(cmd.Env, "PATH="+home+"/bin:/bin:/usr/bin", "TRACKS_ID=old", "GIT_DIR=/missing", "TMUX=old")
+		}
 		return cmd
 	}
 	startCore := func() *exec.Cmd {
@@ -103,6 +110,31 @@ func testTerminal(t *testing.T, bin string) {
 	}
 	wait("Connected")
 	wait("No sessions yet")
+	if interactive {
+		exerciseTrack(t, home, dir, socket, send, wait, func() {
+			if err := core.Process.Kill(); err != nil {
+				t.Fatal(err)
+			}
+			core.Wait()
+			wait("Reconnecting")
+			write(t, filepath.Join(home, "continue"), "")
+			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(home, "done")); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("agent stalled during downtime")
+				}
+			}
+			core = startCore()
+			wait("Connected")
+		})
+		send("q")
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	send("\x1b[<0;119;2M\x1b[<0;119;2m")
 	wait("running · 92×32")
 	send("stty -echo; printf 'original=%s\\n' $$; read -r value; printf 'resumed=%s %s\\n' $$ \"$value\"; stty size\r")

@@ -107,6 +107,9 @@ func (c *service) serve(conn net.Conn) {
 	var reply protocol.Reply
 	err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req)
 	if err == nil {
+		if req.Op == "create_track" || req.Op == "end_track" {
+			conn.SetWriteDeadline(time.Now().Add(3 * time.Minute))
+		}
 		reply, err = c.call(req)
 	}
 	reply.Version = protocol.Version
@@ -122,12 +125,14 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 	}
 	switch req.Op {
 	case "hello":
-		return protocol.Reply{Capabilities: []string{"start", "list", "attach", "input", "paste", "resize", "stop"}}, nil
+		return protocol.Reply{Capabilities: []string{"start", "list", "attach", "input", "paste", "resize", "stop", "create_track", "end_track"}}, nil
+	case "create_track":
+		return c.createTrack(req)
 	case "start":
 		return c.start(req)
 	case "list":
 		return c.list()
-	case "attach", "input", "paste", "resize", "stop":
+	case "attach", "input", "paste", "resize", "stop", "end_track":
 		return c.visit(req)
 	default:
 		return protocol.Reply{}, fmt.Errorf("unknown operation %q", req.Op)

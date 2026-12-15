@@ -1,0 +1,198 @@
+package apps_test
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/bluegardenproject/tracks/packages/protocol"
+)
+
+func write(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(data))
+}
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "user.name=Test", "-c", "user.email=test@example.org"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + dir, "PATH=/bin:/usr/bin", "GIT_CONFIG_NOSYSTEM=1"}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %s, %v", args, out, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func setupAgent(t *testing.T, home string) string {
+	for _, sub := range []string{"bin", "state/tracks", "source repo"} {
+		if err := os.MkdirAll(filepath.Join(home, sub), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, home+"/state/tracks/tracks.db", "unchanged")
+	repo := home + "/source repo"
+	git(t, repo, "init", "-q")
+	write(t, repo+"/source", "original")
+	write(t, repo+"/.gitignore", "ignored\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-qm", "base")
+	write(t, repo+"/source", "local edits")
+	write(t, repo+"/.git/hooks/post-checkout", "#!/bin/sh\ntouch \"$HOME/hook-ran\"\n")
+	write(t, home+"/bin/claude", `#!/bin/sh
+set -eu
+test $# -eq 0
+test -z "${TRACKS_ID-}${GIT_DIR-}${TMUX-}"
+test "$(cat source)" = original
+stty -echo
+echo "$$" >> "$HOME/launches"
+pwd -P > "$HOME/cwd"
+echo "Agent ready $$"
+read -r line
+echo "$line" >> "$HOME/requests"
+echo "Working on $line"
+while [ ! -f "$HOME/continue" ]; do sleep 0.05; done
+echo "Finished $line while away"
+touch "$HOME/done"
+while read -r line; do echo "Reply from $$: $line"; done
+`)
+	write(t, home+"/bin/agent", "#!/bin/sh\nexit 19\n")
+	return repo
+}
+
+func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), wait func(string) string, restart func()) {
+	call := func(req protocol.Request) protocol.Reply {
+		t.Helper()
+		req.Version = protocol.Version
+		var r protocol.Reply
+		if err := exchange(socket, req, &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	one := func() protocol.Session {
+		t.Helper()
+		r := call(protocol.Request{Op: "list"})
+		if r.Error != "" || len(r.Sessions) != 1 || r.Sessions[0].Track == nil {
+			t.Fatalf("expected one Track: %+v", r)
+		}
+		return r.Sessions[0]
+	}
+	send("\x1b[<0;119;3M\x1b[<0;119;3m")
+	wait("Create Track")
+	send("Release notes\r")
+	wait("Agent ready")
+	pid := read(t, home+"/launches")
+	wait("Agent ready " + pid)
+	s := one()
+	tr := s.Track
+	if tr.ID == "" || tr.ID == s.ID || tr.Name != "Release notes" || tr.Engine != "claude" || tr.Base != git(t, repo, "rev-parse", "HEAD") {
+		t.Fatalf("unexpected identity: %+v", tr)
+	}
+	real, err := filepath.EvalSymlinks(tr.Dir)
+	if err != nil || read(t, home+"/cwd") != real || git(t, tr.Dir, "branch", "--show-current") != tr.Branch {
+		t.Fatalf("incorrect worktree: %+v, %v", tr, err)
+	}
+	if r := call(protocol.Request{Op: "stop", ID: s.ID}); r.Error == "" {
+		t.Fatal("generic stop bypassed Track cleanup")
+	}
+	send("feature\r")
+	wait("Working on feature")
+	send("\x02d")
+	wait("Grand Central · 1")
+	restart()
+	if got := one(); got.ID != s.ID || *got.Track != *tr || got.State != "running" {
+		t.Fatalf("identity changed: %+v %+v", got, got.Track)
+	}
+	send("\r")
+	wait("Finished feature while away")
+	if read(t, home+"/launches") != pid || read(t, home+"/requests") != "feature" {
+		t.Fatal("duplicated agent or request")
+	}
+	git(t, tr.Dir, "switch", "--detach")
+	if r := call(protocol.Request{Op: "end_track", ID: s.ID}); !strings.Contains(r.Error, "restore the Track branch") {
+		t.Fatalf("detached checkout: %+v", r)
+	}
+	git(t, tr.Dir, "switch", tr.Branch)
+	git(t, tr.Dir, "update-index", "--assume-unchanged", "source")
+	write(t, tr.Dir+"/source", "hidden change")
+	if r := call(protocol.Request{Op: "end_track", ID: s.ID}); !strings.Contains(r.Error, "assume-unchanged") {
+		t.Fatalf("hidden change: %+v", r)
+	}
+	git(t, tr.Dir, "update-index", "--no-assume-unchanged", "source")
+	write(t, tr.Dir+"/source", "original")
+	end := func() {
+		send("\x02x")
+		wait("Stop agent and remove clean worktree")
+		send("\x1b[B\r")
+	}
+	for _, file := range []string{"ignored", "untracked", "source"} {
+		write(t, filepath.Join(tr.Dir, file), "keep me")
+		end()
+		wait("save or move changes")
+		if read(t, filepath.Join(tr.Dir, file)) != "keep me" || one().State != "running" {
+			t.Fatal("unsafe cleanup")
+		}
+		send(file + "\r")
+		wait("Reply from " + pid + ": " + file)
+		if file != "source" {
+			if err := os.Remove(filepath.Join(tr.Dir, file)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	git(t, tr.Dir, "commit", "-qam", "work")
+	end()
+	wait("Kept branch " + tr.Branch)
+	wait("No sessions yet")
+	if _, err := os.Stat(tr.Dir); !errors.Is(err, os.ErrNotExist) || git(t, repo, "show", tr.Branch+":source") != "keep me" {
+		t.Fatal("lost commit or left worktree")
+	}
+	if read(t, repo+"/source") != "local edits" || read(t, home+"/state/tracks/tracks.db") != "unchanged" {
+		t.Fatal("modified source or v3")
+	}
+	if _, err := os.Stat(home + "/hook-ran"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("checkout ran a source hook")
+	}
+
+	send("t")
+	wait("Create Track")
+	send("\t\t\x1b[C\r")
+	wait("exited (19)")
+	cursor := one().Track
+	if cursor.Engine != "cursor" {
+		t.Fatal("wrong engine")
+	}
+	end()
+	wait("No sessions yet")
+	if strings.Contains(git(t, repo, "branch", "--list"), cursor.Branch) {
+		t.Fatal("left unmodified branch")
+	}
+	write(t, home+"/bin/claude", "#!/missing/interpreter\n")
+	for _, engine := range []string{"claude", "unknown"} {
+		r := call(protocol.Request{Op: "create_track", Engine: engine, Dir: repo})
+		if r.Error == "" {
+			t.Fatalf("unexpected launch: %+v", r)
+		}
+	}
+	if r := call(protocol.Request{Op: "list"}); r.Error != "" || len(r.Sessions) != 0 ||
+		strings.Count(git(t, repo, "worktree", "list", "--porcelain"), "worktree ") != 1 ||
+		strings.Count(git(t, repo, "branch", "--list"), "tracks-preview/") != 1 {
+		t.Fatal("failed start left resources")
+	}
+}

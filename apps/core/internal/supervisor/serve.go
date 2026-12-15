@@ -86,10 +86,10 @@ func (s *session) visit(conn net.Conn) bool {
 	stopped := false
 	if err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req); err != nil {
 		reply.Error = err.Error()
-	} else if req.Op == "stop" {
+	} else if req.Op == "stop" || req.Op == "finish" {
 		s.stop()
 		reply = s.handle(request{Op: "status"})
-		stopped = true
+		stopped = req.Op == "stop"
 	} else {
 		reply = s.handle(req)
 	}

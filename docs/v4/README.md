@@ -131,7 +131,8 @@ HOME="$demo" XDG_CONFIG_HOME="$demo/config" XDG_STATE_HOME="$demo/state" \
   "$preview/tracks-v4"
 ```
 
-Grand Central lists real Core sessions by ID and process state. Click
+Grand Central lists [Tracks](#interactive-tracks) by name and plain
+sessions by ID, with their process state. Click
 **New shell** or press `n` to start `$SHELL` (fallback `/bin/sh`). To
 start a specific program instead, append `-- /bin/cat` or another
 argument vector to the command above. Core runs the program with its
@@ -139,6 +140,8 @@ environment and the client's working directory.
 
 | Action | Keyboard | Mouse |
 |---|---|---|
+| Start an agent in a worktree | `t` on Grand Central, or `Ctrl+B` then `t` | New Track |
+| End a Track | `Ctrl+B` then `x`, choose the second option and press Enter | End Track, then confirm |
 | Open a session | ↑/↓ then Enter on Grand Central | Click its row |
 | Search sessions and actions | `Ctrl+B` then `q` | Quick Access |
 | Return to Grand Central | `Ctrl+B` then `d` | Home |
@@ -158,15 +161,67 @@ and remembers manual changes in the preview config directory.
 Try `echo $$` in a new shell, restart **Core only** and run it again
 after Terminal reconnects. The PID should match. Input is disabled while
 disconnected. Check the session before retrying an interrupted action:
-Terminal cannot tell if Core received it. Use **Stop** to clean up each
-session, even after exit.
+Terminal cannot tell if Core received it. Use **Stop** or **End Track**
+to clean up each session, even after exit.
 
 This first client polls snapshots, supports one visible PTY at a time
 and sends standard xterm keys. Application-specific keyboard modes,
 multi-client input ownership and split panes aren't covered yet. Stations,
-workflows, decisions, agent integration and host metrics need more than
+workflows, decisions, agent activity and host metrics need more than
 the session API. Test the two binaries together with
 `GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/terminal ./apps`.
+
+## Interactive Tracks
+
+Start Core with the chosen CLI on its `PATH`. In Terminal, open **New
+Track**, optionally name it, enter an absolute path in a trusted local
+Git checkout and choose Claude Code (`claude`) or Cursor (`agent`, with
+`cursor-agent` as fallback). Use Tab to move, arrows to change agent and
+Enter to create. Type the first prompt directly into the agent.
+
+Core uses the local `HEAD` commit, not uncommitted changes. It creates
+`tracks-preview/<track ID>` and a linked worktree under the preview
+state directory. No fetch or push. Core disables Git hooks for its own
+Git operations. A worktree shares the repository's Git objects, refs and
+configuration: **not a sandbox**. Use a throwaway clone for experiments.
+Agents inherit Core's environment minus `TRACKS_*`, `GIT_*` and some
+parent terminal markers. Use a separate home and XDG roots as above;
+the preview does not install hooks, generate agent files, bypass trust
+dialogs or change provider permissions.
+
+The API adds two capabilities. Both are optional for plain sessions.
+
+```sh
+call '{"version":1,"op":"create_track","dir":"/absolute/path/to/repo","engine":"claude","name":"Release notes"}'
+# Set id to session.id, not session.track.id.
+visit '"op":"end_track"'
+```
+
+`list` and `attach` include `session.track` with the Track ID, name,
+engine, source repo, base commit, branch and worktree path. Quit Terminal
+or restart Core and open the named row to resume the **live process**.
+Status is process state, not agent progress. There is no provider-level
+resume after exit, prompt replay, hook integration, or support for zero
+or multiple repositories yet. If startup was interrupted, check `list`
+and inspect the recorded directory before retrying. An unreachable
+supervisor without a confirmed exit requires manual investigation.
+
+**End Track** checks the worktree before stopping the agent and again
+before non-forced removal. Save changes and move untracked or ignored
+files out first. Restore the Track branch if you switched away. A failed
+check leaves the worktree available; retry after resolving it. Don't
+edit the worktree concurrently with removal. A branch with new commits
+is kept locally (`kept_branch`); an unchanged, unused branch is removed.
+The session-only `stop` operation refuses Tracks.
+
+`GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/interactive ./apps`
+drives Terminal and Core with real Git and deterministic CLI stand-ins.
+It checks output while disconnected, one process and one request across
+Core restart, safe cleanup, failed launch and preservation of local edits.
+Manual macOS startup checks reached Claude Code 2.1.347's theme chooser
+and Cursor Agent 2026.12.14-b001b4d's login prompt in isolated profiles.
+Authenticated conversations and provider-specific approval flows remain
+unverified.
 
 ## PTY proof
 

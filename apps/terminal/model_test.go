@@ -183,6 +183,37 @@ func TestLaunchOnlyOnce(t *testing.T) {
 	}
 }
 
+func TestTrackFormOwnsInput(t *testing.T) {
+	m := attached()
+	m.width, m.height, m.busy = 36, 10, true
+	m.cwd = "/repo with spaces"
+	m.act(action{name: "track"})
+	if m.form != nil {
+		t.Fatal("offered Track creation on a session-only Core")
+	}
+	m.tracks = true
+	m.act(action{name: "track"})
+	m.Update(tea.PasteMsg{Content: "Feature"})
+	view := m.View()
+	if view.Cursor != nil || !strings.Contains(ansi.Strip(view.Content), "Feature") || lipgloss.Width(view.Content) > 36 {
+		t.Fatalf("narrow form: %s", view.Content)
+	}
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 22, Y: 3})
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 15, Y: 4})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if len(m.pending) != 1 {
+		t.Fatalf("queued: %+v", m.pending)
+	}
+	req := m.pending[0]
+	if req.Op != "create_track" || req.Engine != "cursor" || req.Name != "Feature" || req.Dir != m.cwd {
+		t.Fatalf("creation: %+v", req)
+	}
+	m.receive(result{req: req, err: errors.New("lost reply")}, time.Now())
+	if m.form != nil || len(m.pending) != 0 || m.changing || !strings.Contains(m.notice, "uncertain") {
+		t.Fatal("creation offered again after unknown delivery")
+	}
+}
+
 func TestSessionSelection(t *testing.T) {
 	m := attached()
 	m.act(action{"open", m.active})

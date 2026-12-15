@@ -18,7 +18,7 @@ import (
 // Launch starts a new session leader, not a child of Core's controlling
 // terminal. Bind before spawning so even a restart during startup can reach
 // the new owner. Keep the record if the launch outcome is uncertain.
-func Launch(path string, argv []string, dir string) (keep bool, err error) {
+func Launch(path string, argv []string, dir string, env []string) (keep bool, err error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return false, err
@@ -41,6 +41,7 @@ func Launch(path string, argv []string, dir string) (keep bool, err error) {
 	defer w.Close()
 	child := exec.Command(exe, append([]string{"host-session", "--"}, argv...)...)
 	child.Dir = dir
+	child.Env = env
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	child.ExtraFiles = []*os.File{socket, w}
 	if err := child.Start(); err != nil {
