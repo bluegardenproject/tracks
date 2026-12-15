@@ -24,7 +24,7 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		switch key {
 		case "ctrl+b":
 			m.send("input", "\x02")
-		case "q":
+		case "q", "Q":
 			return m.act(action{name: "quick"})
 		case "s":
 			return m.act(action{name: "toggle"})

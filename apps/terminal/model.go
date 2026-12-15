@@ -130,7 +130,7 @@ func (m *model) act(a action) bool {
 	case "home":
 		m.open("")
 	case "open":
-		if m.index(a.id) >= 0 {
+		if a.id != m.active && m.index(a.id) >= 0 {
 			m.open(a.id)
 		}
 	case "new":
