@@ -1,0 +1,135 @@
+// Package core serves the headless local Tracks API. Core owns the registry;
+// supervisors, not the listener or its clients, own the running programs.
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/bluegardenproject/tracks/apps/core/internal/store"
+	"github.com/bluegardenproject/tracks/apps/internal/profile"
+	"github.com/bluegardenproject/tracks/packages/protocol"
+	"golang.org/x/sys/unix"
+)
+
+// Run holds the profile lock until the listener and all requests have drained.
+func Run(ctx context.Context, paths profile.Paths, ready io.Writer) error {
+	lock, err := lockProfile(paths.State)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	db, err := store.Open(filepath.Join(paths.State, "core.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	service, err := recoverSessions(paths.State, db)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Lstat(paths.Socket); err == nil {
+		if info.Mode()&os.ModeSocket == 0 {
+			return fmt.Errorf("refusing to replace non-socket %s", paths.Socket)
+		}
+		if err := os.Remove(paths.Socket); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	listener, err := net.Listen("unix", paths.Socket)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if _, err := fmt.Fprintln(ready, paths.Socket); err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stop()
+	var clients sync.WaitGroup
+	defer clients.Wait()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		clients.Go(func() {
+			defer conn.Close()
+			interrupt := context.AfterFunc(ctx, func() { conn.Close() })
+			defer interrupt()
+			service.serve(conn)
+		})
+	}
+}
+
+func lockProfile(dir string) (*os.File, error) {
+	if len(dir)+1+idSize >= len(unix.RawSockaddrUnix{}.Path) {
+		return nil, errors.New("state path too long for session sockets; use a shorter XDG_STATE_HOME")
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 || int(info.Sys().(*syscall.Stat_t).Uid) != os.Geteuid() {
+		return nil, fmt.Errorf("expected a private state directory owned by this user: %s", dir)
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, "core.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, fmt.Errorf("cannot lock profile (is Core already running?): %w", err)
+	}
+	return lock, nil
+}
+
+func (c *service) serve(conn net.Conn) {
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	var req protocol.Request
+	var reply protocol.Reply
+	err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req)
+	if err == nil {
+		reply, err = c.call(req)
+	}
+	reply.Version = protocol.Version
+	if err != nil {
+		reply.Error = err.Error()
+	}
+	_ = json.NewEncoder(conn).Encode(reply)
+}
+
+func (c *service) call(req protocol.Request) (protocol.Reply, error) {
+	if req.Version != protocol.Version {
+		return protocol.Reply{}, fmt.Errorf("incompatible API version %d; Core supports %d", req.Version, protocol.Version)
+	}
+	switch req.Op {
+	case "hello":
+		return protocol.Reply{Capabilities: []string{"start", "list", "attach", "input", "paste", "resize", "stop"}}, nil
+	case "start":
+		return c.start(req)
+	case "list":
+		return c.list()
+	case "attach", "input", "paste", "resize", "stop":
+		return c.visit(req)
+	default:
+		return protocol.Reply{}, fmt.Errorf("unknown operation %q", req.Op)
+	}
+}
