@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/bluegardenproject/tracks/packages/protocol"
 	"github.com/creack/pty"
 )
 
@@ -41,6 +42,10 @@ func Run(ctx context.Context, ready io.Writer, cmd *exec.Cmd) error {
 	if _, err := fmt.Fprintln(ready, path); err != nil {
 		return err
 	}
+	return s.serve(ctx, listener)
+}
+
+func (s *session) serve(ctx context.Context, listener net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
 	defer stop()
 	for {
@@ -52,9 +57,12 @@ func Run(ctx context.Context, ready io.Writer, cmd *exec.Cmd) error {
 			return err
 		}
 		interrupt := context.AfterFunc(ctx, func() { conn.Close() })
-		s.visit(conn)
+		stopped := s.visit(conn)
 		interrupt()
 		conn.Close()
+		if stopped {
+			return nil
+		}
 	}
 }
 
@@ -66,29 +74,28 @@ type request struct {
 }
 
 type response struct {
-	Error        string   `json:"error,omitempty"`
-	Screen       string   `json:"screen,omitempty"`
-	Scrollback   []string `json:"scrollback,omitempty"`
-	Cols         int      `json:"cols,omitempty"`
-	Rows         int      `json:"rows,omitempty"`
-	CursorX      int      `json:"cursor_x"`
-	CursorY      int      `json:"cursor_y"`
-	CursorHidden bool     `json:"cursor_hidden"`
-	Alternate    bool     `json:"alternate"`
-	ExitCode     *int     `json:"exit_code,omitempty"`
+	protocol.Terminal
+	Error    string `json:"error,omitempty"`
+	ExitCode *int   `json:"exit_code,omitempty"`
 }
 
-func (s *session) visit(conn net.Conn) {
+func (s *session) visit(conn net.Conn) bool {
 	conn.SetDeadline(time.Now().Add(3 * time.Second))
 	var req request
 	var reply response
+	stopped := false
 	if err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req); err != nil {
 		reply.Error = err.Error()
+	} else if req.Op == "stop" {
+		s.stop()
+		reply = s.handle(request{Op: "status"})
+		stopped = true
 	} else {
 		reply = s.handle(req)
 	}
 	// A slow viewer must never hold the emulator lock.
 	_ = json.NewEncoder(conn).Encode(reply)
+	return stopped
 }
 
 func (s *session) handle(req request) response {
@@ -107,6 +114,9 @@ func (s *session) handle(req request) response {
 	defer s.mu.Unlock()
 	if req.Op == "snapshot" {
 		return s.snapshot()
+	}
+	if req.Op == "status" {
+		return response{ExitCode: s.exit}
 	}
 	if s.failure != nil {
 		return response{Error: s.failure.Error()}
@@ -133,11 +143,11 @@ func (s *session) handle(req request) response {
 func (s *session) snapshot() response {
 	t := s.term
 	cursor := t.CursorPosition()
-	r := response{
+	r := response{ExitCode: s.exit, Terminal: protocol.Terminal{
 		Screen: t.Render(), Cols: t.Width(), Rows: t.Height(),
 		CursorX: cursor.X, CursorY: cursor.Y, CursorHidden: t.CursorHidden(),
-		Alternate: t.IsAltScreen(), ExitCode: s.exit,
-	}
+		Alternate: t.IsAltScreen(),
+	}}
 	if s.failure != nil {
 		r.Error = s.failure.Error()
 	}

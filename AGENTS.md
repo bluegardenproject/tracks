@@ -12,8 +12,10 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
   Report evidence for the current revision; the Main Track verifies acceptance and integration.
 - `apps/internal/preview/` provides common diagnostics. Resolve preview paths through
   `apps/internal/profile/`, never v3's `internal/platform/`. Don't write to v3's state or agent files.
-- `apps/core/internal/supervisor/` owns one PTY, child and emulated screen for the local
-  execution proof. Its temporary socket protocol is private, not the Core API.
+- `apps/core/internal/core/` serves the local API and reconciles sessions on restart.
+  `apps/core/internal/store/` owns the preview's `core.db` and its separate `migrations/`.
+- `apps/core/internal/supervisor/` owns one PTY, child and emulated screen outside Core's
+  process. Its socket protocol is private, not the Core API.
 - `make build-v4 V4_BIN_DIR="$(mktemp -d)"` builds both previews. `make test-v4` tests them;
   `make test-v3` tests v3. The map below describes v3.
 

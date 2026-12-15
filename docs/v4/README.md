@@ -23,10 +23,10 @@ supersede. A milestone here is not a list of features available today.
 ## Build the previews
 
 Both entry points support help, `--version` and `paths` without starting
-a process or creating a profile. Core also has a [PTY proof](#pty-proof).
-Both previews use
-`tracks-v4` under the XDG config and state roots, separate from v3's
-`tracks`. `paths` shows the local Core socket they will share.
+a session or creating a profile. Core also has a [local API](#headless-core)
+and a standalone [PTY proof](#pty-proof). Both previews use `tracks-v4`
+under the XDG config and state roots, separate from v3's `tracks`.
+`paths` shows the local Core socket.
 
 ```sh
 preview=$(mktemp -d)
@@ -50,6 +50,73 @@ and `docs/v4/`. Release Please excludes those commits when it later
 scans history. Changes to shared files such as `go.mod` or `Makefile`,
 and commits mixing v3 and v4, still count for v3. Keep v4-only feature
 commits separate. Building a preview doesn't publish a release.
+
+## Headless Core
+
+`tracks-core-v4 serve` runs in the foreground. It prints the Unix socket
+path once it has reconciled the session registry. Use a short disposable
+profile and **trusted local programs only**. Anyone with access to the
+socket can start a program as you. There is no network listener.
+
+```sh
+demo=$(mktemp -d /tmp/tracks-demo.XXXXXXXX)
+serve() {
+  HOME="$demo" XDG_CONFIG_HOME="$demo/config" XDG_STATE_HOME="$demo/state" \
+    "$preview/tracks-core-v4" serve
+}
+serve
+```
+
+In another terminal, set `socket` to the printed path. Each call opens a
+new connection for one JSON request (up to 64 KiB) and one JSON reply.
+The [contract](../../packages/protocol/sessions.go) uses API version 1.
+Send `hello` to discover operations. Every request must carry the version;
+an incompatible request returns `error` and Core's `version` without
+dispatching the operation.
+
+```sh
+call() { printf '%s\n' "$1" | nc -U "$socket"; }
+call '{"version":1,"op":"hello"}'
+call '{"version":1,"op":"start","argv":["/bin/cat"],"dir":"/tmp"}'
+call '{"version":1,"op":"list"}'
+```
+
+Set `id` to `session.id` from `start`. Core runs `argv` directly, in
+`dir` (absolute) or Core's working directory. `attach` returns `session`
+and a `terminal` snapshot with the screen fields described below. Repeat
+it for a fresh view. There is no streaming or input arbitration yet.
+
+```sh
+visit() { call "{\"version\":1,\"id\":\"$id\",$1}"; }
+visit '"op":"resize","cols":96,"rows":32'
+visit '"op":"paste","text":"hello"'
+visit '"op":"input","text":"\n"'
+visit '"op":"attach"'
+```
+
+Press Ctrl+C **in Core's terminal**, then run `serve` again with the
+same profile. `list` and `attach` should show the same session, size and
+output. Run `visit '"op":"stop"'` to end the program, release the
+supervisor and remove the record. Do this for every session before
+discarding a profile, including sessions whose programs already exited.
+
+Only one Core can serve a profile. Its private state directory holds
+`core.db` (SQLite), a lock and local sockets. Core records a random ID
+before launching a separate supervisor. It stores observed exit codes,
+not command arguments or screens. On startup and `list`, it probes
+unresolved sessions without replaying a command:
+
+- `running`: the supervisor hasn't reported an exit.
+- `exited`: `exit_code` is known. The final screen is available only
+  while the supervisor survives. A known exit survives its loss.
+- `interrupted`: the supervisor is missing and the outcome is unknown.
+  Core won't claim it stopped a process it can't reach.
+- `unavailable`: Core couldn't confirm the current status. Check `list`
+  again. If a request loses its reply, don't blindly repeat it.
+
+`GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/sessions ./apps`
+exercises real Core and supervisor processes across restarts, including
+an exit while Core is down. The Terminal app is still diagnostic only.
 
 ## PTY proof
 

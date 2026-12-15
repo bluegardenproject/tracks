@@ -50,4 +50,7 @@ func TestPreviewBinaries(t *testing.T) {
 			}
 		})
 	}
+	t.Run("sessions", func(t *testing.T) {
+		testSessions(t, filepath.Join(bin, "tracks-core-v4"))
+	})
 }
