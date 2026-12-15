@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."
 mkdir -p "$dest"
 stage=$(mktemp -d "$dest/.tracks-preview.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
 make build-v4 V4_BIN_DIR="$stage"
 for name in tracks-core-v4 tracks-v4; do
   if [ -d "$dest/$name" ]; then
