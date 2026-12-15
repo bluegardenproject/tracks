@@ -8,6 +8,7 @@ tmux. Workflows and remote clients build on that foundation.
 | Read | For |
 |---|---|
 | [Vision](VISION.md) | What a person working with Tracks should experience |
+| [Terminal design](UI.md) | Grand Central mockups, navigation, creating work and restoring sessions |
 | [Concepts](CONCEPTS.md) | What belongs to a Station, a task, a run or a session |
 | [Decisions](DECISIONS.md) | What we've agreed, the alternatives and the trade-offs |
 | [Architecture](ARCHITECTURE.md) | What runs where, what survives a failure and what crosses the API |

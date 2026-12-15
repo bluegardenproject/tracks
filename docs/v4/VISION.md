@@ -63,7 +63,7 @@ Build on the existing [tokens](../../internal/theme/themes/default.yaml)
 and [frames](../../internal/ui/widget/frame.go). Change what gets space
 on the screen without losing the look of Tracks.
 
-**Proposed navigation:** Grand Central shows Stations and what needs the
+[Grand Central](UI.md#grand-central) shows Stations and what needs the
 user across them. A Station shows active work and history. Open a run to
 see progress and outputs, then drill down to participants and activity.
 The Relay Station's decisions should be reachable without reading the
