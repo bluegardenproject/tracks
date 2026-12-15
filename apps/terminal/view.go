@@ -146,7 +146,7 @@ func (m *model) header(p *page, h int) {
 		if m.tracks {
 			row += "  " + p.button(33, 1, "+ New Track", "track", widget.ButtonAccent)
 		}
-		copy(p.lines, widget.BorderTitledFrame(palette, "Fast Tracks", []string{row}, m.width, 3, theme.BorderDefault))
+		copy(p.lines, widget.BorderTitledFrame(palette, "Fast Tracks", []string{row}, m.width, 3, theme.BorderFocus))
 		return
 	}
 	logo := []string{
@@ -165,7 +165,7 @@ func (m *model) header(p *page, h int) {
 	if m.tracks {
 		rows[1] = " New Track     " + fg(theme.TextMuted, pad("Agent in a Git worktree", 34)) + p.button(m.width-13, 2, "Create", "track", widget.ButtonAccent)
 	}
-	for i, line := range widget.BorderTitledFrame(palette, "Fast Tracks", rows, 64, 5, theme.BorderDefault) {
+	for i, line := range widget.BorderTitledFrame(palette, "Fast Tracks", rows, 64, 5, theme.BorderFocus) {
 		mark := lipgloss.NewStyle().Bold(true).Foreground(colors[i]).Render(logo[i])
 		p.lines[i] = pad("  "+mark, m.width-64) + line
 	}
@@ -260,7 +260,7 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 			body = append(body, line)
 		}
 	}
-	return widget.BorderTitledFrame(palette, fmt.Sprintf("Grand Central · %d sessions", len(m.sessions)), body, w, h, theme.BorderFocus)
+	return widget.BorderTitledFrame(palette, fmt.Sprintf("Grand Central · %d sessions", len(m.sessions)), body, w, h, theme.BorderDefault)
 }
 
 func (m *model) terminal(p *page, x, w, h int) []string {
