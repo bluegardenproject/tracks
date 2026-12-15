@@ -92,7 +92,12 @@ func (m *model) View() tea.View {
 	v.BackgroundColor = palette.Color(theme.BgBase)
 	v.ForegroundColor = palette.Color(theme.TextDefault)
 	if m.small() {
-		v.SetContent(widget.Cut("Need 36×10 · q quits", m.width))
+		if m.menu != nil {
+			x, y, w, h := m.menuBox()
+			v.SetContent(lipgloss.NewStyle().MarginTop(y).MarginLeft(x).Render(m.menu.View(palette, w, h)))
+		} else {
+			v.SetContent(widget.Cut("Need 36×10 · / Menu", m.width))
+		}
 		return v
 	}
 	p := m.draw()
@@ -237,7 +242,7 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 		body = []string{"", fg(theme.TextAccent, "Waiting for Core"), "Run tracks-core-v4 serve", fg(theme.TextMuted, widget.Cut(m.socket, w-4))}
 	case len(m.sessions) == 0:
 		body = []string{"", fg(theme.TextAccent, "No sessions yet"), "Start a shell here:", fg(theme.TextMuted, widget.Cut(termtext.SingleLine(m.cwd), w-4)), "",
-			"Press n or click New shell.", "Quit Terminal to leave it running."}
+			"Press n or click New shell.", "Sessions keep running when you leave."}
 		if m.tracks {
 			body[2], body[5] = "Start a Track or shell here:", "t New Track · n New shell"
 		}
@@ -332,7 +337,7 @@ func (m *model) footer(p *page) {
 	case m.attachError != "" && info == "":
 		info = m.attachError
 	case m.prefix:
-		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · s Sidebar · x End · z Quit"
+		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · s Sidebar · x End"
 	case m.menu != nil:
 		info = "↑↓ Choose · Enter Select · Esc Cancel"
 	case m.scroll > 0:
@@ -375,7 +380,6 @@ func (m *model) footer(p *page) {
 		}
 		add(name, "toggle", widget.ButtonDefault)
 	}
-	add("Quit", "quit", widget.ButtonDefault)
 	p.lines[y+1] = strings.TrimRight(line, " ")
 	system := " Tracks v" + preview.Version + fmt.Sprintf("  ·  API %d", protocol.Version)
 	if m.menu != nil || m.form != nil {

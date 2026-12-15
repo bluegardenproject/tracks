@@ -187,7 +187,7 @@ environment and the client's working directory.
 | Toggle navigation | `Ctrl+B` then `s` | Sidebar button; drag the divider to resize |
 | Read scrollback | Shift+Page Up/Down, Esc to return | Wheel, then Live |
 | Stop and remove the selected session | `Ctrl+B` then `x`, choose Stop and confirm with Enter | Stop, then confirm |
-| Quit without stopping sessions | `Ctrl+B` then `z`, or `q` on Grand Central | Quit |
+| Quit without stopping sessions | `Ctrl+B` then `q`, type `quit`, Enter, ↓, Enter | Quick Access → Quit Terminal → Quit |
 
 In a session, `Ctrl+C` goes to the program. Press `Ctrl+B` twice to
 send a literal prefix. Normal terminal paste goes through Core's paste

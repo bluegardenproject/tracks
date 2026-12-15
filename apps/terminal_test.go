@@ -110,6 +110,15 @@ func testTerminal(t *testing.T, bin string, interactive bool) {
 	}
 	wait("Connected")
 	wait("No sessions yet")
+	quit := func() {
+		t.Helper()
+		send("\x02qquit\r")
+		wait("Quit Terminal?")
+		send("\x1b[B\r")
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if interactive {
 		exerciseTrack(t, home, dir, socket, send, wait, func() {
 			if err := core.Process.Kill(); err != nil {
@@ -129,10 +138,7 @@ func testTerminal(t *testing.T, bin string, interactive bool) {
 			core = startCore()
 			wait("Connected")
 		})
-		send("q")
-		if err := cmd.Wait(); err != nil {
-			t.Fatal(err)
-		}
+		quit()
 		return
 	}
 	send("\x1b[<0;119;2M\x1b[<0;119;2m")
@@ -187,10 +193,7 @@ func testTerminal(t *testing.T, bin string, interactive bool) {
 	wait("Stop and remove session")
 	send("\x1b[B\r")
 	wait("No sessions yet")
-	send("q")
-	if err := cmd.Wait(); err != nil {
-		t.Fatal(err)
-	}
+	quit()
 	var reply protocol.Reply
 	if err := exchange(socket, protocol.Request{Version: protocol.Version, Op: "list"}, &reply); err != nil || reply.Error != "" || len(reply.Sessions) != 0 {
 		t.Fatalf("stop left a session: %+v, %v", reply, err)

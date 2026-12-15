@@ -129,7 +129,16 @@ type action struct {
 
 func (m *model) act(a action) bool {
 	m.prefix = false
-	if a.name == "quit" {
+	switch a.name {
+	case "quick":
+		m.quick()
+		return false
+	case "quit":
+		m.menu = &menu{Picker: widget.NewPicker("Quit Terminal?", []widget.PickerItem{
+			{Label: "Cancel"}, {Label: "Quit", Detail: "Sessions keep running"},
+		}, -1), actions: []action{{name: "cancel"}, {name: "quit-confirmed"}}}
+		return false
+	case "quit-confirmed":
 		return true
 	}
 	if m.changing {
@@ -159,8 +168,6 @@ func (m *model) act(a action) bool {
 		}
 		m.saveSidebar()
 		m.resize = true
-	case "quick":
-		m.quick()
 	case "stop":
 		if m.active != "" && m.online {
 			m.confirm()
@@ -224,6 +231,12 @@ func (m *model) quick() {
 		p.Items = append(p.Items, widget.PickerItem{Label: label, Detail: detail})
 		p.actions = append(p.actions, action{name, id})
 	}
+	if m.small() || m.changing {
+		p.Title = "Quick Access"
+		add("Quit…", "", "quit", "")
+		m.menu = p
+		return
+	}
 	add("Grand Central", "Ctrl+B d", "home", "")
 	if m.tracks {
 		add("New Track", "Ctrl+B t", "track", "")
@@ -233,7 +246,7 @@ func (m *model) quick() {
 	if m.active != "" {
 		add(m.stopLabel(), "Ctrl+B x", "stop", "")
 	}
-	add("Quit Terminal", "Ctrl+B z", "quit", "")
+	add("Quit Terminal…", "", "quit", "")
 	for _, s := range m.sessions {
 		add(label(s), state(s), "open", s.ID)
 	}
@@ -263,6 +276,10 @@ func (m *model) choose(result widget.PickerResult) bool {
 }
 
 func (m *model) menuBox() (x, y, w, h int) {
-	w, h = m.menu.Size(m.width, m.height-4)
-	return (m.width - w) / 2, (m.height - 4 - h) / 2, w, h
+	height := m.height - 4
+	if m.small() {
+		height = m.height
+	}
+	w, h = m.menu.Size(m.width, height)
+	return (m.width - w) / 2, (height - h) / 2, w, h
 }
