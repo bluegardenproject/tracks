@@ -184,7 +184,6 @@ environment and the client's working directory.
 | Search sessions and actions | `Ctrl+B` then `q` | Quick Access |
 | Return to Grand Central | `Ctrl+B` then `d` | Home |
 | Change sessions | `Ctrl+B` then ↑/↓ | Sidebar or Quick Access |
-| Toggle navigation | `Ctrl+B` then `s` | Sidebar button; drag the divider to resize |
 | Read scrollback | Shift+Page Up/Down, Esc to return | Wheel, then Live |
 | Stop and remove the selected session | `Ctrl+B` then `x`, choose Stop and confirm with Enter | Stop, then confirm |
 | Quit without stopping sessions | `Ctrl+B` then `q`, type `quit`, Enter, ↓, Enter | Quick Access → Quit Terminal → Quit |
@@ -193,8 +192,9 @@ In a session, `Ctrl+C` goes to the program. Press `Ctrl+B` twice to
 send a literal prefix. Normal terminal paste goes through Core's paste
 operation. Mouse events control Terminal, not the child; use the host
 terminal's selection override for copying. In narrow views use Quick
-Access for controls that don't fit. The sidebar collapses automatically
-and remembers manual changes in the preview config directory.
+Access for controls that don't fit. The sidebar stays visible at 60
+columns and above. Drag the divider to resize it. Terminal remembers
+the width but ignores saved collapse preferences for now.
 
 Try `echo $$` in a new shell, restart **Core only** and run it again
 after Terminal reconnects. The PID should match. Input is disabled while
