@@ -26,7 +26,8 @@ Both entry points support help, `--version` and `paths` without starting
 a session or creating a profile. Core also has a [local API](#headless-core)
 and a standalone [PTY proof](#pty-proof). Both previews use `tracks-v4`
 under the XDG config and state roots, separate from v3's `tracks`.
-`paths` shows the local Core socket.
+`paths` shows the local Core socket. [Try Terminal](#terminal) with the
+same profile as Core.
 
 ```sh
 preview=$(mktemp -d)
@@ -116,7 +117,55 @@ unresolved sessions without replaying a command:
 
 `GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/sessions ./apps`
 exercises real Core and supervisor processes across restarts, including
-an exit while Core is down. The Terminal app is still diagnostic only.
+an exit while Core is down.
+
+## Terminal
+
+Build both previews and start [Core](#headless-core) as above. In a second
+terminal set `preview` and `demo` to the **same two directories** as in
+the first. Run from the directory where you want your shell to start:
+
+```sh
+HOME="$demo" XDG_CONFIG_HOME="$demo/config" XDG_STATE_HOME="$demo/state" \
+  "$preview/tracks-v4"
+```
+
+Grand Central lists real Core sessions by ID and process state. Click
+**New shell** or press `n` to start `$SHELL` (fallback `/bin/sh`). To
+start a specific program instead, append `-- /bin/cat` or another
+argument vector to the command above. Core runs the program with its
+environment and the client's working directory.
+
+| Action | Keyboard | Mouse |
+|---|---|---|
+| Open a session | ↑/↓ then Enter on Grand Central | Click its row |
+| Search sessions and actions | `Ctrl+B` then `q` | Quick Access |
+| Return to Grand Central | `Ctrl+B` then `d` | Home |
+| Change sessions | `Ctrl+B` then ↑/↓ | Sidebar or Quick Access |
+| Toggle navigation | `Ctrl+B` then `s` | Sidebar button; drag the divider to resize |
+| Read scrollback | Shift+Page Up/Down, Esc to return | Wheel, then Live |
+| Stop and remove the selected session | `Ctrl+B` then `x`, choose Stop and confirm with Enter | Stop, then confirm |
+| Quit without stopping sessions | `Ctrl+B` then `z`, or `q` on Grand Central | Quit |
+
+In a session, `Ctrl+C` goes to the program. Press `Ctrl+B` twice to
+send a literal prefix. Normal terminal paste goes through Core's paste
+operation. Mouse events control Terminal, not the child; use the host
+terminal's selection override for copying. In narrow views use Quick
+Access for controls that don't fit. The sidebar collapses automatically
+and remembers manual changes in the preview config directory.
+
+Try `echo $$` in a new shell, restart **Core only** and run it again
+after Terminal reconnects. The PID should match. Input is disabled while
+disconnected. Check the session before retrying an interrupted action:
+Terminal cannot tell if Core received it. Use **Stop** to clean up each
+session, even after exit.
+
+This first client polls snapshots, supports one visible PTY at a time
+and sends standard xterm keys. Application-specific keyboard modes,
+multi-client input ownership and split panes aren't covered yet. Stations,
+workflows, decisions, agent integration and host metrics need more than
+the session API. Test the two binaries together with
+`GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/terminal ./apps`.
 
 ## PTY proof
 

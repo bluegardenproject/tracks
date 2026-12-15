@@ -1,0 +1,195 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"slices"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/bluegardenproject/tracks/packages/protocol"
+)
+
+type result struct {
+	req protocol.Request
+	protocol.Reply
+	err error
+}
+
+func request(socket string, req protocol.Request) tea.Cmd {
+	req.Version = protocol.Version
+	return func() tea.Msg {
+		r := result{req: req}
+		buf, err := json.Marshal(req)
+		if err != nil {
+			r.Error = err.Error()
+			return r
+		}
+		if len(buf) > 64<<10 {
+			r.Error = "Request exceeds Core's 64 KiB limit"
+			return r
+		}
+		conn, err := net.DialTimeout("unix", socket, time.Second)
+		if err != nil {
+			r.err = err
+			return r
+		}
+		defer conn.Close()
+		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		if _, r.err = conn.Write(append(buf, '\n')); r.err != nil {
+			return r
+		}
+		if r.err = json.NewDecoder(conn).Decode(&r.Reply); r.err != nil {
+			return r
+		}
+		switch {
+		case r.Version != protocol.Version:
+			r.err = fmt.Errorf("Core API %d incompatible with Terminal API %d", r.Version, protocol.Version)
+		case req.Op == "hello":
+			if r.Error != "" {
+				r.err = errors.New(r.Error)
+				return r
+			}
+			for _, op := range []string{"list", "attach", "input", "paste", "resize", "start", "stop"} {
+				if !slices.Contains(r.Capabilities, op) {
+					r.err = fmt.Errorf("Core lacks %s support", op)
+					break
+				}
+			}
+		case r.Error == "" && req.Op == "attach" && (r.Session == nil || r.Session.ID != req.ID || r.Terminal == nil):
+			r.err = errors.New("incomplete attachment from Core")
+		case r.Error == "" && req.Op == "start" && (r.Session == nil || r.Session.ID == ""):
+			r.err = errors.New("missing session ID from Core")
+		}
+		return r
+	}
+}
+
+type tick time.Time
+
+func clock() tea.Cmd {
+	return tea.Tick(70*time.Millisecond, func(t time.Time) tea.Msg { return tick(t) })
+}
+
+// Only one call is ever in flight. Bubble Tea commands run concurrently;
+// dispatching one per keystroke would reorder input and race snapshots.
+func (m *model) next(now time.Time) tea.Cmd {
+	if m.busy {
+		return nil
+	}
+	var req protocol.Request
+	switch {
+	case !m.online:
+		if now.Before(m.retry) {
+			return nil
+		}
+		req.Op = "hello"
+	case len(m.pending) > 0:
+		req = m.pending[0]
+		m.pending[0] = protocol.Request{}
+		m.pending = m.pending[1:]
+	case !now.Before(m.listAt):
+		req.Op = "list"
+	case m.active != "" && m.resize && m.writable() && !m.small():
+		m.resize = false
+		cols, rows := m.dimensions()
+		if cols != m.screen.Cols || rows != m.screen.Rows {
+			req = protocol.Request{Op: "resize", ID: m.active, Cols: cols, Rows: rows}
+		}
+	}
+	if req.Op == "" && m.active != "" && !now.Before(m.frameAt) {
+		req = protocol.Request{Op: "attach", ID: m.active}
+		m.frameAt = now.Add(70 * time.Millisecond)
+	}
+	if req.Op == "" {
+		return nil
+	}
+	m.busy = true
+	return request(m.socket, req)
+}
+
+func (m *model) receive(r result, now time.Time) {
+	m.busy = false
+	if r.err != nil {
+		// A lost reply doesn't say whether input, start or stop took effect.
+		// Drop queued writes and renegotiate before trusting another screen.
+		if len(m.pending) != 0 || m.changing || r.req.Op == "input" || r.req.Op == "paste" {
+			m.notice = "Delivery uncertain. Check the session before retrying."
+		}
+		m.pending, m.changing = nil, false
+		m.online, m.attached = false, false
+		m.connection = r.err.Error()
+		m.retry = now.Add(time.Second)
+		return
+	}
+	if r.req.Op == "start" || r.req.Op == "stop" {
+		m.changing = false
+		m.listAt = time.Time{}
+	}
+	if r.req.Op == "list" {
+		m.listAt = now.Add(time.Second)
+	}
+	if r.Error != "" {
+		switch r.req.Op {
+		case "attach":
+			if r.req.ID == m.active {
+				m.attached = false
+				m.attachError = r.Error
+				m.frameAt = now.Add(time.Second)
+			}
+		case "input", "paste":
+			m.notice = r.Error
+			m.pending = slices.DeleteFunc(m.pending, func(q protocol.Request) bool {
+				return q.ID == r.req.ID && (q.Op == "input" || q.Op == "paste")
+			})
+		default:
+			m.notice = r.Error
+		}
+		return
+	}
+	switch r.req.Op {
+	case "hello":
+		m.online, m.connection = true, ""
+		m.listAt, m.frameAt = time.Time{}, time.Time{}
+		m.resize = true
+		if len(m.launch) != 0 {
+			m.start(m.launch)
+			m.launch = nil
+		}
+	case "list":
+		m.sessions = r.Sessions
+		if m.active != "" && m.index(m.active) < 0 {
+			m.open("")
+			m.notice = "Session no longer listed"
+		}
+		if len(m.sessions) == 0 {
+			m.selected = ""
+		} else if m.index(m.selected) < 0 {
+			m.selected = m.sessions[0].ID
+		}
+	case "start":
+		m.sessions = append(m.sessions, *r.Session)
+		m.open(r.Session.ID)
+	case "stop":
+		m.sessions = slices.DeleteFunc(m.sessions, func(s protocol.Session) bool { return s.ID == r.req.ID })
+		if m.active == r.req.ID {
+			m.open("")
+		}
+	case "attach":
+		if r.req.ID != m.active {
+			return
+		}
+		m.screen, m.attached, m.attachError = r.Terminal, true, ""
+		if i := m.index(m.active); i >= 0 {
+			m.sessions[i] = *r.Session
+		}
+		m.scroll = min(m.scroll, m.maxScroll())
+		if r.Session.State != "running" {
+			m.frameAt = now.Add(time.Second)
+		}
+	case "resize", "input", "paste":
+		m.frameAt = time.Time{}
+	}
+}

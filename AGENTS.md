@@ -16,6 +16,9 @@ command line to `internal/cli`. Open work is in [docs/ROADMAP.md](docs/ROADMAP.m
   `apps/core/internal/store/` owns the preview's `core.db` and its separate `migrations/`.
 - `apps/core/internal/supervisor/` owns one PTY, child and emulated screen outside Core's
   process. Its socket protocol is private, not the Core API.
+- `apps/terminal/` is the Bubble Tea client. It uses the public local API for all session
+  access and shares theme tokens and widgets with v3. Keep writes ordered; never replay
+  input or launches after reconnecting. `apps/terminal_test.go` drives the built UI in a PTY.
 - `make build-v4 V4_BIN_DIR="$(mktemp -d)"` builds both previews. `make test-v4` tests them;
   `make test-v3` tests v3. The map below describes v3.
 
