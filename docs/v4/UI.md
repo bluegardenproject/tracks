@@ -1,6 +1,6 @@
 # Tracks Terminal design
 
-**Design, 2026-12-15.** Open Tracks to see what needs your judgment.
+**Design, updated 2026-12-18.** Open Tracks to see what needs your judgment.
 Open a Track to talk to an agent. Open a workflow run to see what it
 has delivered and what's left. A run with thirty agents should take up
 one place in navigation.
@@ -16,9 +16,10 @@ and Quick Access, and breakpoints are proposals.
 an answer. A review is ready to read and a test run is progressing on
 its own. Only the decisions belong in **Needs attention**.
 
-Align **Fast Tracks** with the right edge of the work area. While the
-logo is visible, cap the frame's width (64 columns here) so extra space
-opens up between the logo and the shortcuts.
+**Hide Fast Tracks for now.** The earlier mockup below and the current
+preview still show it. Don't duplicate the workflow catalogue here.
+Keep the logo and use the space for work and attention. A small set of
+user-chosen favourites is a possible later use, not another work type.
 
 ![Grand Central with the Tracks logo, Fast Tracks, global navigation, two decisions, six active items and the footer](grand-central.png)
 
@@ -49,9 +50,37 @@ Pair colour with text or a symbol so status and focus remain legible.
   including during conversations. Allow drag resizing and remember the
   width per client. Keep the collapse feature dormant for now, without
   arrows, shortcuts or a footer action.
-- **Quick Access (`Ctrl+B Q`).** Search work, participants and actions
-  across Stations, including items hidden from the sidebar. Back returns
-  to the previous view and focus. Don't add tabs for open Tracks or runs.
+- **Contextual navigation.** Reach participants from their Track or run.
+  Back returns to the previous view and focus. Don't add tabs for open
+  Tracks or runs.
+
+## Quick Access
+
+**Actions, not running work.** Click Quick Access or use `Ctrl+B Q`.
+Search the current Station's available actions by title, description,
+category or keyword. Don't list running Tracks, runs, sessions, Side
+Tracks or Trains. Use Grand Central and the sidebar to switch work.
+This replaces the earlier design; the preview still lists sessions.
+
+```text
+Quick Access                                      Search…
+  General
+    New Track
+    New shell
+  Workflows
+    Ledger Live-App Feature                       Implementation
+    Ledger Bug Investigation                      Investigation
+    Review Pull Request                           Review
+  System
+    Settings
+    Quit Terminal…
+```
+
+Show only [user-facing workflows](PLUGINS.md#from-installation-to-quick-access),
+not every dependency. A contextual action such as ending the current
+Track is different from a list of participants. Keep Quit Terminal in
+Quick Access only; confirm with Cancel selected. Quitting leaves sessions
+running.
 
 ## Settings
 
@@ -65,6 +94,40 @@ General   [ Repositories ]   Engines   Plugins   Proxy
 
 Use Repositories to add and configure repos, and Engines to manage
 agent CLIs. The settings tabs stay local to this page.
+
+## Workflow steps
+
+Use the same expandable structure for three different questions:
+
+| View | What to show |
+|---|---|
+| Configure | Which stages, steps and plugin contributions are selected? Which gates are mandatory? Enable compatible [extensions](PLUGINS.md#extending-an-existing-workflow) without editing a file. |
+| Live run | What's happening now? Expand a stage to see the actual assignments, owners, prerequisites, parallel work and decisions. |
+| History | What happened on each attempt? Inspect revisions, evidence, retries, human interventions, elapsed time and cost where known. |
+
+```text
+Ledger Live-App Feature                         Running
+  ✓ Requirements
+  ✓ Planning
+  ▾ Implementation                             2 of 5 complete
+      ✓ API integration
+      ▾ UI components                          UI Side Track
+          ✓ Implement
+          · Review 1                           3 findings
+          ✓ Fix
+          ● Review 2                           Running
+      ✓ Analytics tracking
+      ○ Connect UI to API                      Waiting for UI
+      ○ Integration tests                      Waiting for connection
+  ○ Verification
+  ○ Delivery
+  [ Conversation ]  [ Participants ]  [ Activity ]
+```
+
+The rows summarize [dependencies](WORKFLOWS.md), not a fixed checklist.
+Only show assignments once planned. Expand a step to inspect the owner,
+conversation, inputs, outputs and failures. Don't make a user read a
+transcript to learn why a step is waiting. A full graph editor is deferred.
 
 ## Inside a Track or run
 
@@ -144,16 +207,24 @@ optional: start with none, attach one later or select several. The
 proposed form also makes the name and prompt optional, inherits the
 Station's agent and keeps branch and permission overrides in Advanced.
 
-**New Workflow** selects a definition and asks for its inputs. A PR
-review might need only a URL. A feature might need a brief, repositories
-and acceptance criteria. Starting a workflow creates a [run](CONCEPTS.md).
+**Explicit workflow** is the normal path when the user already knows the
+process. Select its title directly in Quick Access. Render the resolved
+[inputs](PLUGINS.md#inputs-and-delivery) rather than a client-specific
+form for every integration. For example:
 
-**Fast Tracks** are configurable shortcuts to either path, not a third
-work type. Keep Fast Review simple: paste a PR link and press Enter or
-click Review. Plugins can contribute shortcuts for Grand Central
-or a Station. An official GitHub review workflow is a candidate; keep
-the ability to request independent review of a Track's own changes
-separate from that workflow.
+```text
+Ledger Live-App Feature
+  Jira ticket *              [                              ]
+  Figma design               [ Optional if linked in Jira   ]
+  Additional instructions    [                              ]
+  Pull request               ( ) None   (●) Draft   ( ) Ready
+                              [ Cancel ]  [ Start workflow ]
+```
+
+Show where supplied values came from and any missing requirements before
+starting a [run](CONCEPTS.md). Keep Fast Review simple as a possible
+plugin workflow: paste a PR URL and start. Reviewing another PR is
+distinct from requesting independent review of a Track's own changes.
 
 ## Controls and footer
 
@@ -204,7 +275,7 @@ directly to the last Station or workspace is a proposed client preference.
 The [first Terminal milestone](ROADMAP.md#first-milestone-v400-alpha1)
 uses the existing local session API. Prove input, focus, scrollback,
 resize, reconnect and mouse navigation on a real session, including on a
-narrow screen. The mockups show the target experience; don't invent
+narrow screen. The mockups illustrate the design; don't invent
 Stations, decisions, workflow progress or host metrics from terminal text.
 
 As Core gains those concepts, add their real views. Defer a right context

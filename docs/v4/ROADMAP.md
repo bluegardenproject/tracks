@@ -62,25 +62,36 @@ for paths that might collide.
 Run the [reference workflow](VISION.md) on Tracks itself. Keep a plain
 interactive Track working alongside it throughout.
 
+**Design together before building:** test the Station, [Plugins v2](PLUGINS.md)
+and [workflow engine](WORKFLOWS.md) against a Ledger feature, an investigation
+without code changes and a Tracks feature using the same GitHub integration.
+Settle what a step promises and how contributions fit together before
+freezing a manifest format. These examples don't require access to company
+systems to test the platform.
+
 1. **Stations and navigation.** Open work in a default or named Station.
-   Use Grand Central, contextual navigation and Quick Access to reach a
-   participant without listing every agent globally.
+   Find active work in Grand Central, participants in context and actions
+   in Quick Access. Hide Fast Tracks; don't duplicate running work in the
+   action menu. Keep New Track independent of a workflow.
 2. **Collaboration.** Give an assignment an owner, dependencies and
    visible evidence. Resolve a specialist question without the user.
    Recover an unanswered decision after restart. Keep run state separate
    from Station Memory and published documentation.
-3. **Workflow runtime.** Delegate independent work and enforce the quality
-   contract. Return a failed gate to its owner, reject stale evidence and
-   keep the same requirements when reassigning to another model. Bound
+3. **Workflow runtime.** Exercise a static review/fix loop and reuse it
+   across parallel assignments in an adaptive plan. Replan one dependency
+   without restarting independent work. Return a failed gate to its owner,
+   reject stale evidence and preserve the contract on reassignment. Bound
    retries and verify the combined result before one QA handoff, without
    merging.
-4. **Plugins.** Run the same process from a plugin definition. Discover
-   specialists by capability. Show what is missing if one cannot start.
-   Verify that a plugin can add a check but can't drop a Station requirement.
-5. **Inspect and improve.** From the run overview, open the conversation,
-   participants, activity and outputs. Measure waiting time, interventions
-   and review iterations by workflow version. Compare total cost and time
-   per accepted result alongside downstream defects.
+4. **Plugins.** Run the same process from a plugin definition. Use one
+   integration independently and as a dependency. Enable an extra check
+   through the step view without forking the base. Verify that an existing
+   run keeps its versions, a missing specialist is visible and a plugin
+   can't drop a Station requirement. Check all three PR modes.
+5. **Inspect and improve.** From the [step view](UI.md#workflow-steps),
+   inspect configuration, live work and past attempts. Measure waiting
+   time, interventions and review iterations by workflow version. Compare
+   total cost and time per accepted result alongside downstream defects.
 
 ## Releases and migration
 
