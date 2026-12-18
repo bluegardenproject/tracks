@@ -1,6 +1,6 @@
 # v4 decision log
 
-Decided on 2026-12-14. These are design constraints, not claims about
+Decisions 001–007 date from 2026-12-14. These are design constraints, not claims about
 the current implementation. The [architecture](ARCHITECTURE.md) and
 [roadmap](ROADMAP.md) separate the proposed implementation from them.
 
@@ -75,3 +75,46 @@ Apply the [quality contract](QUALITY.md) manually while building v4.
 Measure cost and time through acceptance, including rework. A cheaper
 first attempt may be more expensive overall, and even a passing contract
 can miss a defect. Use downstream QA to improve future contracts.
+
+## 008 — Compose plugins without carrying the v3 format forward (2026-12-18)
+
+[Plugins v2](PLUGINS.md) can start fresh. A plugin can work independently
+and supply capabilities, specialists or workflows to other plugins.
+Extend an existing workflow at declared points instead of maintaining a
+copy. Support calling a workflow from another workflow, resolving the
+nesting question in 005. The format and runtime for extensions remain open.
+
+Keep Tracks independent of Ledger, GitHub and individual AI providers.
+A Station can configure a shared integration for its own use. Installing
+one mustn't change an existing workflow or confer permission to use it.
+
+## 009 — Launch by intent, navigate by work (2026-12-18)
+
+Prefer explicit workflow selection; keep **New Track** for work without
+a predefined process. A plain Track can discover Station capabilities
+too. Don't require an automatic classifier to start either path.
+
+[Quick Access](UI.md#quick-access) is for actions. Plugins supply workflow
+titles and input descriptions, not client UI. Grand Central and the
+sidebar show active work; inspect participants in context. This supersedes
+the earlier proposal to search running sessions in Quick Access and to
+duplicate launch shortcuts in Fast Tracks. Hide Fast Tracks for now.
+
+## 010 — Separate reusable steps from the plan for one task (2026-12-18)
+
+Refine 005: the definition controls how much planning the Main Track may
+do. A static workflow can branch, repeat steps and run them in parallel
+without granting authority to rewrite the process. An adaptive or dynamic
+plan can change during execution within its constraints. A change of plan
+isn't permission to lower the bar set in 007.
+
+Show [steps](UI.md#workflow-steps) before, during and after execution.
+Keep task-specific assignments and individual attempts distinct. Use the
+[feature and investigation cases](WORKFLOWS.md) to test the design.
+
+## 011 — Make PR intent explicit (2026-12-18)
+
+Use [three delivery modes](PLUGINS.md#inputs-and-delivery), not a
+create-PR checkbox: `none`, `draft` (default) and `ready`. A draft stays
+a draft for the user to promote. Ready requires the applicable gates.
+None of the three grants merge authority.

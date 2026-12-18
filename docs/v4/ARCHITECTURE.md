@@ -100,17 +100,18 @@ server across devices does not imply a multi-user trust model.
 
 ## Where workflow logic lives
 
-For the [feature handoff](VISION.md), the Main Track can change the work
-split. Core still knows which revision needs review, which checks are
-pending and who may approve a change of scope. The Relay carries evidence
-and questions; a message body alone cannot authorize an action.
+[Plugins v2](PLUGINS.md) keeps domain behaviour in installable packages.
+Core resolves the Station's catalogue and presents it through the API to
+agents and clients. Clients render actions and inputs without hardcoding
+each integration. Core checks whether the caller can use them.
 
-**Proposed:** extend live capability discovery beyond names and MCP
-servers to include intended use, required inputs, outputs, permissions
-and availability. Bind the selected workflow and plugin versions to the
-run. If a required specialist is unavailable, surface the missing
-capability rather than silently dropping the step.
+The [workflow engine](WORKFLOWS.md) distinguishes the resolved definition,
+the task-specific plan and the record of attempts. A static definition
+can prescribe a loop. An adaptive one can let the Main Track revise the
+work split. Core still knows which revision needs review, which checks
+are pending and who may approve a change of scope. The Relay carries
+evidence and questions; a message body alone cannot authorize an action.
 
-**Open:** workflow representation, dynamic changes to a running plan,
-bounded retries and escalation, plugin compatibility, and how to compose
-workflows without hiding responsibility for a failed handoff.
+**Open:** the executable step contract, how Core validates plan changes
+and how clients follow them. The design doesn't prescribe a wire format,
+plugin language or database schema.

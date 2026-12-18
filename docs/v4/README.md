@@ -1,6 +1,6 @@
 # Tracks v4
 
-**Design, 2026-12-14.** Build a headless Tracks Core and a terminal client
+**Design, updated 2026-12-18.** Build a headless Tracks Core and a terminal client
 alongside v3 in this repository. The first proof is one interactive agent
 that keeps working through a client disconnect and a Core restart, without
 tmux. Workflows and remote clients build on that foundation.
@@ -12,6 +12,8 @@ tmux. Workflows and remote clients build on that foundation.
 | [Concepts](CONCEPTS.md) | What belongs to a Station, a task, a run or a session |
 | [Decisions](DECISIONS.md) | What we've agreed, the alternatives and the trade-offs |
 | [Architecture](ARCHITECTURE.md) | What runs where, what survives a failure and what crosses the API |
+| [Plugins v2](PLUGINS.md) | Independent integrations, workflow extensions, presets, discovery and launch inputs |
+| [Workflow engine](WORKFLOWS.md) | Static and adaptive processes, planning, parallel assignments, feedback loops and handoff |
 | [Quality contracts](QUALITY.md) | How to brief, verify and accept v4 work now, and what Core should automate |
 | [Roadmap](ROADMAP.md) | First PRs, the alpha acceptance test and the path to a release |
 
@@ -20,6 +22,13 @@ it. **Open** needs a decision; **deferred** is outside the current scope.
 Mark work **implemented** only when it ships, with a link to the change.
 Record changes of direction in the decision log, including what they
 supersede. A milestone here is not a list of features available today.
+
+**Preview versus design.** The [interactive preview](https://github.com/bluegardenproject/tracks/pull/385)
+and [local launcher](https://github.com/bluegardenproject/tracks/pull/386)
+run individual sessions. The instructions below describe that build:
+Quick Access still includes sessions and Grand Central shows Fast Tracks.
+The [next design](UI.md#quick-access) separates actions from active work.
+Stations, Plugins v2 and workflow runs are design work, not preview commands.
 
 ## Local development install
 

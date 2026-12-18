@@ -20,6 +20,11 @@ Track, a run rebuilding navigation and another proving terminal recovery.
 Ending either run doesn't erase the decisions behind it. A repository
 can belong to several Stations without duplicating its setup instructions.
 
+**Open:** how a team groups work. One Ledger Station could support
+cross-repository work, or several Stations could share plugin packages
+and repository definitions while keeping configuration and permissions
+separate. Don't assume one Station per repository or product.
+
 ## Work and execution
 
 | Term | Meaning |
@@ -27,16 +32,22 @@ can belong to several Stations without duplicating its setup instructions.
 | Task | The objective, inputs and acceptance criteria. |
 | Workflow | A reusable definition of responsibilities, stages, constraints and outputs. |
 | Run | One execution of a workflow for a task, with its own progress and evidence. |
+| Stage | A logical group of work, not an ordering rule. |
+| Step | A reusable unit of work that can occur more than once, including in parallel. |
+| Assignment | A task-specific objective with an owner, dependencies and acceptance criteria. |
+| Attempt | One execution of a step, with its inputs, result and evidence. |
 | Track | A working environment for an agent, with worktrees when needed. |
 | Main Track | The Track accountable for strategy, delegation and the result. |
-| Side Track | A delegated assignment with its own workspace, branch and review when writing code. |
+| Side Track | A Track carrying out delegated work, with its own workspace, branch and review when writing code. |
 | Train | A specialist agent serving a Track, such as a reviewer or investigator. |
-| Plugin | An installable package that can supply capabilities and whole workflows. |
+| Plugin | An installable package that can supply capabilities, extend workflows and depend on other plugins. |
 | Session | A running or resumable interaction with a program. A client can leave without ending it. |
 
 A Track can work alone. A Main Track is a role, not a prerequisite for
 starting a conversation. A workflow is not a fixed roster of agents.
 Replacing a failed Train changes the participant, not the assignment.
+See [the execution model](WORKFLOWS.md#a-definition-a-plan-and-a-history)
+and [plugin composition](PLUGINS.md).
 
 ## Communication and coordination
 
