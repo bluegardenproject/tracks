@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.26.0](https://github.com/bluegardenproject/tracks/compare/v3.25.0...v3.26.0) (2026-12-18)
+
+
+### Features
+
+* **core:** serve local sessions and recover them across restarts ([b8e761d](https://github.com/bluegardenproject/tracks/commit/b8e761d177d4b4dd14aea4c65536c11b6530fb8c))
+* **core:** supervise an interactive PTY independently of its viewers ([369c82b](https://github.com/bluegardenproject/tracks/commit/369c82b6cd746f1f3f786afa9b3f53ad0ac72754))
+* **terminal:** open and reattach Core sessions from Grand Central ([1b26fa7](https://github.com/bluegardenproject/tracks/commit/1b26fa77d3077b84212f92fb11766595f9eba3ce))
+
+
+### Bug Fixes
+
+* **deps:** bump the go-minor-and-patch group with 2 updates ([35f8803](https://github.com/bluegardenproject/tracks/commit/35f88036477518a8adda4260aac97bcc0b41c335))
+
+
+### Documentation
+
+* define model-independent quality contracts for Tracks development ([9710caa](https://github.com/bluegardenproject/tracks/commit/9710caa7f53753c6ab85b585824fd2b61446dba3))
+
 ## [3.25.0](https://github.com/bluegardenproject/tracks/compare/v3.24.3...v3.25.0) (2026-12-14)
 
 
