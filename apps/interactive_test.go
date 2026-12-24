@@ -111,6 +111,23 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	wait("claude model")
 	send("preview-model\r")
 	wait("claude · preview-model")
+	write(t, repo+"/plugin.yaml", read(t, "../docs/v4/examples/github/plugin.yaml"))
+	send("\x1b[<0;43;2M\x1b[<0;43;2m")
+	wait("+ Install local plugin")
+	send("\r")
+	wait("Inspect local plugin")
+	send("\r")
+	wait("github.pull-requests.read")
+	wait("Install without enabling")
+	send("\x1b[<0;10;5M\x1b[<0;10;5m")
+	wait("[ ] github")
+	if err := os.Remove(repo + "/plugin.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	send("\x1b[<0;10;5M\x1b[<0;10;5m")
+	wait("Enable in Ledger")
+	send("\x1b[B\r")
+	wait("[✓] github")
 	send("\x1b")
 	wait("No sessions yet")
 	send("wledger\r")
@@ -165,6 +182,14 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	send("\x02d")
 	wait("Grand Central · 1")
 	restart()
+	enabled := call(protocol.Request{Op: "plugin_catalogue", StationID: st.ID})
+	if enabled.Error != "" || len(enabled.Plugins) != 1 || enabled.Plugins[0].Name != "github" || len(enabled.Plugins[0].Contributions) != 3 ||
+		enabled.Plugins[0].Contributions[2].ID != "github/review" || enabled.Plugins[0].Contributions[2].Inputs["pr"].Type != "url" {
+		t.Fatalf("missing discovery after restart: %+v", enabled)
+	}
+	if r := call(protocol.Request{Op: "plugin_catalogue"}); r.Error != "" || len(r.Plugins) != 0 {
+		t.Fatalf("plugin leaked into Default: %+v", r)
+	}
 	if got := one(); got.ID != s.ID || got.StationID != st.ID || *got.Track != *tr || got.State != "running" {
 		t.Fatalf("identity changed: %+v %+v", got, got.Track)
 	}

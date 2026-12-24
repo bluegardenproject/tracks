@@ -134,12 +134,24 @@ func (m *model) receive(r result, now time.Time) {
 	case "start", "stop", "create_track", "end_track":
 		m.changing = false
 		m.listAt = time.Time{}
-	case "create_station", "rename_station", "remove_station", "register_repository", "unassign_repository", "forget_repository", "set_agent":
+	case "inspect_plugin":
+		m.changing = false
+		if r.Error == "" && m.settings != nil {
+			if r.Plugin == nil || r.Plugin.Digest == "" {
+				m.notice = "Core returned an incomplete plugin"
+				return
+			}
+			m.settings.editor = nil
+			m.settings.plugin, m.settings.dir, m.settings.row = r.Plugin, r.req.Dir, 0
+		}
+	case "create_station", "rename_station", "remove_station", "register_repository", "unassign_repository", "forget_repository", "set_agent",
+		"install_plugin", "enable_plugin", "disable_plugin", "remove_plugin":
 		m.listAt = time.Time{}
 		m.changing = r.Error == "" && m.settings != nil
 		if m.changing {
 			m.refreshing = true
 			m.settings.editor = nil
+			m.settings.plugin = nil
 			if r.req.Op == "create_station" {
 				m.settings.stationID = r.StationID
 			}
@@ -182,6 +194,7 @@ func (m *model) receive(r result, now time.Time) {
 	case "hello":
 		m.online, m.connection = true, ""
 		m.tracks = slices.Contains(r.Capabilities, "create_track") && slices.Contains(r.Capabilities, "end_track")
+		m.plugins = supportsPlugins(r.Capabilities)
 		m.listAt, m.frameAt = time.Time{}, time.Time{}
 		m.resize = true
 		if len(m.launch) != 0 {
@@ -199,6 +212,10 @@ func (m *model) receive(r result, now time.Time) {
 			if _, ok := m.config.Station(m.settings.stationID); !ok {
 				m.settings.stationID = protocol.DefaultStation
 				m.settings.editor, m.menu = nil, nil
+				m.settings.plugin, m.settings.row = nil, 0
+			} else if p := m.settings.plugin; p != nil && m.settings.dir == "" && !slices.Contains(m.config.Plugins, p.PluginRef) {
+				m.settings.plugin, m.settings.row, m.menu = nil, 0, nil
+				m.notice = "Plugin removed or replaced. Inspect it again."
 			}
 		}
 		if m.active != "" && m.index(m.active) < 0 {

@@ -17,6 +17,8 @@ type settingsPage struct {
 	stationID string
 	tab, row  int
 	editor    *settingEditor
+	plugin    *protocol.Plugin
+	dir       string
 }
 
 type settingEditor struct {
@@ -69,6 +71,8 @@ func (m *model) settingsRows() *menu {
 			detail = "Inherited · " + detail
 		}
 		rows.add(st.Name, detail, "agent", st.ID)
+	case 3:
+		m.pluginRows(rows, st)
 	}
 	return rows
 }
@@ -101,14 +105,20 @@ func (m *model) settingsAction(a action) bool {
 	}
 	switch a.name {
 	case "back":
-		m.settings = nil
+		if page.plugin != nil {
+			page.plugin, page.row = nil, 0
+		} else {
+			m.settings = nil
+		}
 	case "cancel":
 		page.editor = nil
 	case "save":
 		m.submitSetting()
-	case "station-tab", "repo-tab", "agent-tab":
-		page.tab = slices.Index([]string{"station-tab", "repo-tab", "agent-tab"}, a.name)
-		page.row = 0
+	case "station-tab", "repo-tab", "agent-tab", "plugin-tab":
+		page.tab = slices.Index(tabActions, a.name)
+		page.plugin, page.row = nil, 0
+	case "local-plugin":
+		edit("Inspect local plugin", m.cwd, "Absolute plugin directory", protocol.Request{Op: "inspect_plugin"})
 	case "create-station":
 		edit("New Station", "", "Station name", protocol.Request{Op: "create_station"})
 	case "manage":
@@ -120,14 +130,19 @@ func (m *model) settingsAction(a action) bool {
 		p.add("Open Station", "", "station", target.ID)
 		p.add("Configure repositories", "", "configure-repos", target.ID)
 		p.add("Configure engine", "", "configure-agent", target.ID)
+		if m.plugins {
+			p.add("Configure plugins", "", "configure-plugins", target.ID)
+		}
 		if target.ID != protocol.DefaultStation {
 			p.add("Rename Station", "", "rename", target.ID)
 			p.add("Remove Station…", "", "remove", target.ID)
 		}
-	case "configure-repos", "configure-agent":
+	case "configure-repos", "configure-agent", "configure-plugins":
 		page.stationID, page.tab, page.row = a.id, 1, 0
 		if a.name == "configure-agent" {
 			page.tab, page.row = 2, 1
+		} else if a.name == "configure-plugins" {
+			page.tab = 3
 		}
 	case "rename":
 		target, _ := m.config.Station(a.id)
@@ -174,7 +189,7 @@ func (m *model) settingsAction(a action) bool {
 		}
 		edit(a.name+" model", current.Model, "Empty for CLI default", protocol.Request{Op: "set_agent", StationID: a.id, Engine: a.name})
 	default:
-		return false
+		return m.pluginAction(a, st)
 	}
 	return true
 }
@@ -183,7 +198,7 @@ func (m *model) submitSetting() {
 	e := m.settings.editor
 	req := e.req
 	switch req.Op {
-	case "register_repository":
+	case "register_repository", "inspect_plugin":
 		req.Dir = e.input.Value()
 	case "set_agent":
 		req.Model = strings.TrimSpace(e.input.Value())
@@ -214,6 +229,24 @@ func (m *model) editSetting(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+var tabActions = []string{"station-tab", "repo-tab", "agent-tab", "plugin-tab"}
+
+func (m *model) tabs() []string {
+	if m.plugins {
+		if m.width < 44 {
+			return []string{"Stn", "Repo", "Agent", "Plugins"}
+		}
+		if m.width < 50 {
+			return []string{"Stations", "Repos", "Engines", "Plugins"}
+		}
+		return []string{"Stations", "Repositories", "Engines", "Plugins"}
+	}
+	if m.width < 41 {
+		return []string{"Stations", "Repos", "Engines"}
+	}
+	return []string{"Stations", "Repositories", "Engines"}
+}
+
 func (m *model) settingsKey(key string) {
 	page := m.settings
 	if m.changing {
@@ -223,12 +256,13 @@ func (m *model) settingsKey(key string) {
 	page.row = min(page.row, len(rows.Items)-1)
 	switch key {
 	case "esc":
-		m.settings = nil
-		m.notice = ""
-	case "left", "shift+tab":
-		page.tab, page.row = (page.tab+2)%3, 0
-	case "right", "tab":
-		page.tab, page.row = (page.tab+1)%3, 0
+		m.settingsAction(action{name: "back"})
+	case "left", "shift+tab", "right", "tab":
+		n, delta := len(m.tabs()), 1
+		if key == "left" || key == "shift+tab" {
+			delta = n - 1
+		}
+		m.settingsAction(action{name: tabActions[(page.tab+delta)%n]})
 	case "up":
 		page.row = max(0, page.row-1)
 	case "down":
@@ -246,18 +280,17 @@ func (m *model) drawSettings(p *page) {
 	hint := "←→ Tabs · ↑↓ Select · Enter Open · Esc Back"
 	var body []string
 	if e := page.editor; e != nil {
-		title, hint = e.title, "Enter Save · Esc Cancel"
+		label := "Save"
+		if e.req.Op == "inspect_plugin" {
+			label = "Inspect"
+		}
+		title, hint = e.title, "Enter "+label+" · Esc Cancel"
 		e.input.SetWidth(w - 7)
 		body = []string{"", widget.Input(palette, e.input, w-6, theme.BorderFocus)}
-		p.lines[h+2] = " " + p.button(1, h+2, "Cancel", "cancel", widget.ButtonDefault) + "  " + p.button(11, h+2, "Save", "save", widget.ButtonAccent)
+		p.lines[h+2] = " " + p.button(1, h+2, "Cancel", "cancel", widget.ButtonDefault) + "  " + p.button(11, h+2, label, "save", widget.ButtonAccent)
 	} else {
-		tabs := []string{"Stations", "Repositories", "Engines"}
-		if w < 41 {
-			tabs[1] = "Repos"
-		}
-		tabActions := []string{"station-tab", "repo-tab", "agent-tab"}
 		line, x := "", 2
-		for i, name := range tabs {
+		for i, name := range m.tabs() {
 			kind := widget.ButtonDefault
 			if i == page.tab {
 				kind = widget.ButtonAccent
@@ -288,7 +321,7 @@ func (m *model) drawSettings(p *page) {
 	}
 	copy(p.lines, widget.BorderTitledFrame(palette, title, body, w, h, theme.BorderDefault))
 	if m.changing {
-		hint = "Saving…"
+		hint = "Waiting for Core…"
 	} else if m.notice != "" {
 		hint = m.notice
 	}

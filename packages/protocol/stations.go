@@ -4,9 +4,10 @@ const DefaultStation = "default"
 
 // Settings is the profile snapshot returned alongside the session list.
 type Settings struct {
-	Stations     []Station `json:"stations"`
-	Repositories []string  `json:"repositories"`
-	Agent        Agent     `json:"agent"`
+	Stations     []Station   `json:"stations"`
+	Plugins      []PluginRef `json:"plugins,omitempty"`
+	Repositories []string    `json:"repositories"`
+	Agent        Agent       `json:"agent"`
 }
 
 type Agent struct {
@@ -17,6 +18,7 @@ type Agent struct {
 type Station struct {
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`
+	Plugins      []string `json:"plugins,omitempty"`
 	Repositories []string `json:"repositories"`
 	Agent        Agent    `json:"agent"`
 	Inherited    bool     `json:"inherited"`
