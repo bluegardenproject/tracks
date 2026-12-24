@@ -124,7 +124,7 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	if err := os.Remove(repo + "/plugin.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	send("\x1b[<0;10;5M\x1b[<0;10;5m")
+	send("\x1b[<0;10;6M\x1b[<0;10;6m")
 	wait("Enable in Ledger")
 	send("\x1b[B\r")
 	wait("[✓] github")

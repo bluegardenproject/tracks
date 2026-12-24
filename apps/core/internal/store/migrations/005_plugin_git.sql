@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS plugin_git (
+    name TEXT PRIMARY KEY NOT NULL REFERENCES plugins(name) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    revision TEXT NOT NULL
+);

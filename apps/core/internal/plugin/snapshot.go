@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bluegardenproject/tracks/packages/protocol"
 )
@@ -18,10 +19,66 @@ type Snapshot struct {
 
 // Snapshots resolves the installed declarations, optionally with one local candidate.
 // A candidate is read once; neither discovery nor restart depends on its directory.
-func Snapshots(sources map[string][]byte, dir string) ([]Snapshot, error) {
+func Snapshots(sources map[string]Source, dir string) ([]Snapshot, error) {
+	if dir == "" {
+		return resolveSources(sources, manifest{}, Source{})
+	}
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("choose an absolute local plugin directory")
+	}
+	m, err := read(dir)
+	if err != nil {
+		return nil, err
+	}
+	return withCandidate(sources, m, Source{Data: m.source}, "")
+}
+
+func GitCandidate(sources map[string]Source, src Source, replace string) (Snapshot, error) {
+	m, err := parse(src.Data)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	items, err := withCandidate(sources, m, src, replace)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return items[0], nil
+}
+
+func withCandidate(sources map[string]Source, m manifest, src Source, replace string) ([]Snapshot, error) {
+	if replace != "" && replace != m.Name {
+		return nil, fmt.Errorf("expected an update for %s, got %s", replace, m.Name)
+	}
+	if _, found := sources[m.Name]; found && replace == "" {
+		return nil, fmt.Errorf("%s is already installed; remove it before replacing it", m.Name)
+	}
+	return resolveSources(sources, m, src)
+}
+
+// Both versions have already passed the exact X.Y.Z manifest check.
+func Newer(next, current string) bool {
+	old := strings.Split(current, ".")
+	for i, n := range strings.Split(next, ".") {
+		if len(n) != len(old[i]) {
+			return len(n) > len(old[i])
+		}
+		if n != old[i] {
+			return n > old[i]
+		}
+	}
+	return false
+}
+
+func resolveSources(sources map[string]Source, candidate manifest, src Source) ([]Snapshot, error) {
 	var cat Catalogue
+	if candidate.Name != "" {
+		cat = append(cat, candidate)
+	}
 	for _, name := range slices.Sorted(maps.Keys(sources)) {
-		m, err := parse(sources[name])
+		if name == candidate.Name {
+			continue
+		}
+		m, err := parse(sources[name].Data)
 		if err != nil {
 			return nil, fmt.Errorf("installed plugin %s: %w", name, err)
 		}
@@ -30,23 +87,14 @@ func Snapshots(sources map[string][]byte, dir string) ([]Snapshot, error) {
 		}
 		cat = append(cat, m)
 	}
-	var candidate string
-	if dir != "" {
-		if !filepath.IsAbs(dir) {
-			return nil, fmt.Errorf("choose an absolute local plugin directory")
-		}
-		m, err := read(dir)
-		if err != nil {
-			return nil, err
-		}
-		if _, found := sources[m.Name]; found {
-			return nil, fmt.Errorf("%s is already installed; remove it before replacing it", m.Name)
-		}
-		candidate = m.Name
-		cat = append(cat, m)
-	}
 	if err := resolve(cat); err != nil {
 		return nil, err
+	}
+	source := func(name string) Source {
+		if name == candidate.Name {
+			return src
+		}
+		return sources[name]
 	}
 	byName := make(map[string]manifest, len(cat))
 	for _, m := range cat {
@@ -61,6 +109,9 @@ func Snapshots(sources map[string][]byte, dir string) ([]Snapshot, error) {
 		m := byName[name]
 		h := sha256.New()
 		fmt.Fprintf(h, "%x", sha256.Sum256(m.source))
+		if src := source(name); src.Git != "" {
+			fmt.Fprintf(h, "\x00%s\x00%s\x00", src.Git, src.Commit)
+		}
 		for _, dep := range slices.Sorted(maps.Keys(m.Requires)) {
 			fmt.Fprint(h, digest(dep))
 		}
@@ -69,11 +120,11 @@ func Snapshots(sources map[string][]byte, dir string) ([]Snapshot, error) {
 	}
 	var result []Snapshot
 	for _, m := range cat {
-		if candidate != "" && candidate != m.Name {
+		if candidate.Name != "" && candidate.Name != m.Name {
 			continue
 		}
 		p := protocol.Plugin{
-			PluginRef: protocol.PluginRef{Name: m.Name, Version: m.Version, Digest: digest(m.Name)},
+			PluginRef: protocol.PluginRef{Name: m.Name, Version: m.Version, Digest: digest(m.Name), Git: source(m.Name).Git, Commit: source(m.Name).Commit},
 			Requires:  m.Requires,
 		}
 		for _, c := range m.Contributions {

@@ -5,6 +5,8 @@ type PluginRef struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Digest  string `json:"digest"`
+	Git     string `json:"git,omitempty"`
+	Commit  string `json:"commit,omitempty"`
 }
 
 // Plugin describes a resolved contract. Permissions are requests, not grants.

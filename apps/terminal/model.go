@@ -24,7 +24,7 @@ type model struct {
 	drag, prefix, blurred           bool
 	menu                            *menu
 	form                            *trackForm
-	tracks, plugins                 bool
+	tracks, plugins, gitPlugins     bool
 	config                          *protocol.Settings
 	stationID                       string
 	settings                        *settingsPage

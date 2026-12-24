@@ -14,11 +14,13 @@ import (
 )
 
 type settingsPage struct {
-	stationID string
-	tab, row  int
-	editor    *settingEditor
-	plugin    *protocol.Plugin
-	dir       string
+	stationID  string
+	tab, row   int
+	editor     *settingEditor
+	plugin     *protocol.Plugin
+	dir        string
+	gitPreview bool
+	previous   *protocol.Plugin
 }
 
 type settingEditor struct {
@@ -119,6 +121,11 @@ func (m *model) settingsAction(a action) bool {
 		page.plugin, page.row = nil, 0
 	case "local-plugin":
 		edit("Inspect local plugin", m.cwd, "Absolute plugin directory", protocol.Request{Op: "inspect_plugin"})
+	case "git-plugin":
+		edit("Inspect Git plugin", "", "HTTPS URL or absolute Git path [#ref]", protocol.Request{Op: "inspect_git_plugin"})
+	case "git-update":
+		p := page.plugin
+		edit("Check for updates · "+p.Name, p.Git, "Git source [#ref]", protocol.Request{Op: "inspect_git_plugin", Name: p.Name, PreviousDigest: p.Digest})
 	case "create-station":
 		edit("New Station", "", "Station name", protocol.Request{Op: "create_station"})
 	case "manage":
@@ -200,6 +207,8 @@ func (m *model) submitSetting() {
 	switch req.Op {
 	case "register_repository", "inspect_plugin":
 		req.Dir = e.input.Value()
+	case "inspect_git_plugin":
+		req.Git = e.input.Value()
 	case "set_agent":
 		req.Model = strings.TrimSpace(e.input.Value())
 	default:
@@ -281,7 +290,7 @@ func (m *model) drawSettings(p *page) {
 	var body []string
 	if e := page.editor; e != nil {
 		label := "Save"
-		if e.req.Op == "inspect_plugin" {
+		if e.req.Op == "inspect_plugin" || e.req.Op == "inspect_git_plugin" {
 			label = "Inspect"
 		}
 		title, hint = e.title, "Enter "+label+" · Esc Cancel"

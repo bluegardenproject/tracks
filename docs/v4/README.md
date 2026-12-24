@@ -28,7 +28,8 @@ supersede. A milestone here is not a list of features available today.
 [Stations](#stations-and-settings). Grand Central lists work, Quick
 Access lists actions, and Fast Tracks is hidden. Core can
 [check plugin declarations](MANIFEST.md) offline. Settings lets you
-[install local manifests and enable discovery in a Station](MANIFEST.md#local-installation).
+[install manifests from a directory](MANIFEST.md#local-installation)
+or [Git](MANIFEST.md#git-installation-and-updates) and enable discovery in a Station.
 Workflow execution isn't available yet.
 
 ## Local development install
@@ -243,10 +244,11 @@ Esc goes back. The title names the Station you're configuring.
    inherits both until you override them. Choose **Use global default**
    to resume inheritance. Blank model means no `--model` argument. The CLI
    determines which models are available. Changes apply to future Tracks.
-4. **Plugins:** inspect a local directory, review the requested access
+4. **Plugins:** inspect a local directory or Git source, review the requested access
    and choose **Install without enabling**. Select the installed plugin
-   to enable discovery in the Station named in the title. This tab needs
-   a Core with plugin support.
+   to enable discovery in the Station named in the title. Git plugins
+   stay pinned to the inspected commit until you apply an update.
+   Terminal shows only the installation options supported by Core.
 
 Core stores these preferences in the local preview database, not in the
 checkout. Stations organize work; they don't isolate permissions. Terminal
