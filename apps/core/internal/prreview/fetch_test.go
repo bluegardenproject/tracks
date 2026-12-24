@@ -234,9 +234,9 @@ func TestFetchCancellationAndTime(t *testing.T) {
 		s := newSandbox(t)
 		s.gh(viewJSON(head1, 1), diffOne)
 		s.write("hang.view", "")
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		if _, _, err := Fetch(ctx, prURL, ""); err == nil || !strings.Contains(err.Error(), "timed out") {
+		if _, _, err := Fetch(ctx, prURL, ""); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "timed out") {
 			t.Fatalf("got %v", err)
 		}
 		if !s.gone("pid") {
