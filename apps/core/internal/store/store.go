@@ -23,6 +23,9 @@ var stations string
 //go:embed migrations/004_plugins.sql
 var plugins string
 
+//go:embed migrations/005_plugin_git.sql
+var pluginGit string
+
 type Registry struct {
 	db *sql.DB
 }
@@ -34,7 +37,7 @@ func Open(path string) (*Registry, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + "\n" + tracks + "\n" + stations + "\n" + plugins); err != nil {
+	if _, err := db.Exec(schema + "\n" + tracks + "\n" + stations + "\n" + plugins + "\n" + pluginGit); err != nil {
 		db.Close()
 		return nil, err
 	}

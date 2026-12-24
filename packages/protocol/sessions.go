@@ -2,20 +2,22 @@ package protocol
 
 // Request is one local API call. Every call, including hello, names a version.
 type Request struct {
-	Version    int      `json:"version"`
-	Op         string   `json:"op"`
-	ID         string   `json:"id,omitempty"`
-	Argv       []string `json:"argv,omitempty"`
-	Dir        string   `json:"dir,omitempty"`
-	Name       string   `json:"name,omitempty"`
-	Engine     string   `json:"engine,omitempty"`
-	Model      string   `json:"model,omitempty"`
-	StationID  string   `json:"station_id,omitempty"`
-	Digest     string   `json:"digest,omitempty"`
-	Repository string   `json:"repository,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	Cols       int      `json:"cols,omitempty"`
-	Rows       int      `json:"rows,omitempty"`
+	Version        int      `json:"version"`
+	Op             string   `json:"op"`
+	ID             string   `json:"id,omitempty"`
+	Argv           []string `json:"argv,omitempty"`
+	Dir            string   `json:"dir,omitempty"`
+	Name           string   `json:"name,omitempty"`
+	Engine         string   `json:"engine,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	StationID      string   `json:"station_id,omitempty"`
+	Digest         string   `json:"digest,omitempty"`
+	Git            string   `json:"git,omitempty"`
+	PreviousDigest string   `json:"previous_digest,omitempty"`
+	Repository     string   `json:"repository,omitempty"`
+	Text           string   `json:"text,omitempty"`
+	Cols           int      `json:"cols,omitempty"`
+	Rows           int      `json:"rows,omitempty"`
 }
 
 type Reply struct {

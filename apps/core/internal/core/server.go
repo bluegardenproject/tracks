@@ -123,7 +123,8 @@ func (c *service) serve(conn net.Conn) (shutdown bool) {
 	var reply protocol.Reply
 	err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req)
 	if err == nil {
-		if req.Op == "create_track" || req.Op == "end_track" || req.Op == "register_repository" {
+		if req.Op == "create_track" || req.Op == "end_track" || req.Op == "register_repository" ||
+			req.Op == "inspect_git_plugin" || req.Op == "install_git_plugin" || req.Op == "update_git_plugin" {
 			conn.SetWriteDeadline(time.Now().Add(3 * time.Minute))
 		}
 		reply, err = c.call(req)
@@ -150,7 +151,10 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 			"create_station", "rename_station", "remove_station", "set_agent",
 			"register_repository", "unassign_repository", "forget_repository",
 			"inspect_plugin", "install_plugin", "remove_plugin", "enable_plugin", "disable_plugin", "plugin_catalogue",
+			"inspect_git_plugin", "install_git_plugin", "update_git_plugin",
 		}}, nil
+	case "inspect_git_plugin", "install_git_plugin", "update_git_plugin":
+		return c.gitPlugin(req)
 	case "inspect_plugin", "install_plugin", "remove_plugin", "enable_plugin", "disable_plugin", "plugin_catalogue":
 		return c.plugins(req)
 	case "create_station", "rename_station", "remove_station", "set_agent",

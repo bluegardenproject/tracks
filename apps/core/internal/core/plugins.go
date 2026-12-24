@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/bluegardenproject/tracks/apps/core/internal/plugin"
 	"github.com/bluegardenproject/tracks/packages/protocol"
@@ -39,7 +40,7 @@ func (c *service) plugins(req protocol.Request) (protocol.Reply, error) {
 		if candidate.Digest != req.Digest {
 			return reply, errors.New("inspect the current plugin and dependencies before installing")
 		}
-		return reply, c.db.InstallPlugin(candidate.PluginRef, candidate.Source)
+		return reply, c.db.InstallPlugin(candidate, "")
 	}
 	if req.Op == "plugin_catalogue" {
 		st, err := c.station(req.StationID)
@@ -94,4 +95,59 @@ func (c *service) plugins(req protocol.Request) (protocol.Reply, error) {
 		return reply, errors.New("unknown plugin operation")
 	}
 	return reply, c.db.SetPlugin(st.ID, p.Name, req.Op == "enable_plugin")
+}
+
+func (c *service) gitPlugin(req protocol.Request) (protocol.Reply, error) {
+	var reply protocol.Reply
+	updating := req.Name != ""
+	if req.Dir != "" || req.Git == "" || updating != (req.PreviousDigest != "") ||
+		req.Op == "install_git_plugin" && updating || req.Op == "update_git_plugin" && !updating {
+		return reply, errors.New("provide a Git source; only updates require name and previous_digest")
+	}
+	// A slow remote must not block local discovery or Station changes.
+	src, err := plugin.Fetch(req.Git)
+	if err != nil {
+		return reply, err
+	}
+	c.pluginsMu.Lock()
+	defer c.pluginsMu.Unlock()
+	var current protocol.PluginRef
+	if updating {
+		settings, err := c.db.Settings()
+		if err != nil {
+			return reply, err
+		}
+		for _, ref := range settings.Plugins {
+			if ref.Name == req.Name {
+				current = ref
+				break
+			}
+		}
+		if current.Digest != req.PreviousDigest {
+			return reply, errors.New("installed plugin changed; inspect it again")
+		}
+		oldRepo, _, _ := strings.Cut(current.Git, "#")
+		newRepo, _, _ := strings.Cut(req.Git, "#")
+		if current.Git == "" || oldRepo != newRepo {
+			return reply, errors.New("updates must use the same Git repository")
+		}
+	}
+	sources, err := c.db.PluginSources()
+	if err != nil {
+		return reply, err
+	}
+	candidate, err := plugin.GitCandidate(sources, src, req.Name)
+	if err != nil {
+		return reply, err
+	}
+	if updating && !plugin.Newer(candidate.Version, current.Version) {
+		return reply, fmt.Errorf("no newer version: installed %s, found %s", current.Version, candidate.Version)
+	}
+	if req.Op == "inspect_git_plugin" {
+		return protocol.Reply{Plugin: &candidate.Plugin}, nil
+	}
+	if candidate.Digest != req.Digest {
+		return reply, errors.New("inspect the current Git commit and dependencies before applying")
+	}
+	return reply, c.db.InstallPlugin(candidate, req.PreviousDigest)
 }

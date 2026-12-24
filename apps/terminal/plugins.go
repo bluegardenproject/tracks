@@ -19,10 +19,33 @@ func supportsPlugins(ops []string) bool {
 	return true
 }
 
+func (page *settingsPage) installedPlugin() *protocol.Plugin {
+	if page.plugin == nil || page.dir != "" {
+		return nil
+	}
+	if page.gitPreview {
+		return page.previous
+	}
+	return page.plugin
+}
+
+func requested(p *protocol.Plugin) map[string]bool {
+	access := map[string]bool{}
+	for _, c := range p.Contributions {
+		for _, perm := range c.Permissions {
+			access[perm] = true
+		}
+	}
+	return access
+}
+
 func (m *model) pluginRows(rows *menu, st protocol.Station) {
 	p := m.settings.plugin
 	if p == nil {
 		rows.add("+ Install local plugin…", "", "local-plugin", "")
+		if m.gitPlugins {
+			rows.add("+ Install from Git…", "", "git-plugin", "")
+		}
 		for _, ref := range m.config.Plugins {
 			mark := "[ ] "
 			if slices.Contains(st.Plugins, ref.Name) {
@@ -38,7 +61,27 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 		}
 	}
 	info(p.Name + "@" + p.Version)
+	if p.Git != "" {
+		info("Git · " + p.Git)
+		info("Commit · " + p.Commit)
+	}
+	old := m.settings.previous
 	switch {
+	case m.settings.gitPreview && old != nil:
+		info("Installed · " + old.Version + " · " + old.Commit)
+		var enabled []string
+		for _, station := range m.config.Stations {
+			if slices.Contains(station.Plugins, p.Name) {
+				enabled = append(enabled, station.Name)
+			}
+		}
+		if len(enabled) > 0 {
+			info("Disable before updating: " + strings.Join(enabled, ", "))
+		} else {
+			rows.add("Apply update…", "", "confirm-update", "")
+		}
+	case m.settings.gitPreview:
+		rows.add("Install without enabling", "", "install_git_plugin", "")
 	case m.settings.dir != "":
 		rows.add("Install without enabling", "", "install_plugin", "")
 	case slices.Contains(st.Plugins, p.Name):
@@ -47,6 +90,9 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 		rows.add("Enable in "+st.Name, "", "enable_plugin", "")
 		rows.add("Remove from host…", "", "remove-plugin", "")
 	}
+	if p.Git != "" && !m.settings.gitPreview && m.gitPlugins {
+		rows.add("Check for updates…", "", "git-update", "")
+	}
 	for _, name := range slices.Sorted(maps.Keys(p.Requires)) {
 		status := "disabled"
 		if slices.Contains(st.Plugins, name) {
@@ -54,18 +100,21 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 		}
 		info("Requires " + name + "@" + p.Requires[name] + " · " + status)
 	}
-	access := map[string]bool{}
-	for _, c := range p.Contributions {
-		for _, perm := range c.Permissions {
-			access[perm] = true
-		}
+	access := requested(p)
+	var before map[string]bool
+	if old != nil {
+		before = requested(old)
 	}
 	if len(access) == 0 {
 		info("No permissions requested")
 	} else {
 		info("Requested access · not granted")
 		for _, perm := range slices.Sorted(maps.Keys(access)) {
-			info("  " + perm)
+			if before != nil && !before[perm] {
+				info("+ " + perm + " · new")
+			} else {
+				info("  " + perm)
+			}
 		}
 	}
 	info("Contributions · discovery only")
@@ -91,6 +140,14 @@ func (m *model) pluginAction(a action, st protocol.Station) bool {
 		m.menu.add("Remove plugin", "", "remove_plugin", "")
 	case "install_plugin":
 		m.saveSetting(protocol.Request{Op: a.name, Dir: m.settings.dir, Digest: p.Digest})
+	case "install_git_plugin":
+		m.saveSetting(protocol.Request{Op: a.name, Git: p.Git, Digest: p.Digest})
+	case "confirm-update":
+		m.menu = &menu{Picker: widget.NewPicker("Update "+p.Name+" to "+p.Version+"?", nil, -1)}
+		m.menu.add("Cancel", "", "cancel", "")
+		m.menu.add("Update without enabling", "", "update_git_plugin", "")
+	case "update_git_plugin":
+		m.saveSetting(protocol.Request{Op: a.name, Name: p.Name, Git: p.Git, Digest: p.Digest, PreviousDigest: m.settings.previous.Digest})
 	case "remove_plugin":
 		m.saveSetting(protocol.Request{Op: a.name, Name: p.Name, Digest: p.Digest})
 	case "enable_plugin", "disable_plugin":

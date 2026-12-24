@@ -50,9 +50,42 @@ and open **Plugins**. Try the examples above:
 **Discovery only.** Core saves the inspected `plugin.yaml` bytes, including
 comments, in the preview database. Keep secrets out. No other files are
 copied or executed. Editing or deleting the original directory won't
-change the installation. To update, remove and reinstall. Enabling a
+change the installation. To update a local directory install, remove
+and reinstall. Enabling a
 plugin makes its declarations discoverable; it doesn't grant access,
 inject tools into an agent or add a runnable Quick Access action.
+
+## Git installation and updates
+
+In **Settings → Plugins → Install from Git**, enter a public HTTPS Git
+URL or an absolute path to a trusted Git repository on Core's host.
+Append `#main`, `#refs/tags/v1.0.0` or `#` followed by a full commit ID
+to select a ref. Without a suffix Core uses the remote's `HEAD`. Use a
+repository with a regular `plugin.yaml` at its root. Local uncommitted
+edits don't count. A server may refuse a fetch by commit ID.
+
+Review the source, commit, package version, dependencies and requested
+access. **Install without enabling** fetches again. If the ref moves,
+even to another commit with identical declarations, inspect it again.
+Core keeps the manifest, Git source and resolved commit in the preview
+database. Discovery and restart never need the remote. The commit pin
+identifies what you inspected, not who published it.
+
+Choose an installed Git plugin and **Check for updates**. You can edit
+the ref suffix, for example to move to the next release tag. The name
+and repository must stay the same and the declared `X.Y.Z` version must
+increase. An installed dependent that pins the old version blocks the
+update, even if disabled. Remove incompatible dependents first. Review
+new access requests and disable the plugin in all Stations before
+selecting **Apply update**. Confirm, then enable it again where needed.
+If a check fails, the installed version is unchanged. No automatic
+updates, simultaneous versions or automatic rollback.
+
+Use small, trusted plugin repositories. Git performs a shallow fetch
+into a temporary bare repository with no checkout or submodules. The
+128 KiB limit applies to the manifest, not the entire fetch. This
+preview doesn't use your Git credentials, follow HTTP redirects or
+support private HTTPS or SSH remotes. Never put secrets in the URL.
 
 ### Core API
 
@@ -75,6 +108,14 @@ current declaration and dependency snapshots against the inspected digest;
 inspect again if anything changed. The digest identifies content, not
 publisher trust or consent. `disable_plugin` takes the same fields as
 `enable_plugin`; `remove_plugin` takes `name` and `digest`.
+
+For a Git install, use `inspect_git_plugin` with `git` instead of `dir`,
+then `install_git_plugin` with that `git` and the returned `digest`.
+Installed references also report `git` and `commit`. To inspect an update,
+pass the installed `name` and `previous_digest` together with `git` to
+`inspect_git_plugin`. Use `update_git_plugin` with those same three fields
+and the candidate `digest` to apply it. The old and new digests protect
+against concurrent changes to the installation and source respectively.
 
 `plugin_catalogue` returns the Station ID and the enabled
 [plugin contracts](../../packages/protocol/plugins.go) in `plugins`
