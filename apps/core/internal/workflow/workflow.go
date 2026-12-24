@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	maxDepth       = 8        // workflow calls nested below the action
+	maxDepth       = 8        // workflows on the call stack, the action included
 	maxLeaves      = 256      // leaf invocations in one plan
 	maxInstances   = 1024     // workflow and leaf step instances visited while expanding
 	maxInputBytes  = 64 << 10 // a caller-supplied text value
