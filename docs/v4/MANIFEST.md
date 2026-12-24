@@ -47,13 +47,65 @@ and open **Plugins**. Try the examples above:
    disable it everywhere and remove packages that depend on it. Removing
    a Station drops its selections, not the installed manifests.
 
-**Discovery only.** Core saves the inspected `plugin.yaml` bytes, including
+**Enablement is discovery only.** Core saves the inspected `plugin.yaml` bytes, including
 comments, in the preview database. Keep secrets out. No other files are
 copied or executed. Editing or deleting the original directory won't
 change the installation. To update a local directory install, remove
 and reinstall. Enabling a
 plugin makes its declarations discoverable; it doesn't grant access,
 inject tools into an agent or add a runnable Quick Access action.
+New interactive Tracks receive `TRACKS_STATION_ID` and a launch snapshot
+in `TRACKS_PLUGIN_CATALOGUE`: a JSON map from enabled contribution IDs
+to kinds, omitted above 16 KiB. No descriptions, credentials or approvals.
+Use `plugin_catalogue` for the current contracts.
+
+## Review a pull request
+
+1. Install and enable the [GitHub example](examples/github/plugin.yaml)
+   as above. Use a Station with **Claude** as its engine. On Core's host
+   sign in to `gh` and `claude`. Use a Claude Code version supporting
+   safe mode and disabled tools. A review uses your configured model
+   and can incur provider charges.
+2. In **Settings → Plugins**, open `github` again. Select **Approve
+   github/review…**. This lets the workflow read a GitHub pull request
+   and send its diff to Claude. Only approve it for code you may share.
+   Choose the existing `gh` login or enter a 1Password reference such as
+   `op://Engineering/GitHub/token`. Use a read-only token. Core saves the
+   reference, never a token field. It calls `op read` at run time and
+   supplies the result only to the `gh` subprocesses. No fallback on error.
+3. Open that Station (`w` from Grand Central). In **Quick Access**, choose
+   **Review Pull Request**, paste a URL of the form
+   `https://github.com/owner/repo/pull/123` and select **Run**.
+   The Station's engine and model at launch apply. Plain Tracks can
+   keep running alongside it. No checkout, comment or GitHub write.
+4. Follow the two steps, head revision and findings in Terminal. Esc
+   returns to Grand Central without cancelling. Reopen the row there.
+   Press `x` to cancel an active run or remove a finished report.
+
+Approval is specific to a Station, workflow and inspected digest. Revoke
+it in Settings before changing the credential source. Revoking or disabling
+cancels active work; it can't retract data already sent. Enabling again
+doesn't restore approval. Changing away from Claude hides the action;
+returning to Claude restores it if still approved.
+
+Core runs up to four workflows at once. A run executes its steps serially
+without retries. Closing Terminal doesn't stop Core. Restarting Core marks
+unfinished runs interrupted; it never resubmits them. The local database
+retains the PR URL, workflow identity and digest, configured agent, step
+progress, observed revision and final report until removal. The raw diff
+isn't saved as a workflow artifact, but findings may quote it. Treat reports
+as sensitive, untrusted text. They refer to the fetched revision, not
+necessarily the current PR. The provider checks the head before and after
+fetching and rejects empty, malformed or oversized diffs (256 KiB limit).
+Findings are limited to 64 KiB. A completed review isn't a passing gate.
+
+Only actions with the supported `github/read-pr` → `github/reviewer`
+contracts, one required URL and a `findings` result are executable. The
+manifest supplies the title, field and step wiring. Core supplies the
+trusted implementations, never a command from a manifest. Other workflows
+and providers remain discovery-only, including the paired review example.
+The planner can resolve nested and repeated calls, but there are no
+parallel execution, retry loops or dynamic assignments yet.
 
 ## Git installation and updates
 
@@ -123,6 +175,23 @@ against concurrent changes to the installation and source respectively.
 output contracts, step dependencies, descriptions and requested access.
 Omitting `station_id` selects Default. This is the trusted local Core
 API, not an authorization boundary between callers or Stations.
+
+`inspect_plugin` by name returns supported `actions` separately from
+declarations. After enablement, use the following optional operations:
+
+```sh
+call '{"version":1,"op":"grant_workflow","station_id":"default","name":"github/review","digest":"DIGEST"}'
+call '{"version":1,"op":"list"}'
+call '{"version":1,"op":"start_workflow","station_id":"default","name":"github/review","digest":"DIGEST","grant":"GRANT","inputs":{"pr":"URL"}}'
+call '{"version":1,"op":"get_run","id":"RUN_ID"}'
+```
+
+An optional `credential_ref` on `grant_workflow` selects 1Password.
+Use the approval ID from `settings.stations[].actions[].grant` in `list`.
+`start_workflow` returns a `run`; `list` includes run summaries without
+reports. `cancel_run` and `forget_run` take the same `id` as `get_run`.
+`revoke_workflow` takes `station_id`, `name` and `grant`. Never replay
+an uncertain launch: inspect `list` first.
 
 ## Package
 
@@ -231,5 +300,5 @@ Reading a step's output creates a prerequisite. Use `needs: [step-id]`
 for extra ordering without data flow. List order does not serialize
 independent steps. Core checks all steps, including ones not referenced
 by an output, and rejects dependency cycles and recursive workflow calls.
-Bounded loops, execution adapters, retries, evidence and Station policy
+Bounded loops, additional execution adapters, retries, evidence and Station policy
 are later [runtime](WORKFLOWS.md) concerns.

@@ -27,6 +27,23 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		m.settingsKey(key)
 		return false
 	}
+	if m.run != nil {
+		switch key {
+		case "esc":
+			m.act(action{name: "back-run"})
+		case "x":
+			m.act(action{name: "manage-run"})
+		case "up", "k":
+			m.scrollRun(-1)
+		case "down", "j":
+			m.scrollRun(1)
+		case "pgup":
+			m.scrollRun(6 - m.height)
+		case "pgdown":
+			m.scrollRun(m.height - 6)
+		}
+		return false
+	}
 	if m.prefix {
 		m.prefix = false
 		switch key {
@@ -247,7 +264,9 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 	}
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
-		if m.active != "" && e.X < m.side() {
+		if m.run != nil {
+			m.scrollRun(3 * step)
+		} else if m.active != "" && e.X < m.side() {
 			h := m.height - 4
 			at := m.navStart(h)
 			sessions, _ := m.visible()
@@ -267,7 +286,7 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 				return m.act(hit.action)
 			}
 		}
-		m.drag = m.side() > 0 && e.X == m.side()-1 && e.Y >= m.headerHeight() && e.Y < m.height-4
+		m.drag = m.run == nil && m.side() > 0 && e.X == m.side()-1 && e.Y >= m.headerHeight() && e.Y < m.height-4
 	case tea.MouseMotionMsg:
 		m.hoverX, m.hoverY = e.X, e.Y
 		if m.drag {

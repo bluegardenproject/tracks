@@ -30,7 +30,8 @@ Access lists actions, and Fast Tracks is hidden. Core can
 [check plugin declarations](MANIFEST.md) offline. Settings lets you
 [install manifests from a directory](MANIFEST.md#local-installation)
 or [Git](MANIFEST.md#git-installation-and-updates) and enable discovery in a Station.
-Workflow execution isn't available yet.
+The first executable workflow is [Review Pull Request](MANIFEST.md#review-a-pull-request).
+It reads an existing GitHub PR and keeps its findings local.
 
 ## Local development install
 
@@ -180,8 +181,8 @@ HOME="$demo" XDG_CONFIG_HOME="$demo/config" XDG_STATE_HOME="$demo/state" \
   "$preview/tracks-v4"
 ```
 
-Grand Central lists [Tracks](#interactive-tracks) by name and plain
-sessions by ID, with their process state. Click
+Grand Central lists [Tracks](#interactive-tracks) by name, plain
+sessions by ID and workflow runs with their status. Click
 **New shell** or press `n` to start `$SHELL` (fallback `/bin/sh`). To
 start a specific program instead, append `-- /bin/cat` or another
 argument vector to the command above. Core runs the program with its
@@ -191,7 +192,9 @@ environment and the client's working directory.
 |---|---|---|
 | Start an agent in a worktree | `t` on Grand Central, or `Ctrl+B` then `t` | New Track |
 | End a Track | `Ctrl+B` then `x`, choose the second option and press Enter | End Track, then confirm |
-| Open a session | ↑/↓ then Enter on Grand Central | Click its row |
+| Open a session or workflow run | ↑/↓ then Enter on Grand Central | Click its row |
+| Leave a run visible in Grand Central | Esc | Back |
+| Cancel a run or remove its local report | `x`, then confirm | Cancel or Remove, then confirm |
 | Search actions | `Ctrl+B` then `q` | Quick Access |
 | Filter by Station | `w` on Grand Central, or `Ctrl+B` then `w` | Station dropdown in Navigation |
 | Configure a Station | `,` on Grand Central, or `Ctrl+B` then `,` | Settings in Navigation or Quick Access |
@@ -217,7 +220,7 @@ to clean up each session, even after exit.
 
 This first client polls snapshots, supports one visible PTY at a time
 and sends standard xterm keys. Application-specific keyboard modes,
-multi-client input ownership and split panes aren't covered yet. Automated
+multi-client input ownership and split panes aren't covered yet. Adaptive
 workflows, decisions, agent activity and host metrics need more than
 the session API. Test the two binaries together with
 `GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/terminal ./apps`.
@@ -235,7 +238,7 @@ Esc goes back. The title names the Station you're configuring.
 
 1. **Stations:** choose **New Station**, enter a name and save. Select a
    Station to open it or configure it. You can rename or remove named
-   Stations, but must end all their sessions before removal.
+   Stations, but must end their sessions and remove their workflow runs first.
 2. **Repositories:** register an absolute path inside a trusted local Git
    checkout with a commit. Core stores the root once and assigns it to
    this Station. Select a row to assign or unassign it; a check marks
@@ -248,6 +251,7 @@ Esc goes back. The title names the Station you're configuring.
    and choose **Install without enabling**. Select the installed plugin
    to enable discovery in the Station named in the title. Git plugins
    stay pinned to the inspected commit until you apply an update.
+   Choose an enabled plugin again to [approve a supported workflow](MANIFEST.md#review-a-pull-request).
    Terminal shows only the installation options supported by Core.
 
 Core stores these preferences in the local preview database, not in the

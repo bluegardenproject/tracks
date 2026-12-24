@@ -25,6 +25,9 @@ type model struct {
 	menu                            *menu
 	form                            *trackForm
 	tracks, plugins, gitPlugins     bool
+	workflows                       bool
+	runs                            []protocol.Run
+	run                             *protocol.Run
 	config                          *protocol.Settings
 	stationID                       string
 	settings                        *settingsPage
@@ -103,6 +106,7 @@ func (m *model) writable() bool {
 
 func (m *model) open(id string) {
 	m.settings = nil
+	m.run = nil
 	m.active, m.screen, m.scroll = id, nil, 0
 	m.navScroll = 0
 	m.attached, m.resize = false, true
@@ -158,9 +162,15 @@ func (m *model) act(a action) bool {
 	switch a.name {
 	case "home":
 		m.selectStation("")
+	case "workflow":
+		m.workflowForm(a.id)
+	case "run", "back-run", "manage-run", "cancel_run", "forget_run":
+		m.runAction(a)
 	case "open":
 		if a.id != m.active && m.index(a.id) >= 0 {
 			m.open(a.id)
+		} else if m.active == "" && a.id != "" {
+			m.runAction(action{"run", a.id})
 		}
 	case "track":
 		m.newTrack()
@@ -208,12 +218,13 @@ func (m *model) act(a action) bool {
 }
 
 func (m *model) move(step int) {
-	sessions, index := m.visible()
-	if len(sessions) > 0 {
-		i := min(len(sessions)-1, max(0, index+step))
-		m.selected = sessions[i].ID
-	} else {
-		m.selected = ""
+	if m.run != nil {
+		return
+	}
+	entries, index, _ := m.entries()
+	m.selected = ""
+	if len(entries) != 0 {
+		m.selected = entries[min(len(entries)-1, max(0, index+step))].id
 	}
 }
 
@@ -262,6 +273,13 @@ func (m *model) quick() {
 		add("New Track", "Ctrl+B t", "track", "")
 	}
 	add("New shell", "Ctrl+B n", "new", "")
+	if st := m.currentStation(); m.workflows {
+		for _, a := range st.Actions {
+			if st.Agent.Engine == a.Engine {
+				add(a.Title, a.ID+" · "+st.Name, "workflow", a.Grant)
+			}
+		}
+	}
 	if m.config != nil {
 		add("Switch Station", "Ctrl+B w", "stations", "")
 		add("Settings", "Ctrl+B ,", "settings", "")
