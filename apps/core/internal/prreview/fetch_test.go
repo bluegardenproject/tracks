@@ -203,6 +203,7 @@ func TestFetchNeverLeaksChildOutput(t *testing.T) {
 
 func TestFetchMissingTools(t *testing.T) {
 	s := newSandbox(t)
+	s.only()
 	if _, _, err := Fetch(context.Background(), prURL, ""); err == nil || !strings.Contains(err.Error(), "gh was not found") {
 		t.Errorf("got %v", err)
 	}

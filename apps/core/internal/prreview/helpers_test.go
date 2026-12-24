@@ -47,6 +47,13 @@ func newSandbox(t *testing.T) *sandbox {
 	return &sandbox{t: t, home: home}
 }
 
+// only makes the fakes the sole executables a child can find, so no real
+// gh, op or claude on the machine can run.
+func (s *sandbox) only() {
+	s.t.Helper()
+	s.t.Setenv("PATH", filepath.Join(s.home, "bin"))
+}
+
 func (s *sandbox) write(name, content string) {
 	s.t.Helper()
 	if err := os.WriteFile(filepath.Join(s.home, name), []byte(content), 0o644); err != nil {
