@@ -1,0 +1,39 @@
+schema: tracks/plugin@2
+name: tracks-engineering
+version: 0.1.0
+requires:
+  github: 1.0.0
+contributions:
+  - name: quality-check
+    kind: gate
+    title: Check review evidence
+    description: Require a complete review without blocking findings for this revision.
+    permissions: []
+    inputs:
+      report: {type: text, description: Revision and findings to check}
+    outputs:
+      passed: {type: boolean, description: Review requirements satisfied}
+
+  - name: verify-pair
+    kind: workflow
+    title: Verify Core and Terminal
+    description: Review both pull requests independently before integration.
+    inputs:
+      core: {type: url, description: Core pull request}
+      terminal: {type: url, description: Terminal pull request}
+    steps:
+      - id: core-review
+        uses: github/review
+        with: {pr: inputs.core}
+      - id: terminal-review
+        uses: github/review
+        with: {pr: inputs.terminal}
+      - id: check-core
+        uses: tracks-engineering/quality-check
+        with: {report: core-review.findings}
+      - id: check-terminal
+        uses: tracks-engineering/quality-check
+        with: {report: terminal-review.findings}
+    outputs:
+      core-passed: {type: boolean, description: Core review passed, from: check-core.passed}
+      terminal-passed: {type: boolean, description: Terminal review passed, from: check-terminal.passed}

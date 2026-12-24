@@ -13,6 +13,7 @@ tmux. Workflows and remote clients build on that foundation.
 | [Decisions](DECISIONS.md) | What we've agreed, the alternatives and the trade-offs |
 | [Architecture](ARCHITECTURE.md) | What runs where, what survives a failure and what crosses the API |
 | [Plugins v2](PLUGINS.md) | Independent integrations, workflow extensions, presets, discovery and launch inputs |
+| [Preview manifest](MANIFEST.md) | Check local Plugins v2 contracts and inspect a composed workflow offline |
 | [Workflow engine](WORKFLOWS.md) | Static and adaptive processes, planning, parallel assignments, feedback loops and handoff |
 | [Quality contracts](QUALITY.md) | How to brief, verify and accept v4 work now, and what Core should automate |
 | [Roadmap](ROADMAP.md) | First PRs, the alpha acceptance test and the path to a release |
@@ -25,8 +26,9 @@ supersede. A milestone here is not a list of features available today.
 
 **Preview versus design.** The preview runs individual sessions in
 [Stations](#stations-and-settings). Grand Central lists work, Quick
-Access lists actions, and Fast Tracks is hidden. Plugins v2 and
-workflow runs are still design work, not preview commands.
+Access lists actions, and Fast Tracks is hidden. Core can
+[check plugin declarations](MANIFEST.md) offline. Plugin installation,
+Station activation and workflow execution aren't available yet.
 
 ## Local development install
 
