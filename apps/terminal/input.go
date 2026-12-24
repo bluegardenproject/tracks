@@ -23,6 +23,10 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		m.prefix = key == "ctrl+b"
 		return false
 	}
+	if m.settings != nil {
+		m.settingsKey(key)
+		return false
+	}
 	if m.prefix {
 		m.prefix = false
 		switch key {
@@ -38,6 +42,10 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 			return m.act(action{name: "new"})
 		case "t":
 			return m.act(action{name: "track"})
+		case "w":
+			return m.act(action{name: "stations"})
+		case ",":
+			return m.act(action{name: "settings"})
 		case "x":
 			return m.act(action{name: "stop"})
 		case "up", "down":
@@ -78,6 +86,10 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		return m.act(action{name: "new"})
 	case "t":
 		return m.act(action{name: "track"})
+	case "w":
+		return m.act(action{name: "stations"})
+	case ",":
+		return m.act(action{name: "settings"})
 	case "s":
 		return m.act(action{name: "toggle"})
 	case "/":
@@ -182,7 +194,7 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 		return false
 	}
 	e := msg.Mouse()
-	if m.form != nil {
+	if m.form != nil && m.menu == nil {
 		if _, ok := msg.(tea.MouseClickMsg); ok {
 			m.formClick(e)
 		}
@@ -213,12 +225,33 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 		}
 		return false
 	}
+	if m.settings != nil {
+		switch msg.(type) {
+		case tea.MouseClickMsg:
+			if e.Button == tea.MouseLeft {
+				for _, hit := range m.draw().hits {
+					if e.Y == hit.y && e.X >= hit.x && e.X < hit.x+hit.w {
+						m.settingsAction(hit.action)
+						break
+					}
+				}
+			}
+		case tea.MouseMotionMsg:
+			m.hoverX, m.hoverY = e.X, e.Y
+		case tea.MouseWheelMsg:
+			if m.settings.editor == nil {
+				m.settings.row = min(len(m.settingsRows().Items)-1, max(0, m.settings.row+step))
+			}
+		}
+		return false
+	}
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
 		if m.active != "" && e.X < m.side() {
 			h := m.height - 4
 			at := m.navStart(h)
-			m.navScroll += min(max(0, len(m.sessions)-(h-5)), max(0, at+step)) - at
+			sessions, _ := m.visible()
+			m.navScroll += min(max(0, len(sessions)-(h-5)), max(0, at+step)) - at
 		} else if m.active == "" {
 			m.move(step)
 		} else {

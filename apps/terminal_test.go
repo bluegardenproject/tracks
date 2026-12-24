@@ -141,7 +141,7 @@ func testTerminal(t *testing.T, bin string, interactive bool) {
 		quit()
 		return
 	}
-	send("\x1b[<0;119;2M\x1b[<0;119;2m")
+	send("\x1b[<0;20;37M\x1b[<0;20;37m")
 	wait("running · 92×32")
 	send("stty -echo; printf 'original=%s\\n' $$; read -r value; printf 'resumed=%s %s\\n' $$ \"$value\"; stty size\r")
 	var pid string

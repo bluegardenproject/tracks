@@ -78,9 +78,6 @@ func (m *model) headerHeight() int {
 	if m.width >= 106 && m.height >= 26 {
 		return 6
 	}
-	if m.width >= 60 && m.height >= 17 {
-		return 4
-	}
 	return 0
 }
 
@@ -111,14 +108,14 @@ func (m *model) View() tea.View {
 	}
 	p := m.draw()
 	content := strings.Join(p.lines, "\n")
-	if m.form != nil {
-		x, y, w := m.formBox()
-		content = lipgloss.NewCompositor(lipgloss.NewLayer(content),
-			lipgloss.NewLayer(m.form.view(w)).X(x).Y(y).Z(1)).Render()
-	} else if m.menu != nil {
+	if m.menu != nil {
 		x, y, w, h := m.menuBox()
 		content = lipgloss.NewCompositor(lipgloss.NewLayer(content),
 			lipgloss.NewLayer(m.menu.View(palette, w, h)).X(x).Y(y).Z(1)).Render()
+	} else if m.form != nil {
+		x, y, w := m.formBox()
+		content = lipgloss.NewCompositor(lipgloss.NewLayer(content),
+			lipgloss.NewLayer(m.form.view(w)).X(x).Y(y).Z(1)).Render()
 	} else if !m.blurred && !m.prefix {
 		v.Cursor = p.cursor
 	}
@@ -128,9 +125,13 @@ func (m *model) View() tea.View {
 
 func (m *model) draw() page {
 	p := page{lines: make([]string, m.height), mouseX: m.hoverX, mouseY: m.hoverY}
+	if m.settings != nil {
+		m.drawSettings(&p)
+		return p
+	}
 	top, x := m.headerHeight(), m.workspace()
 	if top > 0 {
-		m.header(&p, top)
+		m.header(&p)
 	}
 	h, w := m.height-top-4, m.width-x
 	var nav []string
@@ -158,16 +159,7 @@ func (m *model) draw() page {
 	return p
 }
 
-func (m *model) header(p *page, h int) {
-	if h == 4 {
-		row := p.button(2, 1, "+ New shell", "new", widget.ButtonAccent) + "  " +
-			p.button(17, 1, "Quick Access", "quick", widget.ButtonDefault)
-		if m.tracks {
-			row += "  " + p.button(33, 1, "+ New Track", "track", widget.ButtonAccent)
-		}
-		copy(p.lines, widget.BorderTitledFrame(palette, "Fast Tracks", []string{row}, m.width, 3, theme.BorderFocus))
-		return
-	}
+func (m *model) header(p *page) {
 	logo := []string{
 		`  __________  ___   ________ _______`,
 		` /_  __/ __ \/   | / ____/ //_/ ___/`,
@@ -176,17 +168,8 @@ func (m *model) header(p *page, h int) {
 		`/_/ /_/ |_/_/  |_\____/_/ |_/____/  `,
 	}
 	colors := lipgloss.Blend1D(len(logo), palette.Color(theme.BannerTop), palette.Color(theme.BannerBottom))
-	rows := []string{
-		" New shell     " + fg(theme.TextMuted, pad(widget.Cut(termtext.SingleLine(m.shell), 32), 34)) + p.button(m.width-13, 1, "Start", "new", widget.ButtonAccent),
-		"",
-		" Quick Access  " + fg(theme.TextMuted, pad("Find sessions and actions", 34)) + p.button(m.width-13, 3, "Find", "quick", widget.ButtonDefault),
-	}
-	if m.tracks {
-		rows[1] = " New Track     " + fg(theme.TextMuted, pad("Agent in a Git worktree", 34)) + p.button(m.width-13, 2, "Create", "track", widget.ButtonAccent)
-	}
-	for i, line := range widget.BorderTitledFrame(palette, "Fast Tracks", rows, 64, 5, theme.BorderFocus) {
-		mark := lipgloss.NewStyle().Bold(true).Foreground(colors[i]).Render(logo[i])
-		p.lines[i] = pad("  "+mark, m.width-64) + line
+	for i, line := range logo {
+		p.lines[i] = "  " + lipgloss.NewStyle().Bold(true).Foreground(colors[i]).Render(line)
 	}
 }
 
@@ -209,8 +192,9 @@ func statusColor(s protocol.Session) theme.Token {
 
 func (m *model) navStart(h int) int {
 	rows := h - 5
-	first := max(0, m.index(m.selected)-rows+1)
-	return max(0, min(len(m.sessions)-rows, first+m.navScroll))
+	sessions, index := m.visible()
+	first := max(0, index-rows+1)
+	return max(0, min(len(sessions)-rows, first+m.navScroll))
 }
 
 func (m *model) navigation(p *page, top, h int) []string {
@@ -225,10 +209,20 @@ func (m *model) navigation(p *page, top, h int) []string {
 		}
 		return fg(theme.TextTrackDefault, line)
 	}
-	body := []string{row(" ◆ Grand Central", m.active == "", top+1), "", fg(theme.TextMuted, " Sessions")}
+	body := []string{row(" ◆ Grand Central", m.active == "" && m.stationID == "", top+1), "", fg(theme.TextMuted, " Sessions")}
 	p.hits = append(p.hits, hit{2, top + 1, w - 4, action{name: "home"}})
+	if m.config != nil {
+		name := "All Stations"
+		if m.stationID != "" {
+			name = m.stationTitle()
+		}
+		body[1] = row(" ▾ "+name, m.stationID != "" && m.active == "", top+2)
+		body[2] = row("   Settings", false, top+3)
+		p.hits = append(p.hits, hit{2, top + 2, w - 4, action{name: "stations"}}, hit{2, top + 3, w - 4, action{name: "settings"}})
+	}
+	sessions, _ := m.visible()
 	start := m.navStart(h)
-	for _, s := range m.sessions[start:] {
+	for _, s := range sessions[start:] {
 		if len(body) >= h-2 {
 			break
 		}
@@ -237,7 +231,7 @@ func (m *model) navigation(p *page, top, h int) []string {
 		if s.State == "running" {
 			marker = "●"
 		}
-		body = append(body, row(" "+marker+" "+label(s), s.ID == m.active, top+1+len(body)))
+		body = append(body, row(" "+marker+" "+m.sessionLabel(s), s.ID == m.active, top+1+len(body)))
 	}
 	lines := widget.BorderTitledFrame(palette, "Navigation", body, w, h, theme.BorderDefault)
 	if m.canToggleSidebar() {
@@ -247,11 +241,12 @@ func (m *model) navigation(p *page, top, h int) []string {
 }
 
 func (m *model) dashboard(p *page, x, top, w, h int) []string {
+	sessions, index := m.visible()
 	var body []string
 	switch {
 	case !m.online:
 		body = []string{"", fg(theme.TextAccent, "Waiting for Core"), "Run tracks-core-v4 serve", fg(theme.TextMuted, widget.Cut(m.socket, w-4))}
-	case len(m.sessions) == 0:
+	case len(sessions) == 0:
 		body = []string{"", fg(theme.TextAccent, "No sessions yet"), "Start a shell here:", fg(theme.TextMuted, widget.Cut(termtext.SingleLine(m.cwd), w-4)), "",
 			"Press n or click New shell.", "Sessions keep running when you leave."}
 		if m.tracks {
@@ -260,14 +255,14 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 	default:
 		col := min(36, w-19)
 		body = append(body, fg(theme.TableTextMuted, pad("   Session", col)+"Status"), "")
-		start := max(0, m.index(m.selected)-(h-4)+1)
-		for _, s := range m.sessions[start:] {
+		start := max(0, index-(h-4)+1)
+		for _, s := range sessions[start:] {
 			if len(body) >= h-2 {
 				break
 			}
 			y := top + 1 + len(body)
 			p.hits = append(p.hits, hit{x + 2, y, w - 4, action{"open", s.ID}})
-			name := label(s)
+			name := m.sessionLabel(s)
 			label := "   " + name
 			fill := lipgloss.NewStyle()
 			if s.ID == m.selected {
@@ -281,7 +276,7 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 			body = append(body, line)
 		}
 	}
-	return widget.BorderTitledFrame(palette, fmt.Sprintf("Grand Central · %d sessions", len(m.sessions)), body, w, h, theme.BorderDefault)
+	return widget.BorderTitledFrame(palette, fmt.Sprintf("%s · %d sessions", m.stationTitle(), len(sessions)), body, w, h, theme.BorderDefault)
 }
 
 func (m *model) terminal(p *page, x, w, h int) []string {
@@ -324,7 +319,7 @@ func (m *model) terminal(p *page, x, w, h int) []string {
 
 func (m *model) footer(p *page) {
 	w, y := m.width, m.height-3
-	location := "Grand Central"
+	location := m.stationTitle()
 	if m.active != "" {
 		location += " › " + m.active
 		if t := m.track(); t != nil {
@@ -343,17 +338,23 @@ func (m *model) footer(p *page) {
 		info = m.connection
 	case m.changing:
 		info = "Waiting for Core…"
+	case m.menu != nil:
+		info = "↑↓ Choose · Enter Select · Esc Cancel"
 	case m.form != nil && info == "":
 		info = "Tab Next · ←→ Agent · Enter Create · Esc Cancel"
+		if len(m.form.station.Repositories) > 0 {
+			info = "Ctrl+R Repo · " + info
+		}
 	case m.attachError != "" && info == "":
 		info = m.attachError
 	case m.prefix:
 		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · x End"
+		if m.config != nil {
+			info += " · w Station · , Settings"
+		}
 		if m.canToggleSidebar() {
 			info += " · s Sidebar"
 		}
-	case m.menu != nil:
-		info = "↑↓ Choose · Enter Select · Esc Cancel"
 	case m.scroll > 0:
 		info = fmt.Sprintf("Scrollback · %d lines up", m.scroll)
 	}

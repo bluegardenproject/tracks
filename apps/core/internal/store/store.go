@@ -17,6 +17,9 @@ var schema string
 //go:embed migrations/002_tracks.sql
 var tracks string
 
+//go:embed migrations/003_stations.sql
+var stations string
+
 type Registry struct {
 	db *sql.DB
 }
@@ -28,7 +31,7 @@ func Open(path string) (*Registry, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + "\n" + tracks); err != nil {
+	if _, err := db.Exec(schema + "\n" + tracks + "\n" + stations); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -38,10 +41,11 @@ func Open(path string) (*Registry, error) {
 func (r *Registry) Close() error { return r.db.Close() }
 
 func (r *Registry) Load() ([]protocol.Session, error) {
-	rows, err := r.db.Query(`SELECT s.id, s.exit_code,
+	rows, err := r.db.Query(`SELECT s.id, s.exit_code, c.station_id, c.model,
 		coalesce(t.id,''), coalesce(t.name,''), coalesce(t.engine,''), coalesce(t.dir,''),
 		coalesce(t.repo,''), coalesce(t.branch,''), coalesce(t.base,'')
-		FROM sessions s LEFT JOIN tracks t ON t.session_id = s.id ORDER BY s.id`)
+		FROM sessions s JOIN session_context c ON c.session_id = s.id
+		LEFT JOIN tracks t ON t.session_id = s.id ORDER BY s.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +54,7 @@ func (r *Registry) Load() ([]protocol.Session, error) {
 	for rows.Next() {
 		var s protocol.Session
 		var t protocol.Track
-		if err := rows.Scan(&s.ID, &s.ExitCode, &t.ID, &t.Name, &t.Engine, &t.Dir, &t.Repo, &t.Branch, &t.Base); err != nil {
+		if err := rows.Scan(&s.ID, &s.ExitCode, &s.StationID, &t.Model, &t.ID, &t.Name, &t.Engine, &t.Dir, &t.Repo, &t.Branch, &t.Base); err != nil {
 			return nil, err
 		}
 		if t.ID != "" {
@@ -61,7 +65,7 @@ func (r *Registry) Load() ([]protocol.Session, error) {
 	return sessions, rows.Err()
 }
 
-func (r *Registry) Add(id string, t *protocol.Track) error {
+func (r *Registry) Add(id, stationID string, t *protocol.Track) error {
 	tx, err := r.db.Begin()
 	if err != nil {
 		return err
@@ -70,11 +74,16 @@ func (r *Registry) Add(id string, t *protocol.Track) error {
 	if _, err := tx.Exec("INSERT INTO sessions (id) VALUES (?)", id); err != nil {
 		return err
 	}
+	model := ""
 	if t != nil {
+		model = t.Model
 		if _, err := tx.Exec(`INSERT INTO tracks (id,session_id,name,engine,dir,repo,branch,base)
 			VALUES (?,?,?,?,?,?,?,?)`, t.ID, id, t.Name, t.Engine, t.Dir, t.Repo, t.Branch, t.Base); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.Exec("INSERT INTO session_context(session_id,station_id,model) VALUES (?,?,?)", id, stationID, model); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

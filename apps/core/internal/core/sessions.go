@@ -57,14 +57,18 @@ func (c *service) start(req protocol.Request) (protocol.Reply, error) {
 	if req.Dir != "" && !filepath.IsAbs(req.Dir) {
 		return protocol.Reply{}, errors.New("dir must be absolute")
 	}
-	return c.launch(req.Argv, req.Dir, nil)
+	st, err := c.station(req.StationID)
+	if err != nil {
+		return protocol.Reply{}, err
+	}
+	return c.launch(req.Argv, req.Dir, st.ID, nil)
 }
 
-func (c *service) launch(argv []string, dir string, track *protocol.Track) (protocol.Reply, error) {
+func (c *service) launch(argv []string, dir, stationID string, track *protocol.Track) (protocol.Reply, error) {
 	id := rand.Text()[:idSize]
 	// Commit the identity before launching. Recovery probes that identity;
 	// it never needs the original command and cannot run it twice.
-	if err := c.db.Add(id, track); err != nil {
+	if err := c.db.Add(id, stationID, track); err != nil {
 		return protocol.Reply{}, err
 	}
 	var env []string
@@ -83,7 +87,7 @@ func (c *service) launch(argv []string, dir string, track *protocol.Track) (prot
 		}
 		return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
 	}
-	record := protocol.Session{ID: id, State: "running", Track: track}
+	record := protocol.Session{ID: id, StationID: stationID, State: "running", Track: track}
 	if err != nil {
 		record.State = "unavailable"
 	}
@@ -117,7 +121,8 @@ func (c *service) list() (protocol.Reply, error) {
 	wg.Wait()
 	records = slices.DeleteFunc(records, func(s protocol.Session) bool { return s.State == "stopped" })
 	slices.SortFunc(records, func(a, b protocol.Session) int { return strings.Compare(a.ID, b.ID) })
-	return protocol.Reply{Sessions: records}, errors.Join(errs...)
+	settings, err := c.db.Settings()
+	return protocol.Reply{Sessions: records, Settings: settings}, errors.Join(err, errors.Join(errs...))
 }
 
 func gone(err error) bool {

@@ -23,12 +23,10 @@ Mark work **implemented** only when it ships, with a link to the change.
 Record changes of direction in the decision log, including what they
 supersede. A milestone here is not a list of features available today.
 
-**Preview versus design.** The [interactive preview](https://github.com/bluegardenproject/tracks/pull/385)
-and [local launcher](https://github.com/bluegardenproject/tracks/pull/386)
-run individual sessions. The instructions below describe that build:
-Quick Access still includes sessions and Grand Central shows Fast Tracks.
-The [next design](UI.md#quick-access) separates actions from active work.
-Stations, Plugins v2 and workflow runs are design work, not preview commands.
+**Preview versus design.** The preview runs individual sessions in
+[Stations](#stations-and-settings). Grand Central lists work, Quick
+Access lists actions, and Fast Tracks is hidden. Plugins v2 and
+workflow runs are still design work, not preview commands.
 
 ## Local development install
 
@@ -190,9 +188,11 @@ environment and the client's working directory.
 | Start an agent in a worktree | `t` on Grand Central, or `Ctrl+B` then `t` | New Track |
 | End a Track | `Ctrl+B` then `x`, choose the second option and press Enter | End Track, then confirm |
 | Open a session | ↑/↓ then Enter on Grand Central | Click its row |
-| Search sessions and actions | `Ctrl+B` then `q` | Quick Access |
+| Search actions | `Ctrl+B` then `q` | Quick Access |
+| Filter by Station | `w` on Grand Central, or `Ctrl+B` then `w` | Station dropdown in Navigation |
+| Configure a Station | `,` on Grand Central, or `Ctrl+B` then `,` | Settings in Navigation or Quick Access |
 | Return to Grand Central | `Ctrl+B` then `d` | Home |
-| Change sessions | `Ctrl+B` then ↑/↓ | Sidebar or Quick Access |
+| Change sessions | `Ctrl+B` then ↑/↓ | Sidebar |
 | Read scrollback | Shift+Page Up/Down, Esc to return | Wheel, then Live |
 | Stop and remove the selected session | `Ctrl+B` then `x`, choose Stop and confirm with Enter | Stop, then confirm |
 | Quit without stopping sessions | `Ctrl+B` then `q`, type `quit`, Enter, ↓, Enter | Quick Access → Quit Terminal → Quit |
@@ -213,18 +213,67 @@ to clean up each session, even after exit.
 
 This first client polls snapshots, supports one visible PTY at a time
 and sends standard xterm keys. Application-specific keyboard modes,
-multi-client input ownership and split panes aren't covered yet. Stations,
+multi-client input ownership and split panes aren't covered yet. Automated
 workflows, decisions, agent activity and host metrics need more than
 the session API. Test the two binaries together with
 `GOFLAGS=-race go test -count=1 -run TestPreviewBinaries/terminal ./apps`.
 
+## Stations and Settings
+
+On the first start of the new Core, existing sessions and Tracks join
+**Default**. Grand Central shows all Stations. Use the Station dropdown
+to filter both lists. New work belongs to the selected Station, or to
+Default from Grand Central. From inside a session it belongs to that
+session's Station. Returning Home clears the filter.
+
+Open **Settings**. Click tabs or use Tab/Shift+Tab, ↑/↓ and Enter.
+Esc goes back. The title names the Station you're configuring.
+
+1. **Stations:** choose **New Station**, enter a name and save. Select a
+   Station to open it or configure it. You can rename or remove named
+   Stations, but must end all their sessions before removal.
+2. **Repositories:** register an absolute path inside a trusted local Git
+   checkout with a commit. Core stores the root once and assigns it to
+   this Station. Select a row to assign or unassign it; a check marks
+   membership. Forgetting an unassigned registration doesn't delete files.
+3. **Engines:** choose a global engine and optional CLI model ID. A Station
+   inherits both until you override them. Choose **Use global default**
+   to resume inheritance. Blank model means no `--model` argument. The CLI
+   determines which models are available. Changes apply to future Tracks.
+
+Core stores these preferences in the local preview database, not in the
+checkout. Stations organize work; they don't isolate permissions. Terminal
+hides Settings when connected to a pre-Station Core. [Refresh both
+binaries](#local-development-install) to use the new operations.
+
+The optional [Settings contract](../../packages/protocol/stations.go)
+extends API v1. `list` includes `settings` and each session's `station_id`.
+For example, use `call` from [Headless Core](#headless-core):
+
+```sh
+call '{"version":1,"op":"create_station","name":"Ledger"}'
+# Replace STATION with the returned station_id.
+call '{"version":1,"op":"register_repository","station_id":"STATION","dir":"/absolute/path/to/repo"}'
+call '{"version":1,"op":"set_agent","station_id":"STATION","engine":"cursor","model":"auto"}'
+call '{"version":1,"op":"list"}'
+```
+
+Omit `station_id` on `set_agent` for the global preference; pass just
+the Station ID to reset an override. `rename_station` takes `station_id`
+and `name`; `remove_station` takes `station_id`. `unassign_repository`
+takes `station_id` and `repository` (the registered root); `forget_repository`
+takes `repository` after all assignments are removed.
+
 ## Interactive Tracks
 
 Start Core with the chosen CLI on its `PATH`. In Terminal, open **New
-Track**, optionally name it, enter an absolute path in a trusted local
-Git checkout and choose Claude Code (`claude`) or Cursor (`agent`, with
-`cursor-agent` as fallback). Use Tab to move, arrows to change agent and
-Enter to create. Type the first prompt directly into the agent.
+Track** and optionally name it. The form starts with the Station's first
+assigned repository or the current directory. Click **Repo ▾** or press
+`Ctrl+R` to pick another assigned repository, or type a one-off absolute
+Git path. Use Tab to move, arrows to switch between Claude Code (`claude`)
+and Cursor (`agent`, with `cursor-agent` as fallback), and Enter to
+create. Switching engines drops the other engine's model. Type the first
+prompt directly into the agent.
 
 Core uses the local `HEAD` commit, not uncommitted changes. It creates
 `tracks-preview/<track ID>` and a linked worktree under the preview
@@ -244,8 +293,11 @@ call '{"version":1,"op":"create_track","dir":"/absolute/path/to/repo","engine":"
 visit '"op":"end_track"'
 ```
 
-`list` and `attach` include `session.track` with the Track ID, name,
-engine, source repo, base commit, branch and worktree path. Quit Terminal
+`start` and `create_track` accept `station_id` (default `default`).
+`create_track` can use an assigned `repository` instead of `dir`; omit
+`engine` and `model` for Station defaults. `list` and `attach` include
+`session.track` with the Track ID, name, engine, optional model, source
+repo, base commit, branch and worktree path. Quit Terminal
 or restart Core and open the named row to resume the **live process**.
 Status is process state, not agent progress. There is no provider-level
 resume after exit, prompt replay, hook integration, or support for zero

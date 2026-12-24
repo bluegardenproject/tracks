@@ -45,7 +45,15 @@ func trackEnv(dir string) []string {
 }
 
 func (c *service) createTrack(req protocol.Request) (protocol.Reply, error) {
-	path, err := agent(req.Engine)
+	st, err := c.station(req.StationID)
+	if err != nil {
+		return protocol.Reply{}, err
+	}
+	selected, dir, err := resolveTrack(st, req)
+	if err != nil {
+		return protocol.Reply{}, err
+	}
+	path, err := agent(selected.Engine)
 	if err != nil {
 		return protocol.Reply{}, err
 	}
@@ -53,19 +61,26 @@ func (c *service) createTrack(req protocol.Request) (protocol.Reply, error) {
 	if len(name) > 128 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return protocol.Reply{}, errors.New("use a single-line name up to 128 bytes")
 	}
-	repo, base, err := repository(req.Dir)
+	repo, base, err := repository(dir)
 	if err != nil {
 		return protocol.Reply{}, err
+	}
+	if req.Repository != "" && repo != req.Repository {
+		return protocol.Reply{}, errors.New("registered repository root has changed")
 	}
 	id := rand.Text()[:idSize]
 	if name == "" {
 		name = filepath.Base(repo) + " · " + id[:6]
 	}
 	t := &protocol.Track{
-		ID: id, Name: name, Engine: req.Engine, Repo: repo, Base: base,
+		ID: id, Name: name, Engine: selected.Engine, Model: selected.Model, Repo: repo, Base: base,
 		Dir: filepath.Join(c.dir, "worktrees", id), Branch: "tracks-preview/" + id,
 	}
-	return c.launch([]string{path}, t.Dir, t)
+	argv := []string{path}
+	if selected.Model != "" {
+		argv = append(argv, "--model", selected.Model)
+	}
+	return c.launch(argv, t.Dir, st.ID, t)
 }
 
 func (c *service) endTrack(s *session, path string) (protocol.Reply, error) {
