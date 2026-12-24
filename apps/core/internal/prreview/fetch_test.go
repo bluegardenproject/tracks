@@ -91,8 +91,17 @@ func TestFetchRejectsStaleHead(t *testing.T) {
 	s.gh(viewJSON(head1, 1), diffOne)
 	s.write("view2.json", viewJSON(head2, 1))
 	change, rev, err := Fetch(context.Background(), prURL, "")
-	if err == nil || !strings.Contains(err.Error(), "head changed") || change != "" || rev != "" {
+	if err == nil || !strings.Contains(err.Error(), "changed while its diff") || change != "" || rev != "" {
 		t.Fatalf("got %q %q %v", change, rev, err)
+	}
+}
+
+func TestFetchRejectsChangedFileCount(t *testing.T) {
+	s := newSandbox(t)
+	s.gh(viewJSON(head1, 1), diffOne)
+	s.write("view2.json", viewJSON(head1, 2))
+	if _, _, err := Fetch(context.Background(), prURL, ""); err == nil || !strings.Contains(err.Error(), "changed while its diff") {
+		t.Fatalf("got %v", err)
 	}
 }
 

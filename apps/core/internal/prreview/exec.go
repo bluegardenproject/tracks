@@ -85,9 +85,9 @@ func (w *limitWriter) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
-type tailWriter struct{ buf bytes.Buffer }
+type headWriter struct{ buf bytes.Buffer }
 
-func (w *tailWriter) Write(p []byte) (int, error) {
+func (w *headWriter) Write(p []byte) (int, error) {
 	if room := stderrProbe - w.buf.Len(); room > 0 {
 		w.buf.Write(p[:min(room, len(p))])
 	}
@@ -105,7 +105,7 @@ func run(ctx context.Context, c child) (result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	out := &limitWriter{max: c.limit, stop: cancel}
-	var errOut tailWriter
+	var errOut headWriter
 	cmd := exec.CommandContext(ctx, path, c.args...)
 	cmd.Env = c.env
 	cmd.Dir = c.dir

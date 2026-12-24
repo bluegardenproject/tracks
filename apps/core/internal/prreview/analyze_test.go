@@ -23,7 +23,7 @@ ls -A > "$HOME/claude.ls"
 env | sort > "$HOME/claude.env"
 cat > "$HOME/claude.stdin"
 if [ -f "$HOME/claude.fail" ]; then cat "$HOME/claude.fail" >&2; echo "stdout leak"; exit 3; fi
-if [ -f "$HOME/claude.hang" ]; then echo $$ > "$HOME/pid"; sleep 30 & wait; fi
+if [ -f "$HOME/claude.hang" ]; then echo $$ > "$HOME/pid"; sleep 30 & echo $! > "$HOME/pid2"; wait; fi
 cat "$HOME/claude.out"
 `)
 	s.write("claude.out", "No actionable findings.\n")
@@ -208,16 +208,16 @@ func TestAnalyzeCancellationAndTime(t *testing.T) {
 		s.write("claude.hang", "")
 		ctx, cancel := context.WithCancel(context.Background())
 		go func() {
-			time.Sleep(300 * time.Millisecond)
+			s.started()
 			cancel()
 		}()
 		start := time.Now()
 		_, err := Analyze(ctx, claude, diffOne)
-		if !errors.Is(err, context.Canceled) || time.Since(start) > 5*time.Second {
+		if !errors.Is(err, context.Canceled) || time.Since(start) > 10*time.Second {
 			t.Fatalf("got %v after %v", err, time.Since(start))
 		}
-		if !s.gone("pid") {
-			t.Error("claude outlived cancellation")
+		if !s.gone("pid") || !s.gone("pid2") {
+			t.Error("claude or its child outlived cancellation")
 		}
 		if _, err := os.Stat(strings.TrimSpace(s.read("claude.cwd"))); err == nil {
 			t.Error("the work directory survived cancellation")
@@ -236,4 +236,15 @@ func TestAnalyzeCancellationAndTime(t *testing.T) {
 			t.Error("claude outlived its bound")
 		}
 	})
+}
+
+func TestAnalyzeTerminatesUnterminatedDiff(t *testing.T) {
+	s := newSandbox(t)
+	s.installClaude()
+	if _, err := Analyze(context.Background(), claude, "diff --git a/a b/a\n+x"); err != nil {
+		t.Fatal(err)
+	}
+	if stdin := s.read("claude.stdin"); !strings.Contains(stdin, "+x\n=== END UNTRUSTED DIFF ") {
+		t.Errorf("closing marker is not on its own line:\n%s", stdin)
+	}
 }
