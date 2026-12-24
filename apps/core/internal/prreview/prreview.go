@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -135,7 +136,7 @@ func checkDiff(diff string, files int) error {
 		return errors.New("the pull request has an empty diff")
 	case len(diff) > MaxChangeBytes:
 		return fmt.Errorf("the pull request diff exceeds %d KiB", MaxChangeBytes>>10)
-	case strings.ContainsRune(diff, 0) || !strings.HasSuffix(diff, "\n") || !strings.HasPrefix(diff, "diff --git "):
+	case strings.ContainsRune(diff, 0) || !utf8.ValidString(diff) || !strings.HasSuffix(diff, "\n") || !strings.HasPrefix(diff, "diff --git "):
 		return errors.New("the pull request diff is incomplete or malformed")
 	}
 	count := strings.Count(diff, "\ndiff --git ") + 1
