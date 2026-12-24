@@ -101,8 +101,8 @@ func Fetch(ctx context.Context, raw, credentialRef string) (change, rev string, 
 	if err != nil {
 		return "", "", err
 	}
-	if after.HeadRefOid != before.HeadRefOid {
-		return "", "", errors.New("the pull request head changed while its diff was read; fetch it again")
+	if after.HeadRefOid != before.HeadRefOid || after.ChangedFiles != before.ChangedFiles {
+		return "", "", errors.New("the pull request changed while its diff was read; fetch it again")
 	}
 	diff := string(out)
 	if err := checkDiff(diff, before.ChangedFiles); err != nil {

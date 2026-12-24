@@ -97,6 +97,9 @@ func buildPrompt(change string) (string, error) {
 		token := hex.EncodeToString(b[:])
 		begin, end := "=== BEGIN UNTRUSTED DIFF "+token+" ===", "=== END UNTRUSTED DIFF "+token+" ==="
 		if !strings.Contains(change, token) {
+			if !strings.HasSuffix(change, "\n") {
+				change += "\n"
+			}
 			return instructions + begin + "\n" + change + end + "\n", nil
 		}
 	}
