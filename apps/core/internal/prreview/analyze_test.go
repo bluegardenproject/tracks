@@ -38,7 +38,7 @@ func TestAnalyze(t *testing.T) {
 	if err != nil || got != "- high: a.go line 3 ignores the error" {
 		t.Fatalf("got %q %v", got, err)
 	}
-	want := "[-p][--tools][][--safe-mode][--strict-mcp-config][--no-session-persistence][--model][claude-opus-5-6]"
+	want := "[-p][--tools][][--safe-mode][--strict-mcp-config][--no-session-persistence][--disable-slash-commands][--model][claude-opus-5-6]"
 	if a := s.read("claude.args"); a != want {
 		t.Errorf("claude ran with %s, want %s", a, want)
 	}
@@ -62,7 +62,7 @@ func TestAnalyze(t *testing.T) {
 		t.Errorf("claude environment is wrong:\n%s", env)
 	}
 	stdin := s.read("claude.stdin")
-	if !strings.Contains(stdin, diffTwo) || !strings.Contains(stdin, "untrusted") || !strings.Contains(stdin, "actionable") {
+	if !strings.Contains(stdin, diffTwo) || !strings.Contains(stdin, "untrusted") || !strings.Contains(stdin, "actionable") || strings.Contains(stdin, "security") {
 		t.Errorf("stdin lacks the instructions or the diff:\n%s", stdin)
 	}
 	if strings.Contains(s.read("claude.args"), "a.go") {
