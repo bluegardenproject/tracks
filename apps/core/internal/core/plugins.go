@@ -119,6 +119,9 @@ func (c *service) updateTarget(req protocol.Request) (protocol.PluginRef, error)
 func (c *service) gitPlugin(req protocol.Request) (protocol.Reply, error) {
 	var reply protocol.Reply
 	updating := req.Name != ""
+	if req.Op != "inspect_git_plugin" && req.Digest == "" {
+		return reply, errors.New("inspect the Git plugin first and supply its digest")
+	}
 	if req.Dir != "" || req.Git == "" || updating != (req.PreviousDigest != "") ||
 		req.Op == "install_git_plugin" && updating || req.Op == "update_git_plugin" && !updating {
 		return reply, errors.New("provide a Git source; only updates require name and previous_digest")
