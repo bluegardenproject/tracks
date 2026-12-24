@@ -97,12 +97,39 @@ func (c *service) plugins(req protocol.Request) (protocol.Reply, error) {
 	return reply, c.db.SetPlugin(st.ID, p.Name, req.Op == "enable_plugin")
 }
 
+func (c *service) updateTarget(req protocol.Request) (protocol.PluginRef, error) {
+	settings, err := c.db.Settings()
+	if err != nil {
+		return protocol.PluginRef{}, err
+	}
+	for _, ref := range settings.Plugins {
+		if ref.Name != req.Name || ref.Digest != req.PreviousDigest {
+			continue
+		}
+		oldRepo, _, _ := strings.Cut(ref.Git, "#")
+		newRepo, _, _ := strings.Cut(req.Git, "#")
+		if ref.Git == "" || oldRepo != newRepo {
+			return protocol.PluginRef{}, errors.New("updates must use the same Git repository")
+		}
+		return ref, nil
+	}
+	return protocol.PluginRef{}, errors.New("installed plugin changed; inspect it again")
+}
+
 func (c *service) gitPlugin(req protocol.Request) (protocol.Reply, error) {
 	var reply protocol.Reply
 	updating := req.Name != ""
 	if req.Dir != "" || req.Git == "" || updating != (req.PreviousDigest != "") ||
 		req.Op == "install_git_plugin" && updating || req.Op == "update_git_plugin" && !updating {
 		return reply, errors.New("provide a Git source; only updates require name and previous_digest")
+	}
+	if updating {
+		c.pluginsMu.Lock()
+		_, err := c.updateTarget(req)
+		c.pluginsMu.Unlock()
+		if err != nil {
+			return reply, err
+		}
 	}
 	// A slow remote must not block local discovery or Station changes.
 	src, err := plugin.Fetch(req.Git)
@@ -113,23 +140,9 @@ func (c *service) gitPlugin(req protocol.Request) (protocol.Reply, error) {
 	defer c.pluginsMu.Unlock()
 	var current protocol.PluginRef
 	if updating {
-		settings, err := c.db.Settings()
+		current, err = c.updateTarget(req)
 		if err != nil {
 			return reply, err
-		}
-		for _, ref := range settings.Plugins {
-			if ref.Name == req.Name {
-				current = ref
-				break
-			}
-		}
-		if current.Digest != req.PreviousDigest {
-			return reply, errors.New("installed plugin changed; inspect it again")
-		}
-		oldRepo, _, _ := strings.Cut(current.Git, "#")
-		newRepo, _, _ := strings.Cut(req.Git, "#")
-		if current.Git == "" || oldRepo != newRepo {
-			return reply, errors.New("updates must use the same Git repository")
 		}
 	}
 	sources, err := c.db.PluginSources()

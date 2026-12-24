@@ -79,6 +79,14 @@ func TestGitPluginUpdate(t *testing.T) {
 	install.Git, install.Digest = tagged.Git, tagged.Digest
 	call(install, "")
 	check := protocol.Request{Op: "inspect_git_plugin", Name: "github", Git: repo, PreviousDigest: tagged.Digest}
+	t.Run("reject before invoking Git", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		wrong := check
+		wrong.Git = repo + "-different"
+		call(wrong, "same Git repository")
+		wrong.PreviousDigest = "stale"
+		call(wrong, "installed plugin changed")
+	})
 	call(check, "no newer version")
 	second := release("1.10.0")
 	if err := os.WriteFile(filepath.Join(repo, "plugin.yaml"), []byte("uncommitted"), 0600); err != nil {
