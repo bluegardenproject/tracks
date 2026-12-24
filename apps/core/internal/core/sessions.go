@@ -23,6 +23,8 @@ type service struct {
 	db  *store.Registry
 
 	pluginsMu sync.Mutex
+	running   map[string]activeRun
+	workers   sync.WaitGroup
 	mu        sync.Mutex
 	sessions  map[string]*session
 }
@@ -33,6 +35,9 @@ type session struct {
 }
 
 func recoverSessions(dir string, db *store.Registry) (*service, error) {
+	if err := db.InterruptRuns(); err != nil {
+		return nil, err
+	}
 	records, err := db.Load()
 	if err != nil {
 		return nil, err
@@ -74,10 +79,14 @@ func (c *service) launch(argv []string, dir, stationID string, track *protocol.T
 	}
 	var env []string
 	if track != nil {
+		discovery, err := c.discovery(stationID)
+		if err != nil {
+			return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
+		}
 		if err := checkout(track); err != nil {
 			return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
 		}
-		env = trackEnv(dir)
+		env = append(trackEnv(dir), discovery...)
 	}
 	keep, err := supervisor.Launch(filepath.Join(c.dir, id), argv, dir, env)
 	if !keep {
@@ -123,7 +132,8 @@ func (c *service) list() (protocol.Reply, error) {
 	records = slices.DeleteFunc(records, func(s protocol.Session) bool { return s.State == "stopped" })
 	slices.SortFunc(records, func(a, b protocol.Session) int { return strings.Compare(a.ID, b.ID) })
 	settings, err := c.db.Settings()
-	return protocol.Reply{Sessions: records, Settings: settings}, errors.Join(err, errors.Join(errs...))
+	runs, runErr := c.db.Runs()
+	return protocol.Reply{Sessions: records, Settings: settings, Runs: runs}, errors.Join(err, runErr, errors.Join(errs...))
 }
 
 func gone(err error) bool {

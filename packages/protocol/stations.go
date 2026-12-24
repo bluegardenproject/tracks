@@ -16,12 +16,13 @@ type Agent struct {
 }
 
 type Station struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Plugins      []string `json:"plugins,omitempty"`
-	Repositories []string `json:"repositories"`
-	Agent        Agent    `json:"agent"`
-	Inherited    bool     `json:"inherited"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Plugins      []string         `json:"plugins,omitempty"`
+	Actions      []WorkflowAction `json:"actions,omitempty"`
+	Repositories []string         `json:"repositories"`
+	Agent        Agent            `json:"agent"`
+	Inherited    bool             `json:"inherited"`
 }
 
 func (s *Settings) Station(id string) (Station, bool) {

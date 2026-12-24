@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -61,7 +62,7 @@ func (c *service) plugins(req protocol.Request) (protocol.Reply, error) {
 	}
 	p := items[i].Plugin
 	if req.Op == "inspect_plugin" {
-		return protocol.Reply{Plugin: &p}, nil
+		return protocol.Reply{Plugin: &p, Actions: supportedActions(p)}, nil
 	}
 	if p.Digest != req.Digest {
 		return reply, errors.New("plugin changed or digest missing; inspect it again")
@@ -94,7 +95,38 @@ func (c *service) plugins(req protocol.Request) (protocol.Reply, error) {
 	default:
 		return reply, errors.New("unknown plugin operation")
 	}
-	return reply, c.db.SetPlugin(st.ID, p.Name, req.Op == "enable_plugin")
+	err = c.db.SetPlugin(st.ID, p.Name, req.Op == "enable_plugin")
+	if err == nil && req.Op == "disable_plugin" {
+		for _, a := range st.Actions {
+			if a.Digest == p.Digest {
+				c.cancelGrant(a.Grant)
+			}
+		}
+	}
+	return reply, err
+}
+
+func (c *service) discovery(station string) ([]string, error) {
+	r, err := c.plugins(protocol.Request{Op: "plugin_catalogue", StationID: station})
+	if err != nil {
+		return nil, err
+	}
+	// Only identifiers and kinds, never manifest prose, approvals or credentials.
+	kinds := map[string]string{}
+	for _, p := range r.Plugins {
+		for _, target := range p.Contributions {
+			kinds[target.ID] = target.Kind
+		}
+	}
+	data, err := json.Marshal(kinds)
+	if err != nil {
+		return nil, err
+	}
+	env := []string{"TRACKS_STATION_ID=" + r.StationID}
+	if len(data) <= 16<<10 {
+		env = append(env, "TRACKS_PLUGIN_CATALOGUE="+string(data))
+	}
+	return env, nil
 }
 
 func (c *service) updateTarget(req protocol.Request) (protocol.PluginRef, error) {
