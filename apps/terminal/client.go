@@ -69,6 +69,8 @@ func exchange(socket string, req protocol.Request) result {
 		r.err = errors.New("incomplete attachment from Core")
 	case r.Error == "" && (req.Op == "start" || req.Op == "create_track") && (r.Session == nil || r.Session.ID == ""):
 		r.err = errors.New("missing session ID from Core")
+	case r.Error == "" && (req.Op == "start_workflow" || req.Op == "get_run") && (r.Run == nil || r.Run.ID == "" || req.ID != "" && req.ID != r.Run.ID):
+		r.err = errors.New("missing workflow run from Core")
 	}
 	return r
 }
@@ -122,7 +124,7 @@ func (m *model) receive(r result, now time.Time) {
 		// A lost reply doesn't say whether input, start or stop took effect.
 		// Drop queued writes and renegotiate before trusting another screen.
 		if len(m.pending) != 0 || m.changing || r.req.Op == "input" || r.req.Op == "paste" {
-			m.notice = "Delivery uncertain. Check the session before retrying."
+			m.notice = "Delivery uncertain. Check Grand Central before retrying."
 		}
 		m.pending, m.changing, m.form = nil, false, nil
 		m.settings, m.menu, m.refreshing = nil, nil, false
@@ -132,7 +134,7 @@ func (m *model) receive(r result, now time.Time) {
 		return
 	}
 	switch r.req.Op {
-	case "start", "stop", "create_track", "end_track":
+	case "start", "stop", "create_track", "end_track", "start_workflow", "cancel_run", "forget_run":
 		m.changing = false
 		m.listAt = time.Time{}
 	case "inspect_plugin", "inspect_git_plugin":
@@ -152,11 +154,13 @@ func (m *model) receive(r result, now time.Time) {
 			}
 			m.settings.gitPreview = r.req.Op == "inspect_git_plugin"
 			m.settings.previous = previous
+			m.settings.actions = r.Actions
 			m.settings.editor = nil
 			m.settings.plugin, m.settings.dir, m.settings.row = r.Plugin, r.req.Dir, 0
 		}
 	case "create_station", "rename_station", "remove_station", "register_repository", "unassign_repository", "forget_repository", "set_agent",
-		"install_plugin", "enable_plugin", "disable_plugin", "remove_plugin", "install_git_plugin", "update_git_plugin":
+		"install_plugin", "enable_plugin", "disable_plugin", "remove_plugin", "install_git_plugin", "update_git_plugin",
+		"grant_workflow", "revoke_workflow":
 		m.listAt = time.Time{}
 		m.changing = r.Error == "" && m.settings != nil
 		if m.changing {
@@ -206,6 +210,7 @@ func (m *model) receive(r result, now time.Time) {
 		m.online, m.connection = true, ""
 		m.tracks = slices.Contains(r.Capabilities, "create_track") && slices.Contains(r.Capabilities, "end_track")
 		m.plugins = supportsPlugins(r.Capabilities)
+		m.workflows = supportsWorkflows(r.Capabilities)
 		m.gitPlugins = slices.Contains(r.Capabilities, "inspect_git_plugin") && slices.Contains(r.Capabilities, "install_git_plugin") && slices.Contains(r.Capabilities, "update_git_plugin")
 		m.listAt, m.frameAt = time.Time{}, time.Time{}
 		m.resize = true
@@ -215,11 +220,18 @@ func (m *model) receive(r result, now time.Time) {
 		}
 	case "list":
 		m.sessions, m.config = r.Sessions, r.Settings
+		m.syncRuns(r.Runs)
 		if _, ok := m.config.Station(m.stationID); !ok {
 			m.stationID = ""
 		}
 		if m.config == nil {
 			m.settings = nil
+		} else if m.settings != nil && m.settings.launch != nil {
+			st, ok := m.config.Station(m.settings.stationID)
+			if !ok || !slices.Contains(st.Actions, *m.settings.launch) || st.Agent.Engine != m.settings.launch.Engine {
+				m.settings = nil
+				m.notice = "Workflow access changed. Open Quick Access again."
+			}
 		} else if m.settings != nil {
 			if _, ok := m.config.Station(m.settings.stationID); !ok {
 				m.settings.stationID = protocol.DefaultStation
@@ -236,6 +248,17 @@ func (m *model) receive(r result, now time.Time) {
 			m.notice = "Session no longer listed"
 		}
 		m.move(0)
+	case "start_workflow":
+		m.open("")
+		m.run, m.selected = r.Run, r.Run.ID
+	case "get_run":
+		if m.run != nil && m.run.ID == r.req.ID {
+			m.run = r.Run
+		}
+	case "forget_run":
+		if m.run != nil && m.run.ID == r.req.ID {
+			m.open("")
+		}
 	case "start", "create_track":
 		m.form = nil
 		m.sessions = append(m.sessions, *r.Session)

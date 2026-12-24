@@ -129,6 +129,10 @@ func (m *model) draw() page {
 		m.drawSettings(&p)
 		return p
 	}
+	if m.run != nil {
+		m.drawRun(&p)
+		return p
+	}
 	top, x := m.headerHeight(), m.workspace()
 	if top > 0 {
 		m.header(&p)
@@ -241,12 +245,21 @@ func (m *model) navigation(p *page, top, h int) []string {
 }
 
 func (m *model) dashboard(p *page, x, top, w, h int) []string {
-	sessions, index := m.visible()
+	entries, index, sessions := m.entries()
+	title := fmt.Sprintf("%s · %d sessions", m.stationTitle(), sessions)
+	heading := "   Session"
+	if n := len(entries) - sessions; n > 0 {
+		title += fmt.Sprintf(" · %d run", n)
+		if n > 1 {
+			title += "s"
+		}
+		heading = "   Session / Run"
+	}
 	var body []string
 	switch {
 	case !m.online:
 		body = []string{"", fg(theme.TextAccent, "Waiting for Core"), "Run tracks-core-v4 serve", fg(theme.TextMuted, widget.Cut(m.socket, w-4))}
-	case len(sessions) == 0:
+	case len(entries) == 0:
 		body = []string{"", fg(theme.TextAccent, "No sessions yet"), "Start a shell here:", fg(theme.TextMuted, widget.Cut(termtext.SingleLine(m.cwd), w-4)), "",
 			"Press n or click New shell.", "Sessions keep running when you leave."}
 		if m.tracks {
@@ -254,29 +267,29 @@ func (m *model) dashboard(p *page, x, top, w, h int) []string {
 		}
 	default:
 		col := min(36, w-19)
-		body = append(body, fg(theme.TableTextMuted, pad("   Session", col)+"Status"), "")
+		body = append(body, fg(theme.TableTextMuted, pad(heading, col)+"Status"), "")
 		start := max(0, index-(h-4)+1)
-		for _, s := range sessions[start:] {
+		for _, s := range entries[start:] {
 			if len(body) >= h-2 {
 				break
 			}
 			y := top + 1 + len(body)
-			p.hits = append(p.hits, hit{x + 2, y, w - 4, action{"open", s.ID}})
-			name := m.sessionLabel(s)
+			p.hits = append(p.hits, hit{x + 2, y, w - 4, action{"open", s.id}})
+			name := s.name
 			label := "   " + name
 			fill := lipgloss.NewStyle()
-			if s.ID == m.selected {
+			if s.id == m.selected {
 				label = " › " + name
 				fill = fill.Background(palette.Color(theme.TableBgSelected))
 			} else if p.hover(x+2, y, w-4) {
 				fill = fill.Background(palette.Color(theme.TableBgHighlight))
 			}
 			line := fill.Foreground(palette.Color(theme.TableTextDefault)).Render(pad(widget.Cut(label, col-1), col)) +
-				fill.Foreground(palette.Color(statusColor(s))).Render(pad(state(s), w-4-col))
+				fill.Foreground(palette.Color(s.color)).Render(pad(s.status, w-4-col))
 			body = append(body, line)
 		}
 	}
-	return widget.BorderTitledFrame(palette, fmt.Sprintf("%s · %d sessions", m.stationTitle(), len(sessions)), body, w, h, theme.BorderDefault)
+	return widget.BorderTitledFrame(palette, title, body, w, h, theme.BorderDefault)
 }
 
 func (m *model) terminal(p *page, x, w, h int) []string {

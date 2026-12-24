@@ -21,6 +21,8 @@ type settingsPage struct {
 	dir        string
 	gitPreview bool
 	previous   *protocol.Plugin
+	actions    []protocol.WorkflowAction
+	launch     *protocol.WorkflowAction
 }
 
 type settingEditor struct {
@@ -114,6 +116,9 @@ func (m *model) settingsAction(a action) bool {
 		}
 	case "cancel":
 		page.editor = nil
+		if page.launch != nil {
+			m.settings = nil
+		}
 	case "save":
 		m.submitSetting()
 	case "station-tab", "repo-tab", "agent-tab", "plugin-tab":
@@ -126,6 +131,10 @@ func (m *model) settingsAction(a action) bool {
 	case "git-update":
 		p := page.plugin
 		edit("Check for updates · "+p.Name, p.Git, "Git source [#ref]", protocol.Request{Op: "inspect_git_plugin", Name: p.Name, PreviousDigest: p.Digest})
+	case "grant-ref":
+		edit("Approve · 1Password reference only", "", "op://vault/item/field", protocol.Request{
+			Op: "grant_workflow", Name: a.id, StationID: st.ID, Digest: page.plugin.Digest,
+		})
 	case "create-station":
 		edit("New Station", "", "Station name", protocol.Request{Op: "create_station"})
 	case "manage":
@@ -205,6 +214,14 @@ func (m *model) submitSetting() {
 	e := m.settings.editor
 	req := e.req
 	switch req.Op {
+	case "start_workflow":
+		req.Inputs = map[string]string{m.settings.launch.Input: strings.TrimSpace(e.input.Value())}
+	case "grant_workflow":
+		req.CredentialRef = strings.TrimSpace(e.input.Value())
+		if !strings.HasPrefix(req.CredentialRef, "op://") {
+			m.notice = "Use an op:// reference, never a token"
+			return
+		}
 	case "register_repository", "inspect_plugin":
 		req.Dir = e.input.Value()
 	case "inspect_git_plugin":
@@ -226,7 +243,7 @@ func (m *model) editSetting(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch k.String() {
 		case "esc":
-			m.settings.editor = nil
+			m.settingsAction(action{name: "cancel"})
 			return nil
 		case "enter":
 			m.submitSetting()
@@ -292,10 +309,18 @@ func (m *model) drawSettings(p *page) {
 		label := "Save"
 		if e.req.Op == "inspect_plugin" || e.req.Op == "inspect_git_plugin" {
 			label = "Inspect"
+		} else if e.req.Op == "grant_workflow" {
+			label = "Approve"
+		} else if page.launch != nil {
+			label = "Run"
 		}
 		title, hint = e.title, "Enter "+label+" · Esc Cancel"
 		e.input.SetWidth(w - 7)
 		body = []string{"", widget.Input(palette, e.input, w-6, theme.BorderFocus)}
+		if a := page.launch; a != nil {
+			body[0] = widget.Cut(a.Label, w-4)
+			body = append(body, widget.Cut(a.Access, w-4), widget.Cut(a.ID+" · "+a.Provider+" · "+agentLabel(st.Agent), w-4))
+		}
 		p.lines[h+2] = " " + p.button(1, h+2, "Cancel", "cancel", widget.ButtonDefault) + "  " + p.button(11, h+2, label, "save", widget.ButtonAccent)
 	} else {
 		line, x := "", 2
@@ -336,4 +361,7 @@ func (m *model) drawSettings(p *page) {
 	}
 	p.lines[h+1] = fg(theme.TextAccentAttention, widget.Cut(termtext.SingleLine(hint), w))
 	p.lines[h+3] = fg(theme.FooterMuted, widget.Cut(" Settings · "+st.Name, w))
+	if page.launch != nil {
+		p.lines[h+3] = fg(theme.FooterMuted, widget.Cut(" Workflow · "+st.Name, w))
+	}
 }

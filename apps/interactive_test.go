@@ -56,8 +56,19 @@ func setupAgent(t *testing.T, home string) string {
 	write(t, repo+"/.git/hooks/post-checkout", "#!/bin/sh\ntouch \"$HOME/hook-ran\"\n")
 	write(t, home+"/bin/claude", `#!/bin/sh
 set -eu
+if [ "$1" = -p ]; then
+  test -z "${GH_TOKEN-}${TRACKS_ID-}"
+  case "$*" in *--model\ preview-model*) ;; *) exit 1;; esac
+  input=$(cat)
+  case "$input" in *+fixture-change*) ;; *) exit 1;; esac
+  echo reviewed >> "$HOME/reviews"
+  echo "Fixture finding in source"
+  exit
+fi
 test $# -eq 2 && test "$1" = --model && test "$2" = preview-model || exit 42
 test -z "${TRACKS_ID-}${GIT_DIR-}${TMUX-}"
+test -n "$TRACKS_STATION_ID"
+case "$TRACKS_PLUGIN_CATALOGUE" in *github/reviewer*) ;; *) exit 1;; esac
 test "$(cat source)" = original
 stty -echo
 echo "$$" >> "$HOME/launches"
@@ -70,6 +81,16 @@ while [ ! -f "$HOME/continue" ]; do sleep 0.05; done
 echo "Finished $line while away"
 touch "$HOME/done"
 while read -r line; do echo "Reply from $$: $line"; done
+`)
+	write(t, home+"/bin/gh", `#!/bin/sh
+set -eu
+test "$1" = pr
+test "$3" = https://github.com/example/repo/pull/7
+case "$2" in
+  view) echo '{"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changedFiles":1,"url":"https://github.com/example/repo/pull/7"}' ;;
+  diff) printf 'diff --git a/source b/source\n--- a/source\n+++ b/source\n@@ -1 +1 @@\n-old\n+fixture-change\n' ;;
+  *) exit 1 ;;
+esac
 `)
 	write(t, home+"/bin/agent", "#!/bin/sh\nexit 19\n")
 	return repo
@@ -128,10 +149,28 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	wait("Enable in Ledger")
 	send("\x1b[B\r")
 	wait("[✓] github")
+	send("\x1b[<0;10;6M\x1b[<0;10;6m")
+	wait("Approve github/review")
+	wait("send its diff to Claude")
+	send("\x1b[B\x1b[B\x1b[B\r")
+	wait("Approve using gh authentication")
+	send("\x1b[B\r")
+	wait("[✓] github")
 	send("\x1b")
 	wait("No sessions yet")
 	send("wledger\r")
 	wait("Ledger · 0 sessions")
+	send("/review\r")
+	wait("Review Pull Request · Ledger")
+	wait("Pull request URL")
+	send("\x1b[200~https://github.com/example/repo/pull/7\x1b[201~")
+	wait("repo/pull/7")
+	send("\x1b[<0;13;37M\x1b[<0;13;37m")
+	wait("Fixture finding in source")
+	wait("Revision aaaaaaaaaa")
+	wait("Independent reviewer · done")
+	send("\x1b")
+	wait("Ledger · 0 sessions · 1 run")
 	send("\x1b[<0;8;37M\x1b[<0;8;37m")
 	wait("New Track · Ledger")
 	send("\x12")
@@ -197,6 +236,15 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	send("wdefault\r")
 	wait("Default · 0 sessions")
 	send("wledger\r")
+	wait("Ledger · 1 sessions")
+	send("\x1b[B\r")
+	wait("Fixture finding in source")
+	if read(t, home+"/reviews") != "reviewed" {
+		t.Fatal("review replayed on restart")
+	}
+	send("x")
+	wait("Remove local report")
+	send("\x1b[B\r")
 	wait("Ledger · 1 sessions")
 	send("\r")
 	wait("Finished feature while away")

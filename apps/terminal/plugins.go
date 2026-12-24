@@ -86,6 +86,20 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 		rows.add("Install without enabling", "", "install_plugin", "")
 	case slices.Contains(st.Plugins, p.Name):
 		rows.add("Disable in "+st.Name, "", "disable_plugin", "")
+		if m.workflows {
+			for _, a := range m.settings.actions {
+				info(a.ID + " · " + a.Access)
+				i := slices.IndexFunc(st.Actions, func(g protocol.WorkflowAction) bool { return g.ID == a.ID })
+				if i >= 0 {
+					rows.add("Revoke "+a.ID+"…", st.Actions[i].Provider, "revoke", st.Actions[i].Grant)
+				} else if st.Agent.Engine == a.Engine {
+					rows.add("Approve "+a.ID+"…", "", "grant", a.ID)
+				}
+				if st.Agent.Engine != a.Engine {
+					info("Requires Station engine: " + a.Engine)
+				}
+			}
+		}
 	default:
 		rows.add("Enable in "+st.Name, "", "enable_plugin", "")
 		rows.add("Remove from host…", "", "remove-plugin", "")
@@ -108,7 +122,7 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 	if len(access) == 0 {
 		info("No permissions requested")
 	} else {
-		info("Requested access · not granted")
+		info("Requested access · approval per workflow")
 		for _, perm := range slices.Sorted(maps.Keys(access)) {
 			if before != nil && !before[perm] {
 				info("+ " + perm + " · new")
@@ -117,7 +131,7 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 			}
 		}
 	}
-	info("Contributions · discovery only")
+	info("Contributions")
 	for _, c := range p.Contributions {
 		kind := c.Kind
 		if c.Exposure == "action" {
@@ -134,6 +148,23 @@ func (m *model) pluginAction(a action, st protocol.Station) bool {
 	case "inspect-plugin":
 		m.saveSetting(protocol.Request{Op: "inspect_plugin", Name: a.id})
 	case "plugin-info":
+	case "grant":
+		m.menu = &menu{Picker: widget.NewPicker("Approve "+a.id+" in "+st.Name+"?", nil, -1)}
+		m.menu.add("Cancel", "", "cancel", "")
+		m.menu.add("Approve using gh authentication", "", "grant_workflow", a.id)
+		m.menu.add("Configure 1Password reference…", "", "grant-ref", a.id)
+	case "grant_workflow":
+		m.saveSetting(protocol.Request{Op: a.name, StationID: st.ID, Name: a.id, Digest: p.Digest})
+	case "revoke":
+		m.menu = &menu{Picker: widget.NewPicker("Revoke access in "+st.Name+"?", nil, -1)}
+		m.menu.add("Cancel", "", "cancel", "")
+		m.menu.add("Revoke and cancel active runs", "", "revoke_workflow", a.id)
+	case "revoke_workflow":
+		for _, g := range st.Actions {
+			if g.Grant == a.id {
+				m.saveSetting(protocol.Request{Op: a.name, StationID: st.ID, Name: g.ID, Grant: g.Grant})
+			}
+		}
 	case "remove-plugin":
 		m.menu = &menu{Picker: widget.NewPicker("Remove "+p.Name+" from host?", nil, -1)}
 		m.menu.add("Cancel", "", "cancel", "")
