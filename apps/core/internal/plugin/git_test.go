@@ -26,7 +26,7 @@ func TestGitLocation(t *testing.T) {
 	for _, spec := range []string{
 		"", "relative", "http://example.org/repo", "https://user:pass@example.org/repo",
 		"https://example.org/repo?key=value", "ssh://example.org/repo", "file:///repo",
-		"/repo#--tags", "/repo#one:two", "/repo#one..two", "/repo#", "/repo\nnext",
+		"/repo#--tags", "/repo#one:two", "/repo#one..two", "/repo#", "/repo\nnext", "/repo\u202enext",
 	} {
 		if _, _, err := gitLocation(spec); err == nil {
 			t.Errorf("accepted %q", spec)

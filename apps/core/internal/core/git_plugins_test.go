@@ -81,6 +81,7 @@ func TestGitPluginUpdate(t *testing.T) {
 	check := protocol.Request{Op: "inspect_git_plugin", Name: "github", Git: repo, PreviousDigest: tagged.Digest}
 	t.Run("reject before invoking Git", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
+		call(protocol.Request{Op: "install_git_plugin", Git: repo}, "supply its digest")
 		wrong := check
 		wrong.Git = repo + "-different"
 		call(wrong, "same Git repository")

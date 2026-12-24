@@ -31,8 +31,13 @@ func gitLocation(spec string) (string, string, error) {
 	if !gitRef.MatchString(ref) || strings.Contains(ref, "..") || strings.Contains(ref, "//") || strings.HasSuffix(ref, "/") {
 		return "", "", errors.New("expected a single Git branch, tag or commit after #")
 	}
-	if len(spec) > 4096 || strings.IndexFunc(spec, unicode.IsControl) >= 0 || strings.ContainsAny(spec, `?\`) {
+	if len(spec) > 4096 || strings.ContainsAny(spec, `?\`) {
 		return "", "", errors.New("invalid Git source")
+	}
+	for _, r := range spec {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control) {
+			return "", "", errors.New("Git source must not contain control characters")
+		}
 	}
 	if !filepath.IsAbs(repo) {
 		u, err := url.Parse(repo)
