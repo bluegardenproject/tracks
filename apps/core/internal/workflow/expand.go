@@ -40,8 +40,8 @@ func (e *expander) workflow(w entry, path string, stack []string, in map[string]
 		if !ok {
 			return nil, fmt.Errorf("%s: step %s uses %q, which isn't in the catalogue", c.ID, s.ID, s.Uses)
 		}
-		if t.p != w.p && w.p.Requires[t.p.Name] == "" {
-			return nil, fmt.Errorf("%s: step %s uses %s, which isn't a direct dependency", c.ID, s.ID, t.p.Name)
+		if pin, ok := w.p.Requires[t.p.Name]; t.p != w.p && (!ok || pin != t.p.Version) {
+			return nil, fmt.Errorf("%s: step %s uses %s, which isn't a direct dependency at its pinned version", c.ID, s.ID, t.p.Name)
 		}
 		if err := checkContract(t.c); err != nil {
 			return nil, fmt.Errorf("%s: %w", t.c.ID, err)

@@ -127,7 +127,7 @@ func checkValue(typ string, choices []string, raw string, limit int) error {
 		if err == nil {
 			scheme = strings.ToLower(u.Scheme)
 		}
-		if err != nil || scheme != "http" && scheme != "https" || u.Host == "" || u.User != nil || strings.ContainsAny(raw, " \\") {
+		if err != nil || scheme != "http" && scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, " \\") {
 			return errors.New("expected an http or https URL without credentials")
 		}
 	default:
