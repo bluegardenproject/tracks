@@ -181,7 +181,7 @@ func TestAnalyzeFailures(t *testing.T) {
 		}
 	})
 	t.Run("missing", func(t *testing.T) {
-		newSandbox(t)
+		newSandbox(t).only()
 		if _, err := Analyze(context.Background(), claude, diffOne); err == nil || !strings.Contains(err.Error(), "claude was not found") {
 			t.Fatalf("got %v", err)
 		}
