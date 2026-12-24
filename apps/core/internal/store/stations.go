@@ -77,7 +77,8 @@ func (r *Registry) RenameStation(id, name string) error {
 
 func (r *Registry) RemoveStation(id string) error {
 	res, err := r.db.Exec(`DELETE FROM stations WHERE id=? AND id<>'default'
-		AND NOT EXISTS (SELECT 1 FROM session_context WHERE station_id=?)`, id, id)
+		AND NOT EXISTS (SELECT 1 FROM session_context WHERE station_id=?)
+		AND NOT EXISTS (SELECT 1 FROM workflow_runs WHERE station_id=?)`, id, id, id)
 	return changed(res, err, "only an empty, non-default Station can be removed")
 }
 

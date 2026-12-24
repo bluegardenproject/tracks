@@ -47,6 +47,7 @@ func Run(ctx context.Context, paths profile.Paths, ready io.Writer) error {
 	if err != nil {
 		return err
 	}
+	defer service.stopRuns()
 	if info, err := os.Lstat(paths.Socket); err == nil {
 		if info.Mode()&os.ModeSocket == 0 {
 			return fmt.Errorf("refusing to replace non-socket %s", paths.Socket)
@@ -152,7 +153,10 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 			"register_repository", "unassign_repository", "forget_repository",
 			"inspect_plugin", "install_plugin", "remove_plugin", "enable_plugin", "disable_plugin", "plugin_catalogue",
 			"inspect_git_plugin", "install_git_plugin", "update_git_plugin",
+			"grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run",
 		}}, nil
+	case "grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run":
+		return c.workflows(req)
 	case "inspect_git_plugin", "install_git_plugin", "update_git_plugin":
 		return c.gitPlugin(req)
 	case "inspect_plugin", "install_plugin", "remove_plugin", "enable_plugin", "disable_plugin", "plugin_catalogue":

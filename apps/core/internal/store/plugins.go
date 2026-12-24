@@ -33,7 +33,10 @@ func pluginSettings(tx *sql.Tx, s *protocol.Settings) error {
 			st.Plugins = append(st.Plugins, p.Name)
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return actionSettings(tx, stations)
 }
 
 func (r *Registry) PluginSources() (map[string]plugin.Source, error) {
