@@ -28,6 +28,61 @@ action, grant permissions or execute a step. Checking a declaration
 doesn't establish that its implementation exists or is safe. The
 [design examples](PLUGINS.md) go beyond this first contract.
 
+## Local installation
+
+In [Terminal Settings](README.md#stations-and-settings), select a Station
+and open **Plugins**. Try the examples above:
+
+1. Choose **Install local plugin…**, enter the absolute directory of
+   `docs/v4/examples/github` on Core's host and select **Inspect**.
+   Review the version, dependencies, requested access and contributions.
+   Select **Install without enabling**.
+2. Install `docs/v4/examples/tracks-engineering` the same way. Dependencies
+   must already be installed at the exact required version. Nothing is
+   fetched or enabled automatically.
+3. Select `github` and enable it in this Station. Then enable
+   `tracks-engineering`. A check mark means enabled here. Other Stations
+   share the installations but choose independently what to enable.
+4. Disable dependents first. To remove a plugin from this profile, first
+   disable it everywhere and remove packages that depend on it. Removing
+   a Station drops its selections, not the installed manifests.
+
+**Discovery only.** Core saves the inspected `plugin.yaml` bytes, including
+comments, in the preview database. Keep secrets out. No other files are
+copied or executed. Editing or deleting the original directory won't
+change the installation. To update, remove and reinstall. Enabling a
+plugin makes its declarations discoverable; it doesn't grant access,
+inject tools into an agent or add a runnable Quick Access action.
+
+### Core API
+
+Use `hello` to discover these optional API v1 operations. With the
+[`call` helper](README.md#headless-core), replace `DIR` with an absolute
+directory and `DIGEST` with the `plugin.digest` returned by inspection:
+
+```sh
+call '{"version":1,"op":"inspect_plugin","dir":"DIR"}'
+call '{"version":1,"op":"install_plugin","dir":"DIR","digest":"DIGEST"}'
+call '{"version":1,"op":"inspect_plugin","name":"github"}'
+call '{"version":1,"op":"enable_plugin","station_id":"default","name":"github","digest":"DIGEST"}'
+call '{"version":1,"op":"plugin_catalogue","station_id":"default"}'
+```
+
+`list` includes installed names, versions and digests in `settings.plugins`
+and enabled names in each Station's `plugins`. `inspect_plugin` accepts
+either a candidate directory or an installed name. Installation checks the
+current declaration and dependency snapshots against the inspected digest;
+inspect again if anything changed. The digest identifies content, not
+publisher trust or consent. `disable_plugin` takes the same fields as
+`enable_plugin`; `remove_plugin` takes `name` and `digest`.
+
+`plugin_catalogue` returns the Station ID and the enabled
+[plugin contracts](../../packages/protocol/plugins.go) in `plugins`
+(omitted when empty). Consumers can discover qualified IDs, input and
+output contracts, step dependencies, descriptions and requested access.
+Omitting `station_id` selects Default. This is the trusted local Core
+API, not an authorization boundary between callers or Stations.
+
 ## Package
 
 ```yaml

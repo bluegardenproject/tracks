@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"unicode"
 
+	"github.com/bluegardenproject/tracks/packages/protocol"
 	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )
 
 type manifest struct {
+	source        []byte
 	Schema        string            `json:"schema"`
 	Name          string            `json:"name"`
 	Version       string            `json:"version"`
@@ -54,18 +56,8 @@ func (o *optional) UnmarshalYAML(n *yaml.Node) error {
 	return n.Decode((*bool)(o))
 }
 
-type output struct {
-	Type        string `json:"type"`
-	Description string `json:"description"`
-	From        string `json:"from,omitempty"`
-}
-
-type step struct {
-	ID    string            `json:"id"`
-	Uses  string            `json:"uses"`
-	With  map[string]string `json:"with,omitempty"`
-	Needs []string          `json:"needs,omitempty"`
-}
+type output = protocol.PluginOutput
+type step = protocol.PluginStep
 
 const maxBytes = 128 << 10
 
@@ -116,6 +108,7 @@ func parse(data []byte) (manifest, error) {
 	if err := decoder.Decode(&m); err != nil {
 		return manifest{}, err
 	}
+	m.source = data
 	return m, validate(m)
 }
 

@@ -11,6 +11,7 @@ type Request struct {
 	Engine     string   `json:"engine,omitempty"`
 	Model      string   `json:"model,omitempty"`
 	StationID  string   `json:"station_id,omitempty"`
+	Digest     string   `json:"digest,omitempty"`
 	Repository string   `json:"repository,omitempty"`
 	Text       string   `json:"text,omitempty"`
 	Cols       int      `json:"cols,omitempty"`
@@ -23,6 +24,8 @@ type Reply struct {
 	Capabilities []string  `json:"capabilities,omitempty"`
 	KeptBranch   string    `json:"kept_branch,omitempty"`
 	Settings     *Settings `json:"settings,omitempty"`
+	Plugin       *Plugin   `json:"plugin,omitempty"`
+	Plugins      []Plugin  `json:"plugins,omitempty"`
 	StationID    string    `json:"station_id,omitempty"`
 	Sessions     []Session `json:"sessions,omitempty"`
 	Session      *Session  `json:"session,omitempty"`

@@ -22,8 +22,9 @@ type service struct {
 	dir string
 	db  *store.Registry
 
-	mu       sync.Mutex
-	sessions map[string]*session
+	pluginsMu sync.Mutex
+	mu        sync.Mutex
+	sessions  map[string]*session
 }
 
 type session struct {

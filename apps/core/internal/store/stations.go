@@ -56,7 +56,13 @@ func (r *Registry) Settings() (*protocol.Settings, error) {
 		}
 		s.Repositories = append(s.Repositories, path)
 	}
-	return &s, paths.Err()
+	if err := paths.Err(); err != nil {
+		return nil, err
+	}
+	if err := pluginSettings(tx, &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
 }
 
 func (r *Registry) CreateStation(id, name string) error {
