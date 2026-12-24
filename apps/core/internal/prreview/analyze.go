@@ -106,12 +106,12 @@ func buildPrompt(change string) (string, error) {
 	return "", errors.New("could not create a prompt boundary")
 }
 
-// clean drops control characters from model output, which may echo the
+// clean drops control and format characters (such as bidirectional overrides) from model output, which may echo the
 // untrusted diff, so findings are safe to show in a terminal.
 func clean(s string) string {
 	s = strings.ToValidUTF8(s, "\uFFFD")
 	s = strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
+		if r == '\n' || r == '\t' || !unicode.IsControl(r) && !unicode.Is(unicode.Cf, r) {
 			return r
 		}
 		return -1

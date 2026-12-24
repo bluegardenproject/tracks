@@ -120,6 +120,7 @@ func TestFetchRejectsUnusableInput(t *testing.T) {
 		"unterminated":     {viewJSON(head1, 1), strings.TrimSuffix(diffOne, "\n"), "incomplete or malformed"},
 		"not a diff":       {viewJSON(head1, 1), "hello\n", "incomplete or malformed"},
 		"nul byte":         {viewJSON(head1, 1), diffOne + "\x00\n", "incomplete or malformed"},
+		"invalid utf8":     {viewJSON(head1, 1), diffOne + "\xff\n", "incomplete or malformed"},
 		"no files":         {viewJSON(head1, 0), diffOne, "unexpected answer"},
 		"bad revision":     {viewJSON("main", 1), diffOne, "unexpected answer"},
 		"not json":         {"head: abc", diffOne, "unexpected answer"},
@@ -217,7 +218,10 @@ func TestFetchCancellationAndTime(t *testing.T) {
 		s.gh(viewJSON(head1, 1), diffOne)
 		s.write("hang.diff", "")
 		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		defer func() { <-done }()
 		go func() {
+			defer close(done)
 			s.started()
 			cancel()
 		}()

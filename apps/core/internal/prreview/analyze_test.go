@@ -191,9 +191,9 @@ func TestAnalyzeFailures(t *testing.T) {
 func TestAnalyzeCleansOutput(t *testing.T) {
 	s := newSandbox(t)
 	s.installClaude()
-	s.write("claude.out", "\x1b[31m- low:\x1b[0m a.go\tline\r\n\x07bell \xff\n")
+	s.write("claude.out", "\x1b[31m- low:\x1b[0m a.go\tline\r\n\x07bell \xff \u202eevil\u200b\n")
 	got, err := Analyze(context.Background(), claude, diffOne)
-	if err != nil || got != "[31m- low:[0m a.go\tline\nbell \uFFFD" {
+	if err != nil || got != "[31m- low:[0m a.go\tline\nbell \uFFFD evil" {
 		t.Fatalf("got %q %v", got, err)
 	}
 	if strings.ContainsAny(got, "\x1b\x07\r") {
@@ -207,7 +207,10 @@ func TestAnalyzeCancellationAndTime(t *testing.T) {
 		s.installClaude()
 		s.write("claude.hang", "")
 		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		defer func() { <-done }()
 		go func() {
+			defer close(done)
 			s.started()
 			cancel()
 		}()
