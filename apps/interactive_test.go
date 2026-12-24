@@ -56,7 +56,7 @@ func setupAgent(t *testing.T, home string) string {
 	write(t, repo+"/.git/hooks/post-checkout", "#!/bin/sh\ntouch \"$HOME/hook-ran\"\n")
 	write(t, home+"/bin/claude", `#!/bin/sh
 set -eu
-test $# -eq 0
+test $# -eq 2 && test "$1" = --model && test "$2" = preview-model || exit 42
 test -z "${TRACKS_ID-}${GIT_DIR-}${TMUX-}"
 test "$(cat source)" = original
 stty -echo
@@ -93,7 +93,33 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 		}
 		return r.Sessions[0]
 	}
-	send("\x1b[<0;119;3M\x1b[<0;119;3m")
+	send("\x1b[<0;8;10M\x1b[<0;8;10m")
+	wait("Settings · Default")
+	send("\r")
+	wait("Station name")
+	send("Ledger\r")
+	wait("Settings · Ledger")
+	send("\x1b[<0;17;2M\x1b[<0;17;2m")
+	wait("+ Register repository")
+	send("\r")
+	wait("Register in Ledger")
+	send("\r")
+	wait("[✓]")
+	send("\t\x1b[B\r")
+	wait("Use global default")
+	send("\x1b[B\r")
+	wait("claude model")
+	send("preview-model\r")
+	wait("claude · preview-model")
+	send("\x1b")
+	wait("No sessions yet")
+	send("wledger\r")
+	wait("Ledger · 0 sessions")
+	send("\x1b[<0;8;37M\x1b[<0;8;37m")
+	wait("New Track · Ledger")
+	send("\x12")
+	wait("Choose repository")
+	send("\r")
 	wait("Create Track")
 	send("Release notes\r")
 	wait("Agent ready")
@@ -101,6 +127,21 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	wait("Agent ready " + pid)
 	s := one()
 	tr := s.Track
+	st, ok := call(protocol.Request{Op: "list"}).Settings.Station(s.StationID)
+	if !ok || st.Name != "Ledger" || st.Inherited || tr.Model != "preview-model" || len(st.Repositories) != 1 || st.Repositories[0] != tr.Repo {
+		t.Fatalf("Station defaults not applied: %+v %+v", st, tr)
+	}
+	for _, req := range []protocol.Request{
+		{Op: "remove_station", StationID: st.ID},
+		{Op: "create_track", Repository: tr.Repo},
+		{Op: "register_repository", Dir: home},
+		{Op: "set_agent", Engine: "claude", Model: "--invalid"},
+		{Op: "start", StationID: "missing", Argv: []string{"/bin/true"}},
+	} {
+		if r := call(req); r.Error == "" {
+			t.Fatalf("unexpected success for %+v", req)
+		}
+	}
 	if tr.ID == "" || tr.ID == s.ID || tr.Name != "Release notes" || tr.Engine != "claude" || tr.Base != git(t, repo, "rev-parse", "HEAD") {
 		t.Fatalf("unexpected identity: %+v", tr)
 	}
@@ -116,9 +157,14 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	send("\x02d")
 	wait("Grand Central · 1")
 	restart()
-	if got := one(); got.ID != s.ID || *got.Track != *tr || got.State != "running" {
+	if got := one(); got.ID != s.ID || got.StationID != st.ID || *got.Track != *tr || got.State != "running" {
 		t.Fatalf("identity changed: %+v %+v", got, got.Track)
 	}
+	wait("Ledger / Release notes")
+	send("wdefault\r")
+	wait("Default · 0 sessions")
+	send("wledger\r")
+	wait("Ledger · 1 sessions")
 	send("\r")
 	wait("Finished feature while away")
 	if read(t, home+"/launches") != pid || read(t, home+"/requests") != "feature" {

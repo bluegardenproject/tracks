@@ -1,6 +1,8 @@
 package main
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -36,6 +38,7 @@ type trackForm struct {
 	name, repo textinput.Model
 	focus      int
 	cursor     bool
+	station    protocol.Station
 }
 
 func (m *model) newTrack() {
@@ -44,10 +47,33 @@ func (m *model) newTrack() {
 		return
 	}
 	f := &trackForm{name: widget.NewInput(128, "Optional"), repo: widget.NewInput(4096, "Absolute Git path")}
-	f.repo.SetValue(m.cwd)
+	f.station = m.currentStation()
+	f.cursor = f.station.Agent.Engine == "cursor"
+	if len(f.station.Repositories) > 0 {
+		f.setRepo(f.station.Repositories[0])
+	} else {
+		f.setRepo(m.cwd)
+	}
 	m.form = f
 	f.selectField(0)
 	m.drag = false
+}
+
+func (f *trackForm) setRepo(path string) {
+	f.repo.SetValue(path)
+	f.repo.CursorEnd()
+}
+
+func (m *model) pickRepo() {
+	if len(m.form.station.Repositories) == 0 {
+		return
+	}
+	p := &menu{Picker: widget.NewPicker("Choose repository", nil, -1)}
+	p.Filter = true
+	for _, path := range m.form.station.Repositories {
+		p.add(filepath.Base(path), path, "pick-repo", path)
+	}
+	m.menu = p
 }
 
 func (f *trackForm) selectField(i int) {
@@ -62,17 +88,30 @@ func (f *trackForm) selectField(i int) {
 	}
 }
 
+func (f *trackForm) agent() protocol.Agent {
+	engine := "claude"
+	if f.cursor {
+		engine = "cursor"
+	}
+	if engine == f.station.Agent.Engine {
+		return f.station.Agent
+	}
+	return protocol.Agent{Engine: engine}
+}
+
 func (m *model) submitTrack() {
 	if m.changing || !m.online || !m.tracks {
 		return
 	}
-	engine := "claude"
-	if m.form.cursor {
-		engine = "cursor"
+	f := m.form
+	agent := f.agent()
+	req := protocol.Request{Op: "create_track", StationID: f.station.ID,
+		Engine: agent.Engine, Model: agent.Model, Name: f.name.Value(), Dir: f.repo.Value()}
+	if slices.Contains(f.station.Repositories, req.Dir) {
+		req.Repository, req.Dir = req.Dir, ""
 	}
 	m.notice, m.changing = "", true
-	m.pending = append(m.pending, protocol.Request{Op: "create_track", Engine: engine,
-		Name: m.form.name.Value(), Dir: m.form.repo.Value()})
+	m.pending = append(m.pending, req)
 }
 
 func (m *model) formInput(msg tea.Msg) tea.Cmd {
@@ -85,6 +124,9 @@ func (m *model) formInput(msg tea.Msg) tea.Cmd {
 		switch k.String() {
 		case "esc":
 			m.form = nil
+			return nil
+		case "ctrl+r":
+			m.pickRepo()
 			return nil
 		case "tab", "down":
 			f.selectField(f.focus + 1)
@@ -126,6 +168,8 @@ func (m *model) formClick(e tea.Mouse) {
 	switch {
 	case col < 0 || col >= w || row < 0 || row >= 6:
 		m.form = nil
+	case row == 2 && col < 10 && len(m.form.station.Repositories) != 0:
+		m.pickRepo()
 	case row == 1 || row == 2:
 		m.form.selectField(row - 1)
 	case row == 3 && col >= 10 && col < 30:
@@ -158,11 +202,18 @@ func (f *trackForm) view(w int) string {
 	if f.focus == 2 {
 		agent = fg(theme.TextAccentAttention, agent)
 	}
+	title, repo := "New Track", "Repo    "
+	if f.station.ID != "" {
+		title += " · " + f.station.Name
+	}
+	if len(f.station.Repositories) != 0 {
+		repo = fg(theme.TextAccent, "Repo ▾  ")
+	}
 	rows := []string{
 		"Name    " + input(f.name),
-		"Repo    " + input(f.repo),
-		agent + button("Claude", !f.cursor) + "   " + button("Cursor", f.cursor),
+		repo + input(f.repo),
+		agent + button("Claude", !f.cursor) + "   " + button("Cursor", f.cursor) + "  " + f.agent().Model,
 		button("Cancel", false) + "  " + button("Create Track", f.focus == 3),
 	}
-	return strings.Join(widget.BorderTitledFrame(palette, "New Track", rows, w, 6, theme.BorderFocus), "\n")
+	return strings.Join(widget.BorderTitledFrame(palette, title, rows, w, 6, theme.BorderFocus), "\n")
 }

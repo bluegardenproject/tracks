@@ -41,7 +41,7 @@ func exchange(socket string, req protocol.Request) result {
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
-	if req.Op == "create_track" || req.Op == "end_track" || req.Op == "shutdown" {
+	if req.Op == "create_track" || req.Op == "end_track" || req.Op == "shutdown" || req.Op == "register_repository" {
 		conn.SetDeadline(time.Now().Add(3 * time.Minute))
 	}
 	if _, r.err = conn.Write(append(buf, '\n')); r.err != nil {
@@ -124,6 +124,7 @@ func (m *model) receive(r result, now time.Time) {
 			m.notice = "Delivery uncertain. Check the session before retrying."
 		}
 		m.pending, m.changing, m.form = nil, false, nil
+		m.settings, m.menu, m.refreshing = nil, nil, false
 		m.online, m.attached = false, false
 		m.connection = r.err.Error()
 		m.retry = now.Add(time.Second)
@@ -133,9 +134,25 @@ func (m *model) receive(r result, now time.Time) {
 	case "start", "stop", "create_track", "end_track":
 		m.changing = false
 		m.listAt = time.Time{}
+	case "create_station", "rename_station", "remove_station", "register_repository", "unassign_repository", "forget_repository", "set_agent":
+		m.listAt = time.Time{}
+		m.changing = r.Error == "" && m.settings != nil
+		if m.changing {
+			m.refreshing = true
+			m.settings.editor = nil
+			if r.req.Op == "create_station" {
+				m.settings.stationID = r.StationID
+			}
+		}
 	}
 	if r.req.Op == "list" {
 		m.listAt = now.Add(time.Second)
+		if m.refreshing {
+			m.refreshing, m.changing = false, false
+			if r.Error != "" {
+				m.settings = nil
+			}
+		}
 	}
 	if r.Error != "" {
 		switch r.req.Op {
@@ -172,16 +189,23 @@ func (m *model) receive(r result, now time.Time) {
 			m.launch = nil
 		}
 	case "list":
-		m.sessions = r.Sessions
+		m.sessions, m.config = r.Sessions, r.Settings
+		if _, ok := m.config.Station(m.stationID); !ok {
+			m.stationID = ""
+		}
+		if m.config == nil {
+			m.settings = nil
+		} else if m.settings != nil {
+			if _, ok := m.config.Station(m.settings.stationID); !ok {
+				m.settings.stationID = protocol.DefaultStation
+				m.settings.editor, m.menu = nil, nil
+			}
+		}
 		if m.active != "" && m.index(m.active) < 0 {
 			m.open("")
 			m.notice = "Session no longer listed"
 		}
-		if len(m.sessions) == 0 {
-			m.selected = ""
-		} else if m.index(m.selected) < 0 {
-			m.selected = m.sessions[0].ID
-		}
+		m.move(0)
 	case "start", "create_track":
 		m.form = nil
 		m.sessions = append(m.sessions, *r.Session)

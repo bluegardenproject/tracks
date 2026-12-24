@@ -123,7 +123,7 @@ func (c *service) serve(conn net.Conn) (shutdown bool) {
 	var reply protocol.Reply
 	err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req)
 	if err == nil {
-		if req.Op == "create_track" || req.Op == "end_track" {
+		if req.Op == "create_track" || req.Op == "end_track" || req.Op == "register_repository" {
 			conn.SetWriteDeadline(time.Now().Add(3 * time.Minute))
 		}
 		reply, err = c.call(req)
@@ -145,7 +145,14 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 	}
 	switch req.Op {
 	case "hello":
-		return protocol.Reply{Capabilities: []string{"start", "list", "attach", "input", "paste", "resize", "stop", "create_track", "end_track", "shutdown"}}, nil
+		return protocol.Reply{Capabilities: []string{
+			"start", "list", "attach", "input", "paste", "resize", "stop", "create_track", "end_track", "shutdown",
+			"create_station", "rename_station", "remove_station", "set_agent",
+			"register_repository", "unassign_repository", "forget_repository",
+		}}, nil
+	case "create_station", "rename_station", "remove_station", "set_agent",
+		"register_repository", "unassign_repository", "forget_repository":
+		return c.configure(req)
 	case "shutdown":
 		return protocol.Reply{}, nil
 	case "create_track":

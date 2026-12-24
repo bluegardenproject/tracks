@@ -25,6 +25,10 @@ type model struct {
 	menu                            *menu
 	form                            *trackForm
 	tracks                          bool
+	config                          *protocol.Settings
+	stationID                       string
+	settings                        *settingsPage
+	refreshing                      bool
 
 	sessions                        []protocol.Session
 	active, selected                string
@@ -55,26 +59,30 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.drag = false
 		if m.small() {
 			m.prefix, m.menu, m.form = false, nil, nil
+			m.settings = nil
 		}
 	case tea.BlurMsg:
 		m.blurred, m.prefix, m.drag = true, false, false
 	case tea.FocusMsg:
 		m.blurred = false
 	case tea.KeyPressMsg:
-		if m.form != nil {
+		if m.menu == nil && m.settings != nil && m.settings.editor != nil {
+			cmd = m.editSetting(msg)
+		} else if m.menu == nil && m.form != nil {
 			cmd = m.formInput(msg)
 		} else if m.key(msg) {
 			return m, tea.Quit
 		}
-	case tea.PasteMsg:
-		if m.form != nil {
-			cmd = m.formInput(msg)
-		} else if !m.blurred && !m.small() && m.menu == nil && !m.prefix {
-			m.send("paste", msg.Content)
+	case tea.PasteMsg, tea.ClipboardMsg:
+		if m.blurred || m.small() || m.menu != nil || m.prefix {
+			break
 		}
-	case tea.ClipboardMsg:
-		if m.form != nil {
+		if m.settings != nil {
+			cmd = m.editSetting(msg)
+		} else if m.form != nil {
 			cmd = m.formInput(msg)
+		} else if paste, ok := msg.(tea.PasteMsg); ok {
+			m.send("paste", paste.Content)
 		}
 	case tea.MouseMsg:
 		if m.mouse(msg) {
@@ -94,6 +102,7 @@ func (m *model) writable() bool {
 }
 
 func (m *model) open(id string) {
+	m.settings = nil
 	m.active, m.screen, m.scroll = id, nil, 0
 	m.navScroll = 0
 	m.attached, m.resize = false, true
@@ -106,7 +115,7 @@ func (m *model) open(id string) {
 
 func (m *model) start(argv []string) {
 	m.changing = true
-	m.pending = append(m.pending, protocol.Request{Op: "start", Argv: argv, Dir: m.cwd})
+	m.pending = append(m.pending, protocol.Request{Op: "start", Argv: argv, Dir: m.cwd, StationID: m.currentStation().ID})
 }
 
 func (m *model) send(op, text string) {
@@ -148,6 +157,7 @@ func (m *model) act(a action) bool {
 	m.notice = ""
 	switch a.name {
 	case "home":
+		m.stationID = ""
 		m.open("")
 	case "open":
 		if a.id != m.active && m.index(a.id) >= 0 {
@@ -155,6 +165,16 @@ func (m *model) act(a action) bool {
 		}
 	case "track":
 		m.newTrack()
+	case "pick-repo":
+		if m.form != nil {
+			m.form.setRepo(a.id)
+		}
+	case "stations":
+		m.pickStation()
+	case "station":
+		m.selectStation(a.id)
+	case "settings":
+		m.showSettings()
 	case "new":
 		if m.online {
 			m.start([]string{m.shell})
@@ -189,9 +209,12 @@ func (m *model) act(a action) bool {
 }
 
 func (m *model) move(step int) {
-	if len(m.sessions) > 0 {
-		i := min(len(m.sessions)-1, max(0, m.index(m.selected)+step))
-		m.selected = m.sessions[i].ID
+	sessions, index := m.visible()
+	if len(sessions) > 0 {
+		i := min(len(sessions)-1, max(0, index+step))
+		m.selected = sessions[i].ID
+	} else {
+		m.selected = ""
 	}
 }
 
@@ -228,10 +251,7 @@ type menu struct {
 func (m *model) quick() {
 	p := &menu{Picker: widget.NewPicker("Quick Access · type to filter", nil, -1)}
 	p.Filter = true
-	add := func(label, detail, name, id string) {
-		p.Items = append(p.Items, widget.PickerItem{Label: label, Detail: detail})
-		p.actions = append(p.actions, action{name, id})
-	}
+	add := p.add
 	if m.small() || m.changing {
 		p.Title = "Quick Access"
 		add("Quit…", "", "quit", "")
@@ -243,6 +263,10 @@ func (m *model) quick() {
 		add("New Track", "Ctrl+B t", "track", "")
 	}
 	add("New shell", "Ctrl+B n", "new", "")
+	if m.config != nil {
+		add("Switch Station", "Ctrl+B w", "stations", "")
+		add("Settings", "Ctrl+B ,", "settings", "")
+	}
 	if m.canToggleSidebar() {
 		add("Toggle sidebar", "Ctrl+B s", "toggle", "")
 	}
@@ -250,9 +274,6 @@ func (m *model) quick() {
 		add(m.stopLabel(), "Ctrl+B x", "stop", "")
 	}
 	add("Quit Terminal…", "", "quit", "")
-	for _, s := range m.sessions {
-		add(label(s), state(s), "open", s.ID)
-	}
 	m.menu = p
 }
 
@@ -273,6 +294,9 @@ func (m *model) choose(result widget.PickerResult) bool {
 	case widget.PickerChosen:
 		a := m.menu.actions[m.menu.Cursor]
 		m.menu = nil
+		if m.settings != nil && m.settingsAction(a) {
+			return false
+		}
 		return m.act(a)
 	}
 	return false
