@@ -142,15 +142,16 @@ func (m *model) receive(r result, now time.Time) {
 				m.notice = "Core returned an incomplete plugin"
 				return
 			}
-			m.settings.gitPreview = r.req.Op == "inspect_git_plugin"
-			m.settings.previous = nil
-			if m.settings.gitPreview && r.req.PreviousDigest != "" {
+			var previous *protocol.Plugin
+			if r.req.Op == "inspect_git_plugin" && r.req.PreviousDigest != "" {
 				if m.settings.plugin == nil || m.settings.plugin.Digest != r.req.PreviousDigest {
 					m.notice = "Plugin changed. Inspect it again."
 					return
 				}
-				m.settings.previous = m.settings.plugin
+				previous = m.settings.plugin
 			}
+			m.settings.gitPreview = r.req.Op == "inspect_git_plugin"
+			m.settings.previous = previous
 			m.settings.editor = nil
 			m.settings.plugin, m.settings.dir, m.settings.row = r.Plugin, r.req.Dir, 0
 		}
