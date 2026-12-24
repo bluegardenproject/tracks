@@ -69,7 +69,7 @@ func failure(what string, err error) error {
 	case errors.Is(err, errTooLarge):
 		return fmt.Errorf("%s produced more output than allowed", what)
 	case errors.Is(err, errTimeout):
-		return fmt.Errorf("%s timed out", what)
+		return fmt.Errorf("%s timed out: %w", what, context.DeadlineExceeded)
 	case errors.Is(err, context.Canceled):
 		return fmt.Errorf("%s was canceled: %w", what, context.Canceled)
 	}
