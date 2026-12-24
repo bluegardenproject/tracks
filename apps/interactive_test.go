@@ -145,6 +145,14 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	if tr.ID == "" || tr.ID == s.ID || tr.Name != "Release notes" || tr.Engine != "claude" || tr.Base != git(t, repo, "rev-parse", "HEAD") {
 		t.Fatalf("unexpected identity: %+v", tr)
 	}
+	for _, req := range []protocol.Request{
+		{Op: "register_repository", Dir: repo},
+		{Op: "unassign_repository", Repository: tr.Repo},
+	} {
+		if r := call(req); r.Error != "" {
+			t.Fatalf("Default Station operation %+v: %s", req, r.Error)
+		}
+	}
 	real, err := filepath.EvalSymlinks(tr.Dir)
 	if err != nil || read(t, home+"/cwd") != real || git(t, tr.Dir, "branch", "--show-current") != tr.Branch {
 		t.Fatalf("incorrect worktree: %+v, %v", tr, err)

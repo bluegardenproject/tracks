@@ -48,6 +48,17 @@ func TestStationNavigation(t *testing.T) {
 	}
 }
 
+func TestHomeFromEmptyStation(t *testing.T) {
+	m := withStations()
+	m.config.Stations = append(m.config.Stations, protocol.Station{ID: "empty", Name: "Empty"})
+	m.selectStation("empty")
+	m.act(action{name: "home"})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.active != m.sessions[0].ID {
+		t.Fatal("Home did not restore selection before the next poll")
+	}
+}
+
 func TestSettingsOwnInput(t *testing.T) {
 	m := withStations()
 	m.width, m.height = 36, 10

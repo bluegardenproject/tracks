@@ -157,8 +157,7 @@ func (m *model) act(a action) bool {
 	m.notice = ""
 	switch a.name {
 	case "home":
-		m.stationID = ""
-		m.open("")
+		m.selectStation("")
 	case "open":
 		if a.id != m.active && m.index(a.id) >= 0 {
 			m.open(a.id)

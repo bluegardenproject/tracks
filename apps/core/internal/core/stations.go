@@ -50,10 +50,13 @@ func (c *service) configure(req protocol.Request) (protocol.Reply, error) {
 			return reply, err
 		}
 		return reply, c.db.SetAgent(id, a)
-	case "register_repository":
+	case "register_repository", "unassign_repository":
 		st, err := c.station(id)
 		if err != nil {
 			return reply, err
+		}
+		if req.Op == "unassign_repository" {
+			return reply, c.db.UnassignRepository(st.ID, req.Repository)
 		}
 		root, _, err := repository(req.Dir)
 		if err != nil {
@@ -63,8 +66,6 @@ func (c *service) configure(req protocol.Request) (protocol.Reply, error) {
 			return reply, errors.New("repository path contains control characters")
 		}
 		return reply, c.db.RegisterRepository(st.ID, root)
-	case "unassign_repository":
-		return reply, c.db.UnassignRepository(id, req.Repository)
 	case "forget_repository":
 		return reply, c.db.ForgetRepository(req.Repository)
 	}
