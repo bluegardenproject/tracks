@@ -1,0 +1,42 @@
+schema: tracks/plugin@2
+name: github
+version: 1.0.0
+contributions:
+  - name: read-pr
+    kind: capability
+    title: Read pull request
+    description: Collect the diff and revision for a pull request.
+    permissions: [github.pull-requests.read]
+    inputs:
+      url: {type: url, description: Pull request URL}
+    outputs:
+      change: {type: text, description: Revision and diff}
+
+  - name: reviewer
+    kind: specialist
+    title: Independent reviewer
+    description: Inspect the supplied change and report findings tied to its revision.
+    permissions: [agent.invoke]
+    inputs:
+      change: {type: text, description: Revision and diff}
+    outputs:
+      findings: {type: text, description: Review findings with revision}
+
+  - name: review
+    kind: workflow
+    exposure: action
+    title: Review Pull Request
+    category: review
+    keywords: [github, pr]
+    description: Review an existing pull request without posting a comment.
+    inputs:
+      pr: {type: url, description: Pull request URL}
+    steps:
+      - id: fetch
+        uses: github/read-pr
+        with: {url: inputs.pr}
+      - id: inspect
+        uses: github/reviewer
+        with: {change: fetch.change}
+    outputs:
+      findings: {type: text, description: Review findings with revision, from: inspect.findings}

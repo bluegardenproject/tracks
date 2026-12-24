@@ -3,12 +3,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
 
 	"github.com/bluegardenproject/tracks/apps/core/internal/core"
+	"github.com/bluegardenproject/tracks/apps/core/internal/plugin"
 	"github.com/bluegardenproject/tracks/apps/core/internal/supervisor"
 	"github.com/bluegardenproject/tracks/apps/internal/preview"
 	"github.com/bluegardenproject/tracks/apps/internal/profile"
@@ -18,7 +20,22 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	preview.Main(&cobra.Command{Use: "tracks-core-v4", Short: "Tracks Core preview"}, &cobra.Command{
+	plugins := &cobra.Command{Use: "plugin", Short: "Inspect Plugins v2 contracts"}
+	plugins.AddCommand(&cobra.Command{
+		Use:   "check DIR [DIR...]",
+		Short: "Validate local plugin manifests and print the resolved JSON catalogue without running them",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			catalogue, err := plugin.Check(args...)
+			if err != nil {
+				return err
+			}
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			enc.SetIndent("", "  ")
+			return enc.Encode(catalogue)
+		},
+	})
+	preview.Main(&cobra.Command{Use: "tracks-core-v4", Short: "Tracks Core preview"}, plugins, &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the local Tracks API in the foreground",
 		Args:  cobra.NoArgs,

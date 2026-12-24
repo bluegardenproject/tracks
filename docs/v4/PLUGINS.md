@@ -7,8 +7,9 @@ should have to change Tracks to make that second use possible.
 
 **Decided:** design a new plugin contract for Tracks v4. The v3 manifest
 was an experiment, not a compatibility target. This doesn't change the
-v3 loader or its [protocol](../design/protocol.md). Nothing here is an
-accepted manifest format or a feature of the current preview.
+v3 loader or its [protocol](../design/protocol.md). For the subset Core
+can check offline, see the [preview manifest](MANIFEST.md). The examples
+below illustrate the wider design, not the checker's syntax.
 
 ## What belongs where
 
