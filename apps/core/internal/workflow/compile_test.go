@@ -66,6 +66,7 @@ func TestInvalidInputs(t *testing.T) {
 		{"scheme", map[string]string{"pr": "ftp://example.test/" + secret}, "expected an http or https URL"},
 		{"credentials", map[string]string{"pr": "https://user:" + secret + "@example.test/pr"}, "without credentials"},
 		{"space", map[string]string{"pr": "https://example.test/a b" + secret}, "expected an http or https URL"},
+		{"no host", map[string]string{"pr": "https://:443/" + secret}, "expected an http or https URL"},
 		{"relative", map[string]string{"pr": "/pull/" + secret}, "expected an http or https URL"},
 		{"control", map[string]string{"pr": "https://example.test/\x00" + secret}, "control character"},
 		{"long", map[string]string{"pr": "https://example.test/" + strings.Repeat("a", maxURLBytes)}, "exceeds"},
@@ -375,10 +376,26 @@ func TestDefendsAgainstUnresolvedCatalogues(t *testing.T) {
 		{"choice needs choices", one(workflow("p/a", use("x", "p/u")), withInput(leaf("p/u"), "t", "choice")), "two or more choices"},
 		{"default on text", one(workflow("p/a", use("x", "p/u")), withInputs(leaf("p/u"), "t", protocol.PluginInput{Type: "text", Default: "d"})), "only choice inputs"},
 		{"undeclared dependency", append(one(workflow("p/a", use("x", "q/u"))), protocol.Plugin{PluginRef: protocol.PluginRef{Name: "q"}, Contributions: []protocol.Contribution{leaf("q/u")}}), "direct dependency"},
+		{"wrong version", pinned("1.0.1"), "pinned version"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Compile(tc.plugins, "p/a", nil)
 			wantError(t, err, tc.want)
 		})
 	}
+}
+
+// pinned is p/a using q/u, with p requiring q at the given version while q is 1.0.0.
+func pinned(version string) []protocol.Plugin {
+	return []protocol.Plugin{
+		{
+			PluginRef: protocol.PluginRef{Name: "p"}, Requires: map[string]string{"q": version},
+			Contributions: []protocol.Contribution{{ID: "p/a", Kind: "workflow", Exposure: "action", Steps: []protocol.PluginStep{{ID: "x", Uses: "q/u"}}}},
+		},
+		{PluginRef: protocol.PluginRef{Name: "q", Version: "1.0.0"}, Contributions: []protocol.Contribution{{ID: "q/u", Kind: "step"}}},
+	}
+}
+
+func TestPinnedDependencyIsAccepted(t *testing.T) {
+	compile(t, pinned("1.0.0"), "p/a", nil)
 }
