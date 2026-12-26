@@ -188,7 +188,11 @@ func (f *workflowFields) update(msg tea.Msg) tea.Cmd {
 			return nil
 		case "left", "right", "space", " ":
 			if !w.typed() {
-				if w.step(map[bool]int{true: -1, false: 1}[k.String() == "left"]) {
+				dir := 1
+				if k.String() == "left" {
+					dir = -1
+				}
+				if w.step(dir) {
 					f.touch(f.focus)
 				}
 				return nil
@@ -340,7 +344,10 @@ func (f *workflowFields) view(width, height int) []string {
 	}
 	out := make([]string, height)
 	if len(f.fields) == 0 {
-		out[0] = fg(theme.TextMuted, widget.Cut("No inputs", width))
+		for y := range out {
+			out[y] = strings.Repeat(" ", width)
+		}
+		out[0] = fg(theme.TextMuted, pad(widget.Cut("No inputs", width), width))
 		return out
 	}
 	f.layout(width, height)

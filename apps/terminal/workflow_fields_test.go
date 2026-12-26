@@ -500,8 +500,14 @@ func TestZeroFields(t *testing.T) {
 			t.Fatalf("zero fields: %v %v", got, err)
 		}
 		for _, h := range []int{1, 3} {
-			if out := plain(shape(t, f, 20, h)); !strings.Contains(out, "No inputs") {
+			lines := shape(t, f, 20, h)
+			if out := plain(lines); !strings.Contains(out, "No inputs") {
 				t.Fatalf("zero fields view:\n%s", out)
+			}
+			for _, l := range lines {
+				if lipgloss.Width(l) != 20 {
+					t.Fatalf("row of %d cells, want 20", lipgloss.Width(l))
+				}
 			}
 		}
 	}
