@@ -153,9 +153,9 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 			"register_repository", "unassign_repository", "forget_repository",
 			"inspect_plugin", "install_plugin", "remove_plugin", "enable_plugin", "disable_plugin", "plugin_catalogue",
 			"inspect_git_plugin", "install_git_plugin", "update_git_plugin",
-			"grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run",
+			"grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run", "decide_run",
 		}}, nil
-	case "grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run":
+	case "grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run", "decide_run":
 		return c.workflows(req)
 	case "inspect_git_plugin", "install_git_plugin", "update_git_plugin":
 		return c.gitPlugin(req)

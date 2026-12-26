@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bluegardenproject/tracks/apps/core/internal/bindings"
 	"github.com/bluegardenproject/tracks/apps/core/internal/store"
 	"github.com/bluegardenproject/tracks/packages/protocol"
 )
@@ -63,7 +64,7 @@ exit 1`,
 			p.Contributions[i].Permissions = nil
 		}
 	}
-	if len(supportedActions(*p)) != 0 {
+	if a := bindings.Inspect([]protocol.Plugin{*p}, *p); len(a) != 1 || a[0].Problem == "" {
 		t.Fatal("accepted a changed provider permission contract")
 	}
 	st := call(protocol.Request{Op: "create_station", Name: "Research"}, "").StationID
@@ -157,7 +158,7 @@ exit 1`,
 		await(id, "cancelled")
 	}
 	orphan := protocol.Run{ID: "lost", StationID: st, State: "running", Current: 1}
-	if err := db.SaveRun(orphan, true); err != nil {
+	if err := db.CreateRun(orphan, start.Grant); err != nil {
 		t.Fatal(err)
 	}
 	c, err = recoverSessions(home, db)

@@ -28,6 +28,8 @@ type model struct {
 	workflows                       bool
 	runs                            []protocol.Run
 	run                             *protocol.Run
+	runStep                         string
+	decisions                       bool
 	config                          *protocol.Settings
 	stationID                       string
 	settings                        *settingsPage
@@ -107,6 +109,7 @@ func (m *model) writable() bool {
 func (m *model) open(id string) {
 	m.settings = nil
 	m.run = nil
+	m.runStep = ""
 	m.active, m.screen, m.scroll = id, nil, 0
 	m.navScroll = 0
 	m.attached, m.resize = false, true
@@ -164,7 +167,7 @@ func (m *model) act(a action) bool {
 		m.selectStation("")
 	case "workflow":
 		m.workflowForm(a.id)
-	case "run", "back-run", "manage-run", "cancel_run", "forget_run":
+	case "run", "back-run", "manage-run", "cancel_run", "forget_run", "decision", "show-step", "step", "approve", "reject":
 		m.runAction(a)
 	case "open":
 		if a.id != m.active && m.index(a.id) >= 0 {

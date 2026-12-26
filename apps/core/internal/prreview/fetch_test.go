@@ -120,6 +120,7 @@ func TestFetchRejectsUnusableInput(t *testing.T) {
 		"unterminated":     {viewJSON(head1, 1), strings.TrimSuffix(diffOne, "\n"), "incomplete or malformed"},
 		"not a diff":       {viewJSON(head1, 1), "hello\n", "incomplete or malformed"},
 		"nul byte":         {viewJSON(head1, 1), diffOne + "\x00\n", "incomplete or malformed"},
+		"escape":           {viewJSON(head1, 1), diffOne + "+\x1b[31m\n", "control characters"},
 		"invalid utf8":     {viewJSON(head1, 1), diffOne + "\xff\n", "incomplete or malformed"},
 		"no files":         {viewJSON(head1, 0), diffOne, "unexpected answer"},
 		"bad revision":     {viewJSON("main", 1), diffOne, "unexpected answer"},
@@ -254,7 +255,7 @@ func TestFetchCancellationAndTime(t *testing.T) {
 		ghTimeout = time.Second
 		s.gh(viewJSON(head1, 1), diffOne)
 		s.write("hang.view", "")
-		if _, _, err := Fetch(context.Background(), prURL, ""); err == nil || !strings.Contains(err.Error(), "gh pr view timed out") {
+		if _, _, err := Fetch(context.Background(), prURL, ""); !errors.Is(err, ErrTransient) || !strings.Contains(err.Error(), "gh pr view timed out") {
 			t.Fatalf("got %v", err)
 		}
 		if !s.gone("pid") {
@@ -267,7 +268,7 @@ func TestFetchCancellationAndTime(t *testing.T) {
 		opTimeout = time.Second
 		s.gh(viewJSON(head1, 1), diffOne)
 		s.install("op", `echo $$ > "$HOME/oppid"; sleep 30 & wait`)
-		if _, _, err := Fetch(context.Background(), prURL, "op://Dev/GitHub/token"); err == nil || !strings.Contains(err.Error(), "op read timed out") {
+		if _, _, err := Fetch(context.Background(), prURL, "op://Dev/GitHub/token"); err == nil || errors.Is(err, ErrTransient) || !strings.Contains(err.Error(), "op read timed out") {
 			t.Fatalf("got %v", err)
 		}
 		if !s.gone("oppid") || s.exists("gh.args") {

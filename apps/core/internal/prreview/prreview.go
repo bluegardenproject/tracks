@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -23,6 +24,9 @@ const (
 )
 
 var fetchTimeout = 3 * time.Minute
+
+// ErrTransient marks a temporary read failure, never a model or credential error.
+var ErrTransient = errors.New("GitHub temporarily unavailable")
 
 var (
 	pullURL  = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})/pull/([1-9][0-9]{0,8})$`)
@@ -124,6 +128,11 @@ func ghFailure(sub string, err error, class stderrClass) error {
 		return fmt.Errorf("%w; the pull request was not found or the credentials cannot see it", err)
 	case stderrTooBig:
 		return fmt.Errorf("%w; GitHub considers the diff too large", err)
+	case stderrTransient:
+		return fmt.Errorf("%w: %w", ErrTransient, err)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %w", ErrTransient, err)
 	}
 	return err
 }
@@ -140,6 +149,11 @@ func checkDiff(diff string, files int) error {
 		return errors.New("the pull request diff is incomplete or malformed")
 	}
 	count := strings.Count(diff, "\ndiff --git ") + 1
+	for _, r := range diff {
+		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
+			return errors.New("the pull request diff contains unsupported control characters")
+		}
+	}
 	if count != files {
 		return fmt.Errorf("the pull request diff is incomplete: %d of %d changed files", count, files)
 	}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bluegardenproject/tracks/apps/core/internal/bindings"
 	"github.com/bluegardenproject/tracks/apps/core/internal/plugin"
 	"github.com/bluegardenproject/tracks/packages/protocol"
 )
@@ -62,7 +63,11 @@ func (c *service) plugins(req protocol.Request) (protocol.Reply, error) {
 	}
 	p := items[i].Plugin
 	if req.Op == "inspect_plugin" {
-		return protocol.Reply{Plugin: &p, Actions: supportedActions(p)}, nil
+		var catalogue []protocol.Plugin
+		for _, item := range items {
+			catalogue = append(catalogue, item.Plugin)
+		}
+		return protocol.Reply{Plugin: &p, Actions: bindings.Inspect(catalogue, p)}, nil
 	}
 	if p.Digest != req.Digest {
 		return reply, errors.New("plugin changed or digest missing; inspect it again")

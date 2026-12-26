@@ -4,15 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"log"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/bluegardenproject/tracks/apps/core/internal/bindings"
 	"github.com/bluegardenproject/tracks/apps/core/internal/plugin"
 	"github.com/bluegardenproject/tracks/apps/core/internal/prreview"
-	"github.com/bluegardenproject/tracks/apps/core/internal/workflow"
-	"github.com/bluegardenproject/tracks/internal/termtext"
 	"github.com/bluegardenproject/tracks/packages/protocol"
 )
 
@@ -52,10 +51,13 @@ func (c *service) workflows(req protocol.Request) (protocol.Reply, error) {
 
 	c.pluginsMu.Lock()
 	defer c.pluginsMu.Unlock()
+	if req.Op == "decide_run" {
+		return reply, c.decideRun(req)
+	}
 	if req.Op == "cancel_run" {
 		r, ok := c.running[req.ID]
 		if !ok {
-			return reply, errors.New("run is no longer active")
+			return reply, c.decideRun(req)
 		}
 		r.cancel(context.Canceled)
 		return reply, nil
@@ -87,22 +89,28 @@ func (c *service) workflows(req protocol.Request) (protocol.Reply, error) {
 		return reply, err
 	}
 	var catalogue []protocol.Plugin
-	var action protocol.WorkflowAction
+	var owner protocol.Plugin
 	for _, p := range items {
 		if !slices.Contains(st.Plugins, p.Name) {
 			continue
 		}
 		catalogue = append(catalogue, p.Plugin)
 		if p.Name == name && p.Digest == req.Digest {
-			for _, a := range supportedActions(p.Plugin) {
-				if a.ID == req.Name {
-					action = a
-				}
-			}
+			owner = p.Plugin
+		}
+	}
+	var action protocol.WorkflowAction
+	for _, a := range bindings.Inspect(catalogue, owner) {
+		if a.ID == req.Name {
+			action = a
+			break
 		}
 	}
 	if action.ID == "" {
 		return reply, errors.New("workflow unsupported or changed; inspect the plugin again")
+	}
+	if action.Problem != "" {
+		return reply, errors.New(action.Problem)
 	}
 	if st.Agent.Engine != action.Engine {
 		return reply, errors.New("this review requires a Claude Station engine")
@@ -136,22 +144,32 @@ func (c *service) startWorkflow(req protocol.Request, st protocol.Station, actio
 	if len(c.running) >= 4 {
 		return reply, errors.New("four workflows are already running")
 	}
-	subject := req.Inputs[action.Input]
-	if err := prreview.ValidateURL(subject); err != nil {
+	program, err := bindings.Compile(catalogue, req.Name, req.Inputs)
+	if err != nil {
 		return reply, err
 	}
-	plan, err := workflow.Compile(catalogue, req.Name, req.Inputs)
+	subjects, err := program.Subjects(req.Inputs)
 	if err != nil {
 		return reply, err
 	}
 	run := protocol.Run{
 		ID: rand.Text()[:idSize], StationID: st.ID, Workflow: action.ID, Digest: action.Digest,
-		Agent: st.Agent, Subject: subject, Title: action.Title, State: "running", Started: time.Now().Unix(),
+		Agent: st.Agent, Title: action.Title, State: "running", Started: time.Now().Unix(),
 	}
-	for _, step := range plan.Steps {
+	var urls []string
+	for _, step := range program.Plan.Steps {
+		op := program.Operations[step.ID]
 		run.Steps = append(run.Steps, step.Target.Title)
+		run.Progress = append(run.Progress, protocol.RunStep{
+			ID: step.ID, Uses: step.Target.ID, Needs: step.Needs, Source: op.Source,
+			Subject: subjects[step.ID], State: "pending", Outputs: op.Outputs,
+		})
+		if url := subjects[step.ID]; url != "" {
+			urls = append(urls, url)
+		}
 	}
-	if err := c.db.SaveRun(run, true); err != nil {
+	run.Subject = strings.Join(urls, " · ")
+	if err := c.db.CreateRun(run, req.Grant); err != nil {
 		return reply, err
 	}
 	if c.running == nil {
@@ -159,49 +177,68 @@ func (c *service) startWorkflow(req protocol.Request, st protocol.Station, actio
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	c.running[run.ID] = activeRun{req.Grant, cancel}
+	exec := execution{service: c, run: run, grant: req.Grant, program: program, inputs: maps.Clone(req.Inputs)}
+	exec.run.Progress = slices.Clone(run.Progress)
+	exec.run.Evidence = map[string]string{}
 	c.workers.Go(func() {
 		defer cancel(nil)
-		c.execute(ctx, run, req.Grant, plan)
+		exec.execute(ctx)
 	})
 	return protocol.Reply{Run: &run}, nil
 }
 
-func (c *service) execute(ctx context.Context, run protocol.Run, grant string, plan workflow.Plan) {
-	var providerErr error
-	outputs, err := plan.Run(ctx, func(ctx context.Context, step workflow.Step, inputs map[string]string) (map[string]string, error) {
-		// Disabling deletes the grant; a later enable/approval has a new ID.
-		ref, err := c.db.CredentialRef(run.StationID, run.Workflow, grant)
-		if err != nil {
-			return nil, err
-		}
-		run.Current++
-		if err := c.db.SaveRun(run, false); err != nil {
-			return nil, err
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		result, err := reviewStep(ctx, &run, step, inputs, ref)
-		providerErr = err
-		return result, err
-	})
-	c.pluginsMu.Lock()
-	defer c.pluginsMu.Unlock()
-	delete(c.running, run.ID)
-	switch {
-	case errors.Is(context.Cause(ctx), errInterrupted):
-		run.State = "interrupted"
-	case ctx.Err() != nil:
+// Decisions apply to one immutable piece of evidence, never a moving PR
+// or an entire Station. pluginsMu serializes answers with revocation.
+func (c *service) decideRun(req protocol.Request) error {
+	run, err := c.db.Run(req.ID)
+	if err != nil {
+		return err
+	}
+	if run.State != "waiting" {
+		return errors.New("run is not waiting for a decision")
+	}
+	if req.Op == "cancel_run" {
 		run.State = "cancelled"
-	case err != nil:
-		run.State, run.Report = "failed", termtext.SingleLine(err.Error())
-		if providerErr != nil {
-			run.Report += ": " + termtext.SingleLine(providerErr.Error())
-		}
+		return c.finishDecision(run)
+	}
+	i := slices.IndexFunc(run.Progress, func(s protocol.RunStep) bool { return s.ID == req.Step && s.State == "waiting" })
+	if i < 0 || req.Revision == "" || run.Progress[i].Revision != req.Revision {
+		return errors.New("decision is missing, stale or already answered")
+	}
+	step := &run.Progress[i]
+	if run.Evidence[step.Source] == "" {
+		return errors.New("review evidence is unavailable")
+	}
+	switch req.Decision {
+	case "approve":
+		step.State = "approved"
+	case "reject":
+		step.State = "rejected"
+		run.State = "rejected"
 	default:
-		run.State, run.Report = "completed", termtext.Multiline(outputs["findings"])
+		return errors.New("choose approve or reject")
 	}
-	if err := c.db.SaveRun(run, false); err != nil {
-		log.Printf("cannot persist workflow completion %s: %v", run.ID, err)
+	return c.finishDecision(run)
+}
+
+func (c *service) finishDecision(run *protocol.Run) error {
+	remaining := false
+	for i := range run.Progress {
+		s := &run.Progress[i]
+		if s.State == "waiting" {
+			if run.State != "waiting" {
+				s.State = "cancelled"
+			} else {
+				remaining = true
+			}
+		}
+		if n := len(s.Attempts); n > 0 && s.Attempts[n-1].State == "waiting" && s.State != "waiting" {
+			s.Attempts[n-1].State = s.State
+			s.Attempts[n-1].Ended = time.Now().UnixMilli()
+		}
 	}
+	if !remaining && run.State == "waiting" {
+		run.State = "completed"
+	}
+	return c.db.UpdateRun(*run, "waiting")
 }

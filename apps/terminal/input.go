@@ -33,6 +33,10 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 			m.act(action{name: "back-run"})
 		case "x":
 			m.act(action{name: "manage-run"})
+		case "d":
+			m.act(action{name: "decision"})
+		case "enter":
+			m.act(action{name: "show-step"})
 		case "up", "k":
 			m.scrollRun(-1)
 		case "down", "j":
@@ -246,7 +250,13 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 		switch msg.(type) {
 		case tea.MouseClickMsg:
 			if e.Button == tea.MouseLeft {
-				for _, hit := range m.draw().hits {
+				page := m.draw()
+				if f := m.settings.fields; f != nil && !m.changing && e.X >= 2 && e.X < m.width-2 && e.Y >= 1 && e.Y <= m.settings.fieldHeight(m.height-4) {
+					m.notice = ""
+					f.click(e.X-2, e.Y-1)
+					return false
+				}
+				for _, hit := range page.hits {
 					if e.Y == hit.y && e.X >= hit.x && e.X < hit.x+hit.w {
 						m.settingsAction(hit.action)
 						break
@@ -256,7 +266,9 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 		case tea.MouseMotionMsg:
 			m.hoverX, m.hoverY = e.X, e.Y
 		case tea.MouseWheelMsg:
-			if m.settings.editor == nil {
+			if f := m.settings.fields; f != nil && !m.changing {
+				f.setFocus(f.focus + step)
+			} else if m.settings.editor == nil {
 				m.settings.row = min(len(m.settingsRows().Items)-1, max(0, m.settings.row+step))
 			}
 		}

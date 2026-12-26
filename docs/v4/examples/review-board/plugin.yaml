@@ -1,0 +1,63 @@
+schema: tracks/plugin@2
+name: review-board
+version: 1.0.0
+requires:
+  github: 1.0.0
+contributions:
+  - name: accept
+    kind: gate
+    title: Accept review evidence
+    description: Ask a person to accept the findings for the reviewed revision.
+    permissions: [human.approve]
+    inputs:
+      report: {type: text, description: Findings from an independent review}
+    outputs:
+      passed: {type: boolean, description: Evidence accepted}
+
+  - name: pair
+    kind: workflow
+    exposure: action
+    title: Review two pull requests
+    description: Review both changes independently and decide on each report.
+    inputs:
+      first: {type: url, description: First pull request URL}
+      second: {type: url, description: Second pull request URL}
+    steps:
+      - id: left
+        uses: github/review
+        with: {pr: inputs.first}
+      - id: right
+        uses: github/review
+        with: {pr: inputs.second}
+      - id: accept-left
+        uses: review-board/accept
+        with: {report: left.findings}
+      - id: accept-right
+        uses: review-board/accept
+        with: {report: right.findings}
+    outputs:
+      first-accepted: {type: boolean, description: First report accepted, from: accept-left.passed}
+      second-accepted: {type: boolean, description: Second report accepted, from: accept-right.passed}
+
+  - name: second-opinion
+    kind: workflow
+    exposure: action
+    title: Review with optional second opinion
+    description: Review once or twice against the same downloaded change.
+    inputs:
+      pr: {type: url, description: Pull request URL}
+      twice: {type: boolean, description: Request a second review}
+    steps:
+      - id: read
+        uses: github/read-pr
+        retries: 1
+        with: {url: inputs.pr}
+      - id: primary
+        uses: github/reviewer
+        with: {change: read.change}
+      - id: extra
+        uses: github/reviewer
+        when: inputs.twice
+        with: {change: read.change}
+    outputs:
+      report: {type: text, description: Primary review, from: primary.findings}

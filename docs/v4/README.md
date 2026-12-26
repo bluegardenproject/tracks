@@ -30,8 +30,9 @@ Access lists actions, and Fast Tracks is hidden. Core can
 [check plugin declarations](MANIFEST.md) offline. Settings lets you
 [install manifests from a directory](MANIFEST.md#local-installation)
 or [Git](MANIFEST.md#git-installation-and-updates) and enable discovery in a Station.
-The first executable workflow is [Review Pull Request](MANIFEST.md#review-a-pull-request).
-It reads an existing GitHub PR and keeps its findings local.
+Try [Review Pull Request](MANIFEST.md#review-a-pull-request) or
+[compose a review board](MANIFEST.md#compose-a-review-board) to review two
+PRs in parallel and decide on each report. Findings and decisions stay local.
 
 ## Local development install
 

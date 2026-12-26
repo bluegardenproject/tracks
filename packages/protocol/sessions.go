@@ -17,6 +17,9 @@ type Request struct {
 	Grant          string            `json:"grant,omitempty"`
 	CredentialRef  string            `json:"credential_ref,omitempty"`
 	Inputs         map[string]string `json:"inputs,omitempty"`
+	Step           string            `json:"step,omitempty"`
+	Revision       string            `json:"revision,omitempty"`
+	Decision       string            `json:"decision,omitempty"`
 	Repository     string            `json:"repository,omitempty"`
 	Text           string            `json:"text,omitempty"`
 	Cols           int               `json:"cols,omitempty"`
