@@ -294,8 +294,9 @@ func TestUnsupportedFieldKeepsMark(t *testing.T) {
 		t.Fatalf("flag %d err %v", f.flag, err)
 	}
 	press(f, tea.KeyRight)
+	shape(t, f, 40, 8)
 	f.click(5, 2)
-	if f.flag != 0 {
+	if f.focus != 0 || f.flag != 0 {
 		t.Fatal("a key that changed nothing cleared the mark")
 	}
 }

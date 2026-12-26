@@ -413,8 +413,8 @@ func (f *workflowFields) drawValue(w *workflowField, focused bool, width int) st
 	if w.typed() && w.usable() {
 		inner := max(1, width-2)
 		if width < 3 {
-			w.in.SetWidth(inner)
-			return widget.InputText(palette, w.in, inner)
+			w.in.SetWidth(width)
+			return widget.InputText(palette, w.in, width)
 		}
 		w.in.SetWidth(inner)
 		return widget.Input(palette, w.in, inner, border)
@@ -427,7 +427,7 @@ func (f *workflowFields) drawValue(w *workflowField, focused bool, width int) st
 		color = theme.TextMuted
 	}
 	arrow := func(s string) string { return lipgloss.NewStyle().Foreground(palette.Color(border)).Render(s) }
-	if width < 5 {
+	if width < 5 || w.invalid {
 		cut := widget.Cut(text, width)
 		return bg.Foreground(palette.Color(color)).Render(cut + strings.Repeat(" ", max(0, width-lipgloss.Width(cut))))
 	}
