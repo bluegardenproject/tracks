@@ -31,6 +31,7 @@ const (
 // workflowField is one input of a workflow action.
 type workflowField struct {
 	key      string
+	label    string // key as shown: never the raw text of a key that isn't plain
 	desc     string
 	kind     string
 	required bool
@@ -81,6 +82,10 @@ func newWorkflowField(key string, spec protocol.PluginInput) *workflowField {
 	w := &workflowField{key: key, desc: termtext.SingleLine(spec.Description), kind: spec.Type,
 		required: !spec.Optional, sel: -1}
 	w.invalid = termtext.SingleLine(key) != key || key == ""
+	w.label = key
+	if w.invalid {
+		w.label = "<invalid>"
+	}
 	switch spec.Type {
 	case "text", "url":
 		w.invalid = w.invalid || len(spec.Choices) > 0 || spec.Default != ""
@@ -114,11 +119,12 @@ func (w *workflowField) typed() bool { return w.kind == "text" || w.kind == "url
 
 func (w *workflowField) usable() bool { return !w.invalid }
 
-// step moves a choice or boolean by dir. From nothing, the first press
-// picks the first option going forward and the last going back.
-func (w *workflowField) step(dir int) {
+// step moves a choice or boolean by dir and reports whether it moved. From
+// nothing, the first press picks the first option going forward and the
+// last going back.
+func (w *workflowField) step(dir int) bool {
 	if !w.usable() || w.typed() {
-		return
+		return false
 	}
 	n, base := len(w.options), 0
 	if w.unsetOK {
@@ -130,10 +136,11 @@ func (w *workflowField) step(dir int) {
 		} else {
 			w.sel = len(w.options) - 1
 		}
-		return
+		return true
 	}
 	i := (w.sel + base + dir + n) % n
 	w.sel = i - base
+	return true
 }
 
 func (f *workflowFields) setFocus(i int) {
@@ -147,7 +154,7 @@ func (f *workflowFields) setFocus(i int) {
 		}
 	}
 	f.focus = i
-	if w := f.fields[i]; w.typed() {
+	if w := f.fields[i]; w.typed() && w.usable() {
 		w.in.Focus()
 	}
 }
@@ -179,8 +186,9 @@ func (f *workflowFields) update(msg tea.Msg) tea.Cmd {
 			return nil
 		case "left", "right", "space", " ":
 			if !w.typed() {
-				w.step(map[bool]int{true: -1, false: 1}[k.String() == "left"])
-				f.touch(f.focus)
+				if w.step(map[bool]int{true: -1, false: 1}[k.String() == "left"]) {
+					f.touch(f.focus)
+				}
 				return nil
 			}
 		}
@@ -214,7 +222,7 @@ func (f *workflowFields) values() (map[string]string, error) {
 		if note != "" {
 			f.setFocus(i)
 			f.flag, f.note = i, note
-			return nil, fmt.Errorf("input %s: %s", w.key, note)
+			return nil, fmt.Errorf("input %s: %s", w.label, note)
 		}
 		if ok {
 			out[w.key] = v
@@ -382,7 +390,7 @@ func (f *workflowFields) drawLabel(i int, w *workflowField, focused bool, width 
 	if f.flag == i {
 		color = theme.StateDangerText
 	}
-	label := widget.Cut(w.key, max(1, width-2))
+	label := widget.Cut(w.label, max(1, width-2))
 	line := fg(color, mark) + lipgloss.NewStyle().Bold(focused).Foreground(palette.Color(color)).Render(label)
 	switch {
 	case f.flag == i:
@@ -402,7 +410,7 @@ func (f *workflowFields) drawValue(w *workflowField, focused bool, width int) st
 	if focused {
 		border = theme.BorderFocus
 	}
-	if w.typed() {
+	if w.typed() && w.usable() {
 		inner := max(1, width-2)
 		if width < 3 {
 			w.in.SetWidth(inner)
@@ -462,6 +470,7 @@ func (f *workflowFields) click(x, y int) {
 	if f.width >= 5 && x < 2 {
 		dir = -1
 	}
-	w.step(dir)
-	f.touch(r.field)
+	if w.step(dir) {
+		f.touch(r.field)
+	}
 }

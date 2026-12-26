@@ -254,6 +254,7 @@ func TestUnsupportedDeclarationsAreNeverSent(t *testing.T) {
 		"dupes":       {Type: "choice", Description: "d", Choices: []string{"a", "a"}, Optional: true},
 		"text choice": {Type: "text", Description: "d", Choices: []string{"a", "b"}, Optional: true},
 		"bool dflt":   {Type: "boolean", Description: "d", Default: "true", Optional: true},
+		"url choice":  {Type: "url", Description: "d", Default: "https://example.org", Optional: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newWorkflowFields(map[string]protocol.PluginInput{"x": spec})
@@ -262,10 +263,40 @@ func TestUnsupportedDeclarationsAreNeverSent(t *testing.T) {
 			if _, err := f.values(); err == nil {
 				t.Fatal("sent an input this form can't show")
 			}
-			if out := plain(shape(t, f, 40, 5)); strings.Contains(out, "\x1b") {
-				t.Fatal(out)
+			out := shape(t, f, 40, 5)
+			if strings.Contains(plain(out), "\x1b") || !strings.Contains(plain(out), "Unsupported input") && spec.Type != "text" && spec.Type != "url" {
+				t.Fatal(plain(out))
+			}
+			if f.fields[0].typed() && f.fields[0].in.Focused() {
+				t.Fatal("an unsupported input took the cursor")
 			}
 		})
+	}
+}
+
+func TestPlainKeysOnly(t *testing.T) {
+	raw := "bad\x1b]0;owned\x07\nkey"
+	f := newWorkflowFields(map[string]protocol.PluginInput{raw: {Type: "text", Description: "d", Optional: true}})
+	_, err := f.values()
+	out := strings.Join(shape(t, f, 40, 5), "\n")
+	if err == nil || strings.ContainsAny(err.Error()+out, "\x07\r") || strings.Contains(err.Error(), "owned") ||
+		strings.Contains(ansi.Strip(out), "owned") || strings.Contains(ansi.Strip(out), "\n\n\n") {
+		t.Fatalf("raw key reached output: %q / %q", err, out)
+	}
+}
+
+func TestUnsupportedFieldKeepsMark(t *testing.T) {
+	f := newWorkflowFields(map[string]protocol.PluginInput{
+		"a": {Type: "choice", Description: "d", Choices: []string{"x"}},
+		"b": {Type: "text", Description: "d"},
+	})
+	if _, err := f.values(); err == nil || f.flag != 0 {
+		t.Fatalf("flag %d err %v", f.flag, err)
+	}
+	press(f, tea.KeyRight)
+	f.click(5, 2)
+	if f.flag != 0 {
+		t.Fatal("a key that changed nothing cleared the mark")
 	}
 }
 
