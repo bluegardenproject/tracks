@@ -60,21 +60,74 @@ func (r *Registry) InterruptRuns() error {
 	return err
 }
 
-func (r *Registry) SaveRun(run protocol.Run, create bool) error {
-	report, state := run.Report, run.State
-	run.Report, run.State = "", ""
-	data, err := json.Marshal(run)
+func summary(run protocol.Run) ([]byte, error) {
+	run.Report, run.State, run.Evidence, run.Results = "", "", nil, nil
+	return json.Marshal(run)
+}
+
+func (r *Registry) CreateRun(run protocol.Run, grant string) error {
+	data, err := summary(run)
 	if err != nil {
 		return err
 	}
-	if create {
-		_, err = r.db.Exec(`INSERT INTO workflow_runs(id,station_id,state,summary,report) VALUES (?,?,?,?,?)`,
-			run.ID, run.StationID, state, data, report)
+	tx, err := r.db.Begin()
+	if err != nil {
 		return err
 	}
-	res, err := r.db.Exec(`UPDATE workflow_runs SET state=?,summary=?,report=? WHERE id=? AND state='running'`,
-		state, data, report, run.ID)
-	return changed(res, err, "workflow run is no longer active")
+	defer tx.Rollback()
+	if _, err = tx.Exec(`INSERT INTO workflow_runs(id,station_id,state,summary,report) VALUES (?,?,?,?,?)`,
+		run.ID, run.StationID, run.State, data, run.Report); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`INSERT INTO workflow_evidence(run_id,approval,findings) VALUES(?,?,?)`, run.ID, grant, []byte("{}")); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *Registry) UpdateRun(run protocol.Run, from string) error {
+	data, err := summary(run)
+	if err != nil {
+		return err
+	}
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE workflow_runs SET state=?,summary=?,report=? WHERE id=? AND state=?`,
+		run.State, data, run.Report, run.ID, from)
+	if err := changed(res, err, "workflow run is no longer active"); err != nil {
+		return err
+	}
+	if run.Evidence != nil {
+		findings, err := json.Marshal(run.Evidence)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(`UPDATE workflow_evidence SET findings=? WHERE run_id=?`, findings, run.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Recovery and grant deletion can terminate a run without a live executor.
+func restore(run *protocol.Run, state string) {
+	run.State = state
+	if state != "interrupted" && state != "cancelled" {
+		return
+	}
+	for i := range run.Progress {
+		s := &run.Progress[i]
+		switch s.State {
+		case "running", "pending", "waiting", "retrying":
+			s.State = state
+			if n := len(s.Attempts); n > 0 && (s.Attempts[n-1].State == "running" || s.Attempts[n-1].State == "waiting") {
+				s.Attempts[n-1].State = state
+			}
+		}
+	}
 }
 
 func (r *Registry) Runs() ([]protocol.Run, error) {
@@ -94,7 +147,7 @@ func (r *Registry) Runs() ([]protocol.Run, error) {
 		if err := json.Unmarshal(data, &run); err != nil {
 			return nil, err
 		}
-		run.State = state
+		restore(&run, state)
 		runs = append(runs, run)
 	}
 	return runs, rows.Err()
@@ -102,8 +155,9 @@ func (r *Registry) Runs() ([]protocol.Run, error) {
 
 func (r *Registry) Run(id string) (*protocol.Run, error) {
 	var state, report string
-	var data []byte
-	err := r.db.QueryRow(`SELECT state,summary,report FROM workflow_runs WHERE id=?`, id).Scan(&state, &data, &report)
+	var data, findings []byte
+	err := r.db.QueryRow(`SELECT state,summary,report,findings FROM workflow_runs
+		LEFT JOIN workflow_evidence ON id=run_id WHERE id=?`, id).Scan(&state, &data, &report, &findings)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errors.New("workflow run no longer available")
 	}
@@ -114,11 +168,29 @@ func (r *Registry) Run(id string) (*protocol.Run, error) {
 	if err := json.Unmarshal(data, &run); err != nil {
 		return nil, err
 	}
-	run.State, run.Report = state, report
+	restore(&run, state)
+	run.Report = report
+	if len(findings) > 0 {
+		if err := json.Unmarshal(findings, &run.Evidence); err != nil {
+			return nil, err
+		}
+	}
+	if state == "completed" {
+		run.Results = map[string]string{}
+		for _, s := range run.Progress {
+			for _, key := range s.Outputs {
+				if s.State == "approved" {
+					run.Results[key] = "true"
+				} else {
+					run.Results[key] = run.Evidence[s.ID]
+				}
+			}
+		}
+	}
 	return &run, nil
 }
 
 func (r *Registry) ForgetRun(id string) error {
-	res, err := r.db.Exec(`DELETE FROM workflow_runs WHERE id=? AND state<>'running'`, id)
+	res, err := r.db.Exec(`DELETE FROM workflow_runs WHERE id=? AND state NOT IN ('running','waiting')`, id)
 	return changed(res, err, "only a finished run can be removed")
 }

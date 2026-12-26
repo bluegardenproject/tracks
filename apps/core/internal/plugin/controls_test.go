@@ -116,21 +116,14 @@ func TestControlsAbsentStaysCompatible(t *testing.T) {
 	if strings.Contains(string(data), `"when"`) || strings.Contains(string(data), `"retries"`) {
 		t.Fatalf("absent controls appear in JSON: %s", data)
 	}
-	dirs, err := filepath.Glob("../../../../docs/v4/examples/*/plugin.yaml")
-	if err != nil || len(dirs) == 0 {
-		t.Fatalf("examples: %v %v", dirs, err)
-	}
 	sources := map[string]Source{}
-	for _, path := range dirs {
+	for _, name := range []string{"github", "tracks-engineering"} {
+		path := filepath.Join("../../../../docs/v4/examples", name, "plugin.yaml")
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m, err := parse(data)
-		if err != nil {
-			t.Fatalf("%s: %v", path, err)
-		}
-		sources[m.Name] = Source{Data: data}
+		sources[name] = Source{Data: data}
 	}
 	all, err := Snapshots(sources, "")
 	if err != nil {
@@ -211,6 +204,9 @@ func TestControlsRetriesOnOtherKinds(t *testing.T) {
 		}
 		if err == nil || !strings.Contains(err.Error(), "only allowed on capability") {
 			t.Fatalf("%s: %v", kind, err)
+		}
+		if _, err := together(t, strings.Replace(text, "        retries: 1\n", "", 1)); err != nil {
+			t.Fatalf("conditional %s without retries: %v", kind, err)
 		}
 	}
 }

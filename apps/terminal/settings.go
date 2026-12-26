@@ -23,6 +23,7 @@ type settingsPage struct {
 	previous   *protocol.Plugin
 	actions    []protocol.WorkflowAction
 	launch     *protocol.WorkflowAction
+	fields     *workflowFields
 }
 
 type settingEditor struct {
@@ -215,7 +216,12 @@ func (m *model) submitSetting() {
 	req := e.req
 	switch req.Op {
 	case "start_workflow":
-		req.Inputs = map[string]string{m.settings.launch.Input: strings.TrimSpace(e.input.Value())}
+		values, err := m.settings.fields.values()
+		if err != nil {
+			m.notice = err.Error()
+			return
+		}
+		req.Inputs = values
 	case "grant_workflow":
 		req.CredentialRef = strings.TrimSpace(e.input.Value())
 		if !strings.HasPrefix(req.CredentialRef, "op://") {
@@ -249,6 +255,9 @@ func (m *model) editSetting(msg tea.Msg) tea.Cmd {
 			m.submitSetting()
 			return nil
 		}
+	}
+	if m.settings.fields != nil {
+		return m.settings.fields.update(msg)
 	}
 	var cmd tea.Cmd
 	e.input, cmd = widget.UpdateInput(e.input, msg)
@@ -315,11 +324,15 @@ func (m *model) drawSettings(p *page) {
 			label = "Run"
 		}
 		title, hint = e.title, "Enter "+label+" · Esc Cancel"
-		e.input.SetWidth(w - 7)
-		body = []string{"", widget.Input(palette, e.input, w-6, theme.BorderFocus)}
 		if a := page.launch; a != nil {
-			body[0] = widget.Cut(a.Label, w-4)
-			body = append(body, widget.Cut(a.Access, w-4), widget.Cut(a.ID+" · "+a.Provider+" · "+agentLabel(st.Agent), w-4))
+			hint = "Tab Next · ←→ Choose · Enter Run · Esc Cancel"
+			body = page.fields.view(w-4, page.fieldHeight(h))
+			if h >= 8 {
+				body = append(body, widget.Cut(a.Access, w-4), widget.Cut(a.ID+" · "+a.Provider+" · "+agentLabel(st.Agent), w-4))
+			}
+		} else {
+			e.input.SetWidth(w - 7)
+			body = []string{"", widget.Input(palette, e.input, w-6, theme.BorderFocus)}
 		}
 		p.lines[h+2] = " " + p.button(1, h+2, "Cancel", "cancel", widget.ButtonDefault) + "  " + p.button(11, h+2, label, "save", widget.ButtonAccent)
 	} else {
@@ -364,4 +377,11 @@ func (m *model) drawSettings(p *page) {
 	if page.launch != nil {
 		p.lines[h+3] = fg(theme.FooterMuted, widget.Cut(" Workflow · "+st.Name, w))
 	}
+}
+
+func (page *settingsPage) fieldHeight(h int) int {
+	if h < 8 {
+		return h - 2
+	}
+	return h - 4
 }

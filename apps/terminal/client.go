@@ -134,7 +134,7 @@ func (m *model) receive(r result, now time.Time) {
 		return
 	}
 	switch r.req.Op {
-	case "start", "stop", "create_track", "end_track", "start_workflow", "cancel_run", "forget_run":
+	case "start", "stop", "create_track", "end_track", "start_workflow", "cancel_run", "forget_run", "decide_run":
 		m.changing = false
 		m.listAt = time.Time{}
 	case "inspect_plugin", "inspect_git_plugin":
@@ -211,6 +211,10 @@ func (m *model) receive(r result, now time.Time) {
 		m.tracks = slices.Contains(r.Capabilities, "create_track") && slices.Contains(r.Capabilities, "end_track")
 		m.plugins = supportsPlugins(r.Capabilities)
 		m.workflows = supportsWorkflows(r.Capabilities)
+		m.decisions = slices.Contains(r.Capabilities, "decide_run")
+		if m.run != nil && m.workflows {
+			m.pending = append(m.pending, protocol.Request{Op: "get_run", ID: m.run.ID})
+		}
 		m.gitPlugins = slices.Contains(r.Capabilities, "inspect_git_plugin") && slices.Contains(r.Capabilities, "install_git_plugin") && slices.Contains(r.Capabilities, "update_git_plugin")
 		m.listAt, m.frameAt = time.Time{}, time.Time{}
 		m.resize = true
@@ -228,7 +232,10 @@ func (m *model) receive(r result, now time.Time) {
 			m.settings = nil
 		} else if m.settings != nil && m.settings.launch != nil {
 			st, ok := m.config.Station(m.settings.stationID)
-			if !ok || !slices.Contains(st.Actions, *m.settings.launch) || st.Agent.Engine != m.settings.launch.Engine {
+			launch := m.settings.launch
+			if !ok || !slices.ContainsFunc(st.Actions, func(a protocol.WorkflowAction) bool {
+				return a.ID == launch.ID && a.Digest == launch.Digest && a.Grant == launch.Grant
+			}) || st.Agent.Engine != launch.Engine {
 				m.settings = nil
 				m.notice = "Workflow access changed. Open Quick Access again."
 			}
@@ -251,6 +258,9 @@ func (m *model) receive(r result, now time.Time) {
 	case "start_workflow":
 		m.open("")
 		m.run, m.selected = r.Run, r.Run.ID
+	case "decide_run":
+		m.runStep, m.scroll = "", 0
+		m.pending = append(m.pending, protocol.Request{Op: "get_run", ID: r.req.ID})
 	case "get_run":
 		if m.run != nil && m.run.ID == r.req.ID {
 			m.run = r.Run

@@ -175,7 +175,15 @@ the [step view](UI.md#workflow-steps). On restart, reconcile live sessions
 and uncertain external effects before scheduling more work. Don't repeat
 a push, PR or comment just because its acknowledgement was lost.
 
-## Proposed primitives and open questions
+## Static preview and open questions
+
+The [review board](MANIFEST.md#compose-a-review-board) exercises nested
+calls, parallel branches, a boolean condition, transient read retries and
+final human gates. The manifest fixes the graph before launch. A step's
+path identifies the invocation; attempts belong to that path. Core records
+evidence against the fetched head and the configured agent. Waiting releases
+the executor; answering a gate neither invokes the model again nor starts
+another step. This doesn't yet implement the adaptive scenarios above.
 
 Start by testing whether sequence, parallel branches with dependencies,
 conditions, bounded repetition, delegation, gates and calling another

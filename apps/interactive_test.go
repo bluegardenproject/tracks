@@ -85,9 +85,13 @@ while read -r line; do echo "Reply from $$: $line"; done
 	write(t, home+"/bin/gh", `#!/bin/sh
 set -eu
 test "$1" = pr
-test "$3" = https://github.com/example/repo/pull/7
+case "$3" in
+  https://github.com/example/repo/pull/7) sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+  https://github.com/example/repo/pull/8) sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+  *) exit 1 ;;
+esac
 case "$2" in
-  view) echo '{"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","changedFiles":1,"url":"https://github.com/example/repo/pull/7"}' ;;
+  view) printf '{"headRefOid":"%s","changedFiles":1,"url":"%s"}' "$sha" "$3" ;;
   diff) printf 'diff --git a/source b/source\n--- a/source\n+++ b/source\n@@ -1 +1 @@\n-old\n+fixture-change\n' ;;
   *) exit 1 ;;
 esac
@@ -305,11 +309,29 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 	if cursor.Engine != "cursor" {
 		t.Fatal("wrong engine")
 	}
+	dir, err := filepath.Abs("../docs/v4/examples/review-board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := call(protocol.Request{Op: "inspect_plugin", Dir: dir})
+	if board.Error != "" || board.Plugin == nil {
+		t.Fatalf("review board: %+v", board)
+	}
+	for _, req := range []protocol.Request{
+		{Op: "install_plugin", Dir: dir, Digest: board.Plugin.Digest},
+		{Op: "enable_plugin", StationID: st.ID, Name: "review-board", Digest: board.Plugin.Digest},
+		{Op: "grant_workflow", StationID: st.ID, Name: "review-board/pair", Digest: board.Plugin.Digest},
+	} {
+		if r := call(req); r.Error != "" {
+			t.Fatalf("%s: %s", req.Op, r.Error)
+		}
+	}
 	end()
 	wait("No sessions yet")
 	if strings.Contains(git(t, repo, "branch", "--list"), cursor.Branch) {
 		t.Fatal("left unmodified branch")
 	}
+	exerciseBoard(t, home, send, wait, restart)
 	write(t, home+"/bin/claude", "#!/missing/interpreter\n")
 	for _, engine := range []string{"claude", "unknown"} {
 		r := call(protocol.Request{Op: "create_track", Engine: engine, Dir: repo})
@@ -322,4 +344,41 @@ func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), w
 		strings.Count(git(t, repo, "branch", "--list"), "tracks-preview/") != 1 {
 		t.Fatal("failed start left resources")
 	}
+}
+
+func exerciseBoard(t *testing.T, home string, send func(string), wait func(string) string, restart func()) {
+	t.Helper()
+	send("/two\r")
+	wait("Review two pull requests · Ledger")
+	wait("Second pull request URL")
+	send("\x1b[200~https://github.com/example/repo/pull/7\x1b[201~\t")
+	send("\x1b[200~https://github.com/example/repo/pull/8\x1b[201~\r")
+	wait("Review the evidence")
+	wait("Fixture finding in source")
+	send("\x1b[<0;29;37M\x1b[<0;29;37m")
+	wait("Inspect evidence before deciding")
+	send("\r")
+	wait("Review evidence · left/inspect")
+	send("d")
+	wait("Review aaaaaaaaaa · accept-left")
+	send("\x1b[B\r")
+	wait("approved · accept-left")
+	send("\x1b")
+	wait("Ledger · 0 sessions · 1 run")
+	restart()
+	wait("Ledger · 0 sessions · 1 run")
+	send("\r")
+	wait("approved · accept-left")
+	wait("Fixture finding in source")
+	send("d\r")
+	wait("Review evidence · right/inspect")
+	send("d")
+	wait("Review bbbbbbbbbb · accept-right")
+	send("\x1b[B\r")
+	wait("Review two pull requests · completed")
+	if read(t, home+"/reviews") != "reviewed\nreviewed\nreviewed" {
+		t.Fatal("missing or repeated review")
+	}
+	send("x\x1b[B\r")
+	wait("No sessions yet")
 }

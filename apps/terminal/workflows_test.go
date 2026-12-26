@@ -57,6 +57,31 @@ func TestWorkflowForm(t *testing.T) {
 	}
 }
 
+func TestWorkflowFormMouseAfterResize(t *testing.T) {
+	m := withStations()
+	m.workflows = true
+	st := &m.config.Stations[1]
+	st.Agent.Engine = "claude"
+	st.Actions = []protocol.WorkflowAction{{
+		ID: "review-board/second-opinion", Engine: "claude", Grant: "grant", Inputs: map[string]protocol.PluginInput{
+			"pr": {Type: "url", Description: "Pull request"}, "twice": {Type: "boolean", Description: "Second opinion"},
+		},
+	}}
+	m.act(action{"workflow", "grant"})
+	m.Update(tea.PasteMsg{Content: "https://github.com/example/repo/pull/1"})
+	m.Update(tea.WindowSizeMsg{Width: 36, Height: 10})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if !strings.Contains(ansi.Strip(m.View().Content), "Second opinion") {
+		t.Fatal("wheel did not reveal the next field")
+	}
+	m.Update(tea.WindowSizeMsg{Width: 90, Height: 28})
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 2, Y: 7})
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 12, Y: 26})
+	if len(m.pending) != 1 || m.pending[0].Inputs["twice"] != "true" || m.pending[0].Inputs["pr"] != "https://github.com/example/repo/pull/1" {
+		t.Fatalf("mouse launch after resize: %+v", m.pending)
+	}
+}
+
 func TestRunNavigation(t *testing.T) {
 	m := withStations()
 	r := protocol.Run{ID: "one", StationID: "a", Title: "Inspect PR", State: "running", Steps: []string{"Fetch", "Inspect"}, Current: 1}
@@ -96,5 +121,67 @@ func TestRunNavigation(t *testing.T) {
 	m.key(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.run != nil || m.selected != r.ID || m.stationID != "a" {
 		t.Fatal("lost selection on return")
+	}
+}
+
+func TestDecisionRequiresEvidenceAndExplicitChoice(t *testing.T) {
+	m := withStations()
+	m.open("")
+	m.decisions = true
+	r := protocol.Run{ID: "run", State: "waiting", StationID: "a", Progress: []protocol.RunStep{
+		{ID: "review", State: "done", Revision: "1234567890"},
+		{ID: "accept", State: "waiting", Revision: "1234567890", Source: "review"},
+	}}
+	m.run = &r
+	m.act(action{"step", "accept"})
+	m.act(action{name: "decision"})
+	if m.menu != nil || len(m.pending) != 0 {
+		t.Fatal("offered a decision before receiving evidence")
+	}
+	r.Evidence = map[string]string{"review": "Inspect this report"}
+	m.width, m.height = 36, 10
+	m.scrollRun(100)
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Inspect this report") || lipgloss.Width(view) > m.width {
+		t.Fatalf("unreadable gate: %s", view)
+	}
+	m.act(action{name: "decision"})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.menu != nil || len(m.pending) != 0 {
+		t.Fatal("default choice submitted a decision")
+	}
+	m.act(action{name: "decision"})
+	m.key(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if len(m.pending) != 1 {
+		t.Fatalf("expected one decision: %v", m.pending)
+	}
+	q := m.pending[0]
+	if q.Op != "decide_run" || q.ID != r.ID || q.Step != "accept" || q.Revision != "1234567890" || q.Decision != "approve" {
+		t.Fatalf("wrong decision: %+v", q)
+	}
+	m.receive(result{req: q, err: errors.New("lost reply")}, time.Now())
+	m.receive(result{req: protocol.Request{Op: "hello"}, Reply: protocol.Reply{Capabilities: []string{
+		"grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run", "decide_run",
+	}}}, time.Now())
+	if len(m.pending) != 1 || m.pending[0].Op != "get_run" || m.pending[0].ID != r.ID {
+		t.Fatalf("expected a refresh, not a replay: %+v", m.pending)
+	}
+}
+
+func TestProgressDoesNotDismissCancellation(t *testing.T) {
+	m := withStations()
+	m.open("")
+	m.run = &protocol.Run{ID: "run", State: "running", StationID: "a"}
+	m.act(action{name: "manage-run"})
+	next := *m.run
+	next.Progress = []protocol.RunStep{{ID: "read", State: "retrying"}}
+	m.syncRuns([]protocol.Run{next})
+	if m.menu == nil || len(m.pending) != 1 || m.pending[0].Op != "get_run" {
+		t.Fatal("lost cancel dialog or missed running step change")
+	}
+	next.State = "completed"
+	m.syncRuns([]protocol.Run{next})
+	if m.menu != nil {
+		t.Fatal("kept a stale cancel dialog")
 	}
 }

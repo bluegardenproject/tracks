@@ -6,6 +6,7 @@ repository root with [the preview built](README.md#build-the-previews):
 ```sh
 "$preview/tracks-core-v4" plugin check docs/v4/examples/github
 "$preview/tracks-core-v4" plugin check docs/v4/examples/github docs/v4/examples/tracks-engineering
+"$preview/tracks-core-v4" plugin check docs/v4/examples/github docs/v4/examples/review-board
 ```
 
 The [GitHub example](examples/github/plugin.yaml) describes **Review Pull
@@ -88,9 +89,10 @@ cancels active work; it can't retract data already sent. Enabling again
 doesn't restore approval. Changing away from Claude hides the action;
 returning to Claude restores it if still approved.
 
-Core runs up to four workflows at once. A run executes its steps serially
-without retries. Closing Terminal doesn't stop Core. Restarting Core marks
-unfinished runs interrupted; it never resubmits them. The local database
+Core runs up to four workflows at once, with two operations at a time per
+run. Closing Terminal doesn't stop Core. Restarting Core marks running
+work interrupted; it never resubmits it. Runs waiting for human decisions
+stay available, including any answers already given. The local database
 retains the PR URL, workflow identity and digest, configured agent, step
 progress, observed revision and final report until removal. The raw diff
 isn't saved as a workflow artifact, but findings may quote it. Treat reports
@@ -99,13 +101,47 @@ necessarily the current PR. The provider checks the head before and after
 fetching and rejects empty, malformed or oversized diffs (256 KiB limit).
 Findings are limited to 64 KiB. A completed review isn't a passing gate.
 
-Only actions with the supported `github/read-pr` → `github/reviewer`
-contracts, one required URL and a `findings` result are executable. The
-manifest supplies the title, field and step wiring. Core supplies the
-trusted implementations, never a command from a manifest. Other workflows
-and providers remain discovery-only, including the paired review example.
-The planner can resolve nested and repeated calls, but there are no
-parallel execution, retry loops or dynamic assignments yet.
+## Compose a review board
+
+Install and enable [Review Board](examples/review-board/plugin.yaml) after
+`github` in the same Station. Open it in Settings to see the expanded
+steps, dependencies and access before approving an action. Approval of
+`review-board/pair` covers its nested calls, not the standalone `github/review`
+action or any other Station. The two actions in this example are independent:
+
+- **Review two pull requests** calls `github/review` twice. In Quick Access
+  choose the action and enter two PR URLs (Tab moves between fields).
+  Each review can start as soon as its own read finishes. `left/inspect`
+  and `right/inspect` have separate evidence even if given the same PR.
+  When both branches finish, open **Decide** (`d`), select a report, check
+  its URL, full revision and findings, then **Decide** again. Accept each
+  report separately or reject one to stop the run. This records a local
+  decision on that snapshot, **not** a GitHub approval or merge.
+- **Review with optional second opinion** fetches once and uses a required
+  boolean to choose whether another reviewer sees the same diff. Select
+  with the arrow keys or click. A transient read failure can retry once.
+  Open **Steps** (Enter) to inspect attempts, skipped steps and reports.
+
+To author a variant, give the plugin and action new names, update local
+`uses` references, keep `requires` pinned and run the offline check above
+with your directory. Use `exposure: action` for the entry point. Core
+expands nested workflows and checks **every** operation before offering
+approval. Unsupported actions remain visible with a reason in Settings.
+
+| Trusted operation | Accepted input | Output |
+|---|---|---|
+| `github/read-pr` · capability · `github.pull-requests.read` | `url` from a URL field | `change` (text, in memory) |
+| `github/reviewer` · specialist · `agent.invoke` | `change` from a read | `findings` (text) |
+| Gate with `human.approve` | `report` from a reviewer's findings | `passed` (boolean) |
+
+These signatures are exact. Core supplies the implementations, never a
+command from a manifest. Human gates must be final: nothing can depend on
+them except workflow outputs. Export findings or gate results, once per
+source, never the raw diff. A run allows up to 32 operations including
+at least one unconditional review and at most eight reviews total, with
+at most eight workflows on the call stack. A failure
+stops scheduling and cancels in-flight siblings. An internal workflow
+such as `tracks-engineering/verify-pair` isn't a Quick Access action.
 
 ## Git installation and updates
 
@@ -176,8 +212,9 @@ output contracts, step dependencies, descriptions and requested access.
 Omitting `station_id` selects Default. This is the trusted local Core
 API, not an authorization boundary between callers or Stations.
 
-`inspect_plugin` by name returns supported `actions` separately from
-declarations. After enablement, use the following optional operations:
+`inspect_plugin` by name returns candidate `actions` separately from
+declarations, including `inputs`, `preview` and any blocking `problem`.
+After enablement, use the following optional operations:
 
 ```sh
 call '{"version":1,"op":"grant_workflow","station_id":"default","name":"github/review","digest":"DIGEST"}'
@@ -188,8 +225,19 @@ call '{"version":1,"op":"get_run","id":"RUN_ID"}'
 
 An optional `credential_ref` on `grant_workflow` selects 1Password.
 Use the approval ID from `settings.stations[].actions[].grant` in `list`.
-`start_workflow` returns a `run`; `list` includes run summaries without
-reports. `cancel_run` and `forget_run` take the same `id` as `get_run`.
+Pass form values as strings, including `"true"` or `"false"` for booleans.
+`start_workflow` returns a `run`; `list` includes summaries with per-step
+`progress` and `attempts`. Use `get_run` for reports, `evidence` by step
+path and the named `results` of a completed run. For a `waiting` run,
+read the waiting step's `revision` and its `source` evidence before sending:
+
+```sh
+call '{"version":1,"op":"decide_run","id":"RUN_ID","step":"accept-left","revision":"FULL_SHA","decision":"approve"}'
+```
+
+Use `reject` to stop instead. Core rejects stale and repeated answers.
+`cancel_run` and `forget_run` take the same `id` as `get_run`; only
+finished runs can be removed.
 `revoke_workflow` takes `station_id`, `name` and `grant`. Never replay
 an uncertain launch: inspect `list` first.
 
@@ -221,8 +269,8 @@ contributions:
   digits or hyphens, at most 63 characters. This applies to package,
   contribution, step, input, output and choice names. References use
   `plugin-name/contribution-name` even within a plugin.
-- Use one regular YAML file up to 128 KiB. Use single-line strings and
-  booleans, lists and mappings. No anchors, aliases, merges, explicit
+- Use one regular YAML file up to 128 KiB. Use single-line strings,
+  booleans, retry counts, lists and mappings. No anchors, aliases, merges, explicit
   tags, nulls, duplicate keys or unknown fields. Keep secrets out of
   manifests; declarations and diagnostics are visible to the caller.
 
@@ -300,5 +348,15 @@ Reading a step's output creates a prerequisite. Use `needs: [step-id]`
 for extra ordering without data flow. List order does not serialize
 independent steps. Core checks all steps, including ones not referenced
 by an output, and rejects dependency cycles and recursive workflow calls.
-Bounded loops, additional execution adapters, retries, evidence and Station policy
-are later [runtime](WORKFLOWS.md) concerns.
+Depending on a nested call waits for the whole call. Two optional step
+fields are available:
+
+- `when: inputs.twice` checks a required boolean on the containing workflow.
+  Only a leaf other than a gate can be skipped. No other step or output may
+  depend on it, including through a parent workflow at runtime.
+- `retries: 1` requests extra attempts on a capability (unquoted `0`, `1`
+  or `2`, default `0`). Core retries only transient GitHub reads (timeouts
+  or HTTP 502–504), never model calls, decisions or authentication failures.
+
+General loops, additional adapters and dynamic assignments remain
+[design work](WORKFLOWS.md).

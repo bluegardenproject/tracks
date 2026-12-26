@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -28,12 +29,14 @@ func (m *model) workflowForm(grant string) {
 		if !m.online || !m.workflows || a.Grant != grant || st.Agent.Engine != a.Engine {
 			continue
 		}
-		in := widget.NewInput(2048, a.Label)
-		in.Focus()
+		inputs := a.Inputs
+		if len(inputs) == 0 && a.Input != "" {
+			inputs = map[string]protocol.PluginInput{a.Input: {Type: "url", Description: a.Label}}
+		}
 		m.drag = false
-		m.settings = &settingsPage{stationID: st.ID, launch: &a, editor: &settingEditor{
-			title: a.Title + " · " + st.Name, input: in,
-			req: protocol.Request{Op: "start_workflow", Name: a.ID, Grant: grant, StationID: st.ID, Digest: a.Digest},
+		m.settings = &settingsPage{stationID: st.ID, launch: &a, fields: newWorkflowFields(inputs), editor: &settingEditor{
+			title: a.Title + " · " + st.Name,
+			req:   protocol.Request{Op: "start_workflow", Name: a.ID, Grant: grant, StationID: st.ID, Digest: a.Digest},
 		}}
 		return
 	}
@@ -82,10 +85,11 @@ func (m *model) syncRuns(runs []protocol.Run) {
 	}
 	for _, r := range runs {
 		if r.ID == m.run.ID {
-			if m.run.State == "running" {
+			if m.run.State != r.State || !reflect.DeepEqual(m.run.Progress, r.Progress) {
+				if m.run.State != r.State || r.State == "waiting" {
+					m.menu = nil
+				}
 				m.run = &r
-			}
-			if r.State != "running" && m.run.Report == "" && (r.State == "completed" || r.State == "failed") {
 				m.pending = append(m.pending, protocol.Request{Op: "get_run", ID: r.ID})
 			}
 			return
@@ -107,10 +111,16 @@ func (m *model) runAction(a action) {
 			}
 		}
 	case "back-run":
+		if m.runStep != "" {
+			m.runStep, m.scroll = "", 0
+			return
+		}
 		m.open("")
+	case "decision", "show-step", "step", "approve", "reject":
+		m.stepAction(a)
 	case "manage-run":
 		title, label, op := "Remove this run?", "Remove local report", "forget_run"
-		if m.run.State == "running" {
+		if m.run.State == "running" || m.run.State == "waiting" {
 			title, label, op = "Stop this run?", "Cancel workflow", "cancel_run"
 		}
 		m.menu = &menu{Picker: widget.NewPicker(title, nil, -1)}
@@ -126,6 +136,10 @@ func (m *model) runLines() []string {
 	st, _ := m.config.Station(r.StationID)
 	lines := []string{st.Name + " · " + r.Workflow + " · " + time.Unix(r.Started, 0).Format("02 Jan 15:04"),
 		r.Subject, agentLabel(r.Agent)}
+	if len(r.Progress) > 0 {
+		lines = m.progressLines(lines)
+		return strings.Split(ansi.Hardwrap(strings.ReplaceAll(termtext.Multiline(strings.Join(lines, "\n")), "\t", "    "), m.width-4, true), "\n")
+	}
 	if r.Revision != "" {
 		lines = append(lines, "Revision "+r.Revision)
 	}
@@ -156,16 +170,28 @@ func (m *model) drawRun(p *page) {
 	title := m.run.Title + " · " + m.run.State
 	copy(p.lines, widget.BorderTitledFrame(palette, title, lines[start:min(len(lines), start+h-2)], m.width, h, theme.BorderDefault))
 	hint := "↑↓ Scroll · Esc Back · x Manage"
+	if len(m.run.Progress) > 0 {
+		hint = "Enter Steps · ↑↓ Scroll · Esc Back · x Manage"
+		if m.run.State == "waiting" && m.decisions {
+			hint = "d Decide · " + hint
+		}
+	}
 	if !m.online {
 		hint = "Reconnecting…"
 	} else if m.notice != "" {
 		hint = m.notice
 	}
 	label := "Remove…"
-	if m.run.State == "running" {
+	if m.run.State == "running" || m.run.State == "waiting" {
 		label = "Cancel…"
 	}
 	p.lines[h+1] = fg(theme.TextAccentAttention, widget.Cut(termtext.SingleLine(hint), m.width))
 	p.lines[h+2] = " " + p.button(1, h+2, "Back", "back-run", widget.ButtonDefault) + "  " + p.button(9, h+2, label, "manage-run", widget.ButtonDanger)
+	if len(m.run.Progress) > 0 {
+		p.lines[h+2] += " " + p.button(19, h+2, "Steps", "show-step", widget.ButtonDefault)
+		if m.run.State == "waiting" && m.decisions {
+			p.lines[h+2] += " " + p.button(27, h+2, "Decide", "decision", widget.ButtonAccent)
+		}
+	}
 	p.lines[h+3] = fg(theme.FooterMuted, widget.Cut(" Workflow · "+m.run.ID, m.width))
 }

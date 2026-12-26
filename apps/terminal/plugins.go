@@ -88,15 +88,22 @@ func (m *model) pluginRows(rows *menu, st protocol.Station) {
 		rows.add("Disable in "+st.Name, "", "disable_plugin", "")
 		if m.workflows {
 			for _, a := range m.settings.actions {
-				info(a.ID + " · " + a.Access)
+				if a.Problem != "" {
+					info(a.ID + " · Unavailable: " + a.Problem)
+				} else {
+					info(a.ID + " · " + a.Access)
+				}
 				i := slices.IndexFunc(st.Actions, func(g protocol.WorkflowAction) bool { return g.ID == a.ID })
 				if i >= 0 {
 					rows.add("Revoke "+a.ID+"…", st.Actions[i].Provider, "revoke", st.Actions[i].Grant)
-				} else if st.Agent.Engine == a.Engine {
+				} else if a.Problem == "" && st.Agent.Engine == a.Engine {
 					rows.add("Approve "+a.ID+"…", "", "grant", a.ID)
 				}
 				if st.Agent.Engine != a.Engine {
 					info("Requires Station engine: " + a.Engine)
+				}
+				for _, step := range a.Preview {
+					info("  " + step)
 				}
 			}
 		}

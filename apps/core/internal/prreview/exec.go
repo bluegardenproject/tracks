@@ -51,6 +51,7 @@ const (
 	stderrAuth
 	stderrNotFound
 	stderrTooBig
+	stderrTransient
 )
 
 // classify reduces a child's stderr to a fixed vocabulary so that its text,
@@ -65,6 +66,8 @@ func classify(stderr []byte) stderrClass {
 		return stderrAuth
 	case strings.Contains(s, "could not resolve") || strings.Contains(s, "not found") || strings.Contains(s, "http 404"):
 		return stderrNotFound
+	case strings.Contains(s, "http 502"), strings.Contains(s, "http 503"), strings.Contains(s, "http 504"):
+		return stderrTransient
 	}
 	return stderrUnknown
 }
