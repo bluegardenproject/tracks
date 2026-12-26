@@ -49,4 +49,8 @@ type PluginStep struct {
 	Uses  string            `json:"uses"`
 	With  map[string]string `json:"with,omitempty"`
 	Needs []string          `json:"needs,omitempty"`
+	// When names a required boolean workflow input, as inputs.<key>, that must be true to run an unused leaf.
+	When string `json:"when,omitempty"`
+	// Retries is the number of extra attempts (0 to 2) for a capability step.
+	Retries int `json:"retries,omitempty"`
 }
