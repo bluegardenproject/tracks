@@ -12,6 +12,7 @@ import (
 var (
 	identifier = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	version    = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	condition  = regexp.MustCompile(`^inputs\.[a-z][a-z0-9-]{0,62}$`)
 	permission = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
 )
 

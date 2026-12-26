@@ -67,7 +67,7 @@ func resolve(plugins Catalogue) error {
 		for i := range m.Contributions {
 			c := &m.Contributions[i]
 			if c.Kind == "workflow" {
-				if err := bind(m, c, entries); err != nil {
+				if err := bind(m, i, entries); err != nil {
 					return fmt.Errorf("%s: %w", c.ID, err)
 				}
 				if c.Exposure == "" {
@@ -102,7 +102,8 @@ func resolve(plugins Catalogue) error {
 	return nil
 }
 
-func bind(m manifest, c *contribution, entries map[string]*contribution) error {
+func bind(m manifest, index int, entries map[string]*contribution) error {
+	c := &m.Contributions[index]
 	targets := map[string]*contribution{}
 	for _, s := range c.Steps {
 		if !identifier.MatchString(s.ID) || s.ID == "inputs" || targets[s.ID] != nil {
@@ -129,10 +130,48 @@ func bind(m manifest, c *contribution, entries map[string]*contribution) error {
 	if _, err := needs.order(); err != nil {
 		return fmt.Errorf("step dependencies: %w", err)
 	}
+	for i, s := range c.Steps {
+		if err := bindControls(s, m.retries[[2]int{index, i}], c, targets); err != nil {
+			return fmt.Errorf("step %s: %w", s.ID, err)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(c.Outputs)) {
 		out := c.Outputs[name]
 		if outputType(targets, out.From) != out.Type {
 			return fmt.Errorf("output %s: expected a %s step output at %q", name, out.Type, out.From)
+		}
+	}
+	return nil
+}
+
+// bindControls checks when and retries once every step's dependencies are known.
+func bindControls(s step, explicitRetries bool, c *contribution, targets map[string]*contribution) error {
+	kind := targets[s.ID].Kind
+	if (s.Retries != 0 || explicitRetries) && kind != "capability" {
+		return fmt.Errorf("retries are only allowed on capability steps, not %s", kind)
+	}
+	if s.When == "" {
+		return nil
+	}
+	_, key, _ := strings.Cut(s.When, ".")
+	in, ok := c.Inputs[key]
+	if !condition.MatchString(s.When) || !ok {
+		return fmt.Errorf("when: unknown workflow input %q", s.When)
+	}
+	if in.Type != "boolean" || bool(in.Optional) {
+		return fmt.Errorf("when: %s must be a required boolean input", s.When)
+	}
+	if kind == "gate" || kind == "workflow" {
+		return fmt.Errorf("when: a %s cannot be conditional", kind)
+	}
+	for _, other := range c.Steps {
+		if slices.Contains(other.Needs, s.ID) {
+			return fmt.Errorf("when: step %s needs this conditional step", other.ID)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.Outputs)) {
+		if id, _, _ := strings.Cut(c.Outputs[name].From, "."); id == s.ID {
+			return fmt.Errorf("when: output %s exports this conditional step", name)
 		}
 	}
 	return nil
