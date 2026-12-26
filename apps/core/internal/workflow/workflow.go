@@ -4,9 +4,13 @@
 // makes: nested workflow calls are inlined, each repeated use gets its own
 // path ID such as "core-review/fetch", and prerequisites (declared, or
 // implied by a binding) decide the order. A step runs once its prerequisites
-// are done and, among those, the one declared first goes first. Plan.Run
-// calls the supplied function for each leaf in that order, one at a time. It
-// performs no I/O, retries or concurrency of its own.
+// are done and, among those, the one declared first goes first. Each leaf
+// lists the leaves it waits for (Step.Needs): a step that needs or reads from
+// a nested workflow waits for every leaf of that workflow, gates included, and
+// every leaf of a nested workflow waits for what the call itself waits for.
+// Plan.Run calls the supplied function for each leaf in plan order, one at a
+// time. Plan.RunParallel calls it for independent leaves concurrently, up to a
+// limit. Neither performs I/O or retries of its own.
 //
 // Only the catalogue passed to Compile is consulted. Values are checked
 // against the declared input and output types, and error messages name
@@ -45,6 +49,13 @@ var (
 	ErrInvalidOutput = errors.New("invalid step output")
 	// ErrGateFailed marks a gate whose passed output is false.
 	ErrGateFailed = errors.New("gate did not pass")
+	// ErrSkip is returned by an invocation to skip an optional operation. Only a leaf that
+	// isn't a gate, that no other leaf waits for and that no workflow output uses may skip.
+	ErrSkip = errors.New("step skipped")
+	// ErrPending is returned by an invocation of a gate that waits for a human decision.
+	// Only a gate that no other leaf waits for may return it. The run finishes the other
+	// work, then returns ErrPending and no outputs.
+	ErrPending = errors.New("gate is waiting for a decision")
 )
 
 var (
@@ -54,9 +65,15 @@ var (
 
 // Step is one leaf invocation: a capability, specialist, step or gate.
 // ID is the path of step IDs from the action, for example "core-review/fetch".
+// Needs lists the IDs of the leaves that must finish first, explicit and implied
+// by bindings, in plan order. Sources maps each bound input to its producer:
+// "inputs.<key>" for an input of the action or "<leaf ID>.<output>" for the
+// output of another leaf. Inputs left to their step's own default are absent.
 type Step struct {
-	ID     string
-	Target protocol.Contribution
+	ID      string
+	Target  protocol.Contribution
+	Needs   []string
+	Sources map[string]string
 }
 
 // Plan lists the leaf invocations in execution order, gates included.
@@ -82,14 +99,18 @@ type value struct {
 	set     bool
 	dynamic bool
 	text    string
+	root    string // the action input this literal came from, if any
 	src     ref
 }
 
 type leaf struct {
-	id     string
-	target protocol.Contribution
-	fixed  map[string]string
-	refs   map[string]ref
+	id      string
+	target  protocol.Contribution
+	fixed   map[string]string
+	refs    map[string]ref
+	roots   map[string]string
+	needs   []int // indexes of earlier leaves
+	sources map[string]string
 }
 
 type program struct {
@@ -123,7 +144,7 @@ func Compile(plugins []protocol.Plugin, id string, inputs map[string]string) (Pl
 		return Plan{}, err
 	}
 	e := &expander{cat: cat}
-	outs, err := e.workflow(root, "", nil, given)
+	outs, err := e.workflow(root, "", nil, given, nil)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -131,9 +152,12 @@ func Compile(plugins []protocol.Plugin, id string, inputs map[string]string) (Pl
 	for name, v := range outs {
 		prog.outputs[name] = v.src
 	}
+	for i := range prog.leaves {
+		prog.leaves[i].sources = prog.sources(i)
+	}
 	plan := Plan{prog: prog}
-	for _, l := range prog.leaves {
-		plan.Steps = append(plan.Steps, Step{ID: l.id, Target: clone(l.target)})
+	for i := range prog.leaves {
+		plan.Steps = append(plan.Steps, prog.step(i))
 	}
 	return plan, nil
 }

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -15,9 +16,10 @@ type expander struct {
 }
 
 // workflow inlines one workflow call. path prefixes the IDs of its leaves and
-// stack holds the workflows being expanded, outermost first. It returns the
-// workflow's outputs as references to leaf outputs.
-func (e *expander) workflow(w entry, path string, stack []string, in map[string]value) (map[string]value, error) {
+// stack holds the workflows being expanded, outermost first, and after holds
+// the leaves every leaf of this call waits for. It returns the workflow's
+// outputs as references to leaf outputs.
+func (e *expander) workflow(w entry, path string, stack []string, in map[string]value, after []int) (map[string]value, error) {
 	c := w.c
 	if slices.Contains(stack, c.ID) {
 		return nil, fmt.Errorf("recursive workflow call: %s", strings.Join(append(slices.Clone(stack), c.ID), " → "))
@@ -50,6 +52,7 @@ func (e *expander) workflow(w entry, path string, stack []string, in map[string]
 	}
 
 	results := map[string]map[string]value{}
+	spans := map[string][2]int{} // the leaves each step expanded to
 	for _, i := range order {
 		s := c.Steps[i]
 		if e.instances++; e.instances > maxInstances {
@@ -61,11 +64,14 @@ func (e *expander) workflow(w entry, path string, stack []string, in map[string]
 			return nil, fmt.Errorf("%s: step %s: %w", c.ID, s.ID, err)
 		}
 		given = fill(t.c, given)
+		deps := dependencies(s, spans, after)
 		if t.c.Kind == "workflow" {
-			outs, err := e.workflow(t, path+s.ID+"/", stack, given)
+			first := len(e.leaves)
+			outs, err := e.workflow(t, path+s.ID+"/", stack, given, deps)
 			if err != nil {
 				return nil, err
 			}
+			spans[s.ID] = [2]int{first, len(e.leaves)}
 			results[s.ID] = outs
 			continue
 		}
@@ -73,15 +79,20 @@ func (e *expander) workflow(w entry, path string, stack []string, in map[string]
 		if idx >= maxLeaves {
 			return nil, fmt.Errorf("%w: more than %d leaf steps", ErrLimit, maxLeaves)
 		}
-		l := leaf{id: path + s.ID, target: clone(*t.c), fixed: map[string]string{}, refs: map[string]ref{}}
+		l := leaf{id: path + s.ID, target: clone(*t.c), fixed: map[string]string{}, refs: map[string]ref{}, roots: map[string]string{}, needs: deps}
 		for name, v := range given {
-			if v.dynamic {
+			switch {
+			case v.dynamic:
 				l.refs[name] = v.src
-			} else {
+			default:
 				l.fixed[name] = v.text
+				if v.root != "" {
+					l.roots[name] = v.root
+				}
 			}
 		}
 		e.leaves = append(e.leaves, l)
+		spans[s.ID] = [2]int{idx, idx + 1}
 		outs := map[string]value{}
 		for name := range t.c.Outputs {
 			outs[name] = value{set: true, dynamic: true, src: ref{idx, name}}
@@ -100,6 +111,29 @@ func (e *expander) workflow(w entry, path string, stack []string, in map[string]
 		outs[name] = results[source][key]
 	}
 	return outs, nil
+}
+
+// dependencies returns, in order, the leaves a step waits for: after, plus every
+// leaf of each step it needs or reads from. A workflow call stands for all its leaves.
+func dependencies(s protocol.PluginStep, spans map[string][2]int, after []int) []int {
+	set := map[int]bool{}
+	for _, j := range after {
+		set[j] = true
+	}
+	add := func(id string) {
+		for j := spans[id][0]; j < spans[id][1]; j++ {
+			set[j] = true
+		}
+	}
+	for _, id := range s.Needs {
+		add(id)
+	}
+	for _, from := range s.With {
+		if owner, _, _ := strings.Cut(from, "."); owner != "inputs" {
+			add(owner)
+		}
+	}
+	return slices.Sorted(maps.Keys(set))
 }
 
 // bindings resolves a step's with map against the workflow's inputs and the
