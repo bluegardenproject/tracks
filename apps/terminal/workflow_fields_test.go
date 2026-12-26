@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bluegardenproject/tracks/packages/protocol"
@@ -524,6 +525,9 @@ func TestOversizedPasteIsRefusedNotCut(t *testing.T) {
 		"url ascii":  {"url", "https://example.org/" + strings.Repeat("a", urlFieldBytes)},
 		"text ascii": {"text", strings.Repeat("a", textFieldRunes+500)},
 		"text runes": {"text", strings.Repeat("a", textFieldRunes+1)},
+		"url padded": {"url", " \n " + "https://example.org/" + strings.Repeat("a", urlFieldBytes-20+fieldSlack)},
+		"text pad":   {"text", strings.Repeat(" ", fieldSlack) + strings.Repeat("a", textFieldRunes)},
+		"text huge":  {"text", " " + strings.Repeat("a", 1<<20)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newWorkflowFields(map[string]protocol.PluginInput{"x": {Type: c.typ, Description: "d"}})
@@ -537,6 +541,29 @@ func TestOversizedPasteIsRefusedNotCut(t *testing.T) {
 	f.update(tea.PasteMsg{Content: strings.Repeat("a", textFieldRunes)})
 	if got, err := f.values(); err != nil || len(got["x"]) != textFieldRunes {
 		t.Fatalf("a value at the limit: %v", err)
+	}
+	f.in(t, "x").SetValue("")
+	f.update(tea.PasteMsg{Content: "  " + strings.Repeat("a", textFieldRunes) + "  "})
+	if got, err := f.values(); err != nil || len(got["x"]) != textFieldRunes {
+		t.Fatalf("a padded value at the limit: %v", err)
+	}
+}
+
+func (f *workflowFields) in(t *testing.T, key string) *textinput.Model {
+	t.Helper()
+	for _, w := range f.fields {
+		if w.key == key {
+			return &w.in
+		}
+	}
+	t.Fatalf("no field %q", key)
+	return nil
+}
+
+func TestChoiceWithBlankOptionIsUnsupported(t *testing.T) {
+	f := newWorkflowFields(map[string]protocol.PluginInput{"x": {Type: "choice", Description: "d", Choices: []string{" ", "b"}, Optional: true}})
+	if _, err := f.values(); err == nil {
+		t.Fatal("a blank choice was offered")
 	}
 }
 
