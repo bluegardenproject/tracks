@@ -25,6 +25,7 @@ const (
 	textFieldBytes  = 8192      // its size once encoded
 	urlFieldBytes   = 2048      // Core's limit for a URL
 	fieldsJSONBytes = 32 << 10  // all values together, well inside Core's 64 KiB request
+	fieldSlack      = 256       // room beyond a limit, so a cut paste is told from a padded one
 	descLines       = 2         // lines a field's description may take
 	unsetLabel      = "Not set" // an optional choice nobody made
 )
@@ -94,7 +95,7 @@ func newWorkflowField(key string, spec protocol.PluginInput) *workflowField {
 		if spec.Type == "url" {
 			limit, hint = urlFieldBytes, "https://"
 		}
-		w.in = widget.NewInput(limit+1, hint) // one over, so a paste that's too long is refused, not cut
+		w.in = widget.NewInput(limit+fieldSlack, hint)
 	case "boolean":
 		w.invalid = w.invalid || len(spec.Choices) > 0 || spec.Default != ""
 		w.options = []string{"false", "true"}
@@ -103,7 +104,7 @@ func newWorkflowField(key string, spec protocol.PluginInput) *workflowField {
 		w.options = spec.Choices
 		w.invalid = w.invalid || len(spec.Choices) < 2
 		for i, c := range spec.Choices {
-			w.invalid = w.invalid || c == "" || termtext.SingleLine(c) != c || slices.Index(spec.Choices, c) != i
+			w.invalid = w.invalid || strings.TrimSpace(c) == "" || termtext.SingleLine(c) != c || slices.Index(spec.Choices, c) != i
 		}
 		if spec.Default != "" {
 			w.sel = slices.Index(spec.Choices, spec.Default)
@@ -251,7 +252,11 @@ func (w *workflowField) value() (string, bool, string) {
 		}
 		return w.options[w.sel], true, ""
 	}
-	v := strings.TrimSpace(w.in.Value())
+	raw := w.in.Value()
+	if utf8.RuneCountInString(raw) >= w.in.CharLimit {
+		return "", false, "is too long"
+	}
+	v := strings.TrimSpace(raw)
 	if v == "" {
 		if w.required {
 			return "", false, "is required"
