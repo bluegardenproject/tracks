@@ -264,8 +264,8 @@ func TestUnsupportedDeclarationsAreNeverSent(t *testing.T) {
 				t.Fatal("sent an input this form can't show")
 			}
 			out := shape(t, f, 40, 5)
-			if strings.Contains(plain(out), "\x1b") || !strings.Contains(plain(out), "Unsupported input") && spec.Type != "text" && spec.Type != "url" {
-				t.Fatal(plain(out))
+			if shown := plain(out); strings.Contains(shown, "\x1b") || !strings.Contains(shown, "Unsupported input") || strings.ContainsAny(shown, "‹[") {
+				t.Fatalf("an unsupported input must be inert:\n%s", shown)
 			}
 			if f.fields[0].typed() && f.fields[0].in.Focused() {
 				t.Fatal("an unsupported input took the cursor")
@@ -513,5 +513,38 @@ func TestDescriptionsAreSanitized(t *testing.T) {
 	out := strings.Join(shape(t, f, 40, 6), "\n")
 	if strings.ContainsAny(ansi.Strip(out), "\x07\r\x1b") || strings.Contains(out, "]0;title") {
 		t.Fatalf("escape sequence reached the screen: %q", out)
+	}
+}
+
+func TestOversizedPasteIsRefusedNotCut(t *testing.T) {
+	for name, c := range map[string]struct {
+		typ   string
+		value string
+	}{
+		"url ascii":  {"url", "https://example.org/" + strings.Repeat("a", urlFieldBytes)},
+		"text ascii": {"text", strings.Repeat("a", textFieldRunes+500)},
+		"text runes": {"text", strings.Repeat("a", textFieldRunes+1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWorkflowFields(map[string]protocol.PluginInput{"x": {Type: c.typ, Description: "d"}})
+			f.update(tea.PasteMsg{Content: c.value})
+			if got, err := f.values(); err == nil || got != nil {
+				t.Fatalf("a value over the limit was cut and sent: %d bytes", len(got["x"]))
+			}
+		})
+	}
+	f := newWorkflowFields(map[string]protocol.PluginInput{"x": {Type: "text", Description: "d"}})
+	f.update(tea.PasteMsg{Content: strings.Repeat("a", textFieldRunes)})
+	if got, err := f.values(); err != nil || len(got["x"]) != textFieldRunes {
+		t.Fatalf("a value at the limit: %v", err)
+	}
+}
+
+func TestCursorHasACell(t *testing.T) {
+	f := newWorkflowFields(map[string]protocol.PluginInput{"x": {Type: "text", Description: "d"}})
+	f.update(tea.PasteMsg{Content: strings.Repeat("x", 100)})
+	shape(t, f, 20, 4)
+	if f.fields[0].in.Width() != 17 {
+		t.Fatalf("input width %d leaves no cell for the cursor in a box of 18", f.fields[0].in.Width())
 	}
 }

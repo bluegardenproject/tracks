@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -93,7 +94,7 @@ func newWorkflowField(key string, spec protocol.PluginInput) *workflowField {
 		if spec.Type == "url" {
 			limit, hint = urlFieldBytes, "https://"
 		}
-		w.in = widget.NewInput(limit, hint)
+		w.in = widget.NewInput(limit+1, hint) // one over, so a paste that's too long is refused, not cut
 	case "boolean":
 		w.invalid = w.invalid || len(spec.Choices) > 0 || spec.Default != ""
 		w.options = []string{"false", "true"}
@@ -261,7 +262,7 @@ func (w *workflowField) value() (string, bool, string) {
 	if w.kind == "url" {
 		limit = urlFieldBytes
 	}
-	if len(v) > limit {
+	if len(v) > limit || w.kind == "text" && utf8.RuneCountInString(v) > textFieldRunes {
 		return "", false, "is too long"
 	}
 	for _, r := range v {
@@ -413,10 +414,10 @@ func (f *workflowFields) drawValue(w *workflowField, focused bool, width int) st
 	if w.typed() && w.usable() {
 		inner := max(1, width-2)
 		if width < 3 {
-			w.in.SetWidth(width)
+			w.in.SetWidth(max(1, width-1))
 			return widget.InputText(palette, w.in, width)
 		}
-		w.in.SetWidth(inner)
+		w.in.SetWidth(max(1, inner-1))
 		return widget.Input(palette, w.in, inner, border)
 	}
 	bg := lipgloss.NewStyle().Background(palette.Color(theme.InputBg))
