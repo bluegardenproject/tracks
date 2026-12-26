@@ -74,7 +74,12 @@ func callerInputs(c *protocol.Contribution, given map[string]string) (map[string
 			return nil, fmt.Errorf("%w: input %s is required", ErrInvalidInput, label(name))
 		}
 	}
-	return fill(c, values), nil
+	values = fill(c, values)
+	for name, v := range values {
+		v.root = name
+		values[name] = v
+	}
+	return values, nil
 }
 
 // fill applies the declared defaults to inputs that were not given.

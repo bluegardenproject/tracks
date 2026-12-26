@@ -3,7 +3,6 @@ package workflow
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"strconv"
 )
@@ -17,7 +16,7 @@ func (e *stepError) Error() string        { return "step " + strconv.Quote(e.id)
 func (e *stepError) Unwrap() error        { return e.err }
 func (e *stepError) Is(target error) bool { return target == ErrStepFailed }
 
-// Run invokes each step once, in order and one at a time, and returns the
+// Run invokes each step once, in plan order and one at a time, and returns the
 // action's declared outputs. invoke gets a private copy of the step and of its
 // resolved inputs: the declared ones that have a value, defaults included.
 // It must return exactly the target's declared outputs.
@@ -27,44 +26,72 @@ func (e *stepError) Is(target error) bool { return target == ErrStepFailed }
 // undeclared or ill-typed, or a gate whose passed output is false. Nothing is
 // retried and no partial outputs are returned. An invocation error is reachable
 // through errors.Is and errors.As but isn't part of the message.
+//
+// An invocation may return ErrSkip or ErrPending where they are allowed; see
+// RunParallel.
 func (p Plan) Run(ctx context.Context, invoke func(context.Context, Step, map[string]string) (map[string]string, error)) (map[string]string, error) {
-	if !p.compiled() || invoke == nil {
-		return nil, errors.New("run needs a plan from Compile and an invoke function")
+	return p.execute(ctx, 1, invoke)
+}
+
+// RunParallel is Run with up to limit invocations in flight. A step starts once
+// every step in its Needs has finished, lowest plan position first, and gets the
+// same private copies as in Run. With a limit of 1 it behaves exactly like Run.
+//
+// The first failure, or a cancelled context, cancels the context given to the
+// invocations in flight and starts nothing more. RunParallel returns once every
+// invocation has returned, with the first real failure: an error from a
+// sibling that merely saw the cancellation never replaces it. A panic in an
+// invocation is raised again in the caller after that wait.
+//
+// An invocation may return ErrSkip to skip an optional operation, only when the
+// step isn't a gate and neither another step nor an action output uses it. It may
+// return ErrPending for a gate that waits for a human, only when no other step
+// waits for that gate. Other work goes on, and if nothing fails RunParallel then
+// returns ErrPending and no outputs. In any other case the result is a step failure.
+func (p Plan) RunParallel(ctx context.Context, limit int, invoke func(context.Context, Step, map[string]string) (map[string]string, error)) (map[string]string, error) {
+	if limit < 1 {
+		return nil, errors.New("run needs a limit of at least 1")
 	}
-	leaves := p.prog.leaves
-	results := make([]map[string]string, len(leaves))
-	for i, l := range leaves {
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("workflow stopped before step %q: %w", l.id, err)
-		}
-		inputs := maps.Clone(l.fixed)
-		for name, r := range l.refs {
-			v, ok := results[r.leaf][r.name]
-			if !ok {
-				return nil, fmt.Errorf("step %q: prerequisite output for input %s is unavailable", l.id, label(name))
-			}
-			inputs[name] = v
-		}
-		out, err := invoke(ctx, Step{ID: l.id, Target: clone(l.target)}, inputs)
-		if cerr := ctx.Err(); cerr != nil {
-			return nil, fmt.Errorf("workflow stopped at step %q: %w", l.id, cerr)
-		}
-		if err != nil {
-			return nil, &stepError{id: l.id, err: err}
-		}
-		if err := checkOutputs(&l.target, out); err != nil {
-			return nil, fmt.Errorf("%w: step %q: %v", ErrInvalidOutput, l.id, err)
-		}
-		if l.target.Kind == "gate" && out["passed"] != "true" {
-			return nil, fmt.Errorf("%w: step %q", ErrGateFailed, l.id)
-		}
-		results[i] = maps.Clone(out)
+	return p.execute(ctx, limit, invoke)
+}
+
+// OutputSources maps each declared output of the action to the leaf output that
+// provides it, as "<leaf ID>.<output>". The result is the caller's to change.
+func (p Plan) OutputSources() map[string]string {
+	sources := map[string]string{}
+	if !p.compiled() {
+		return sources
 	}
-	outputs := make(map[string]string, len(p.prog.outputs))
 	for name, r := range p.prog.outputs {
-		outputs[name] = results[r.leaf][r.name]
+		sources[name] = p.prog.leaves[r.leaf].id + "." + r.name
 	}
-	return outputs, nil
+	return sources
+}
+
+// step returns a private copy of leaf i as a Step.
+func (g *program) step(i int) Step {
+	l := &g.leaves[i]
+	s := Step{ID: l.id, Target: clone(l.target), Sources: maps.Clone(l.sources)}
+	for _, j := range l.needs {
+		s.Needs = append(s.Needs, g.leaves[j].id)
+	}
+	return s
+}
+
+// sources names the producer of each bound input of leaf i.
+func (g *program) sources(i int) map[string]string {
+	l := &g.leaves[i]
+	if len(l.roots)+len(l.refs) == 0 {
+		return nil
+	}
+	sources := make(map[string]string, len(l.roots)+len(l.refs))
+	for name, key := range l.roots {
+		sources[name] = "inputs." + key
+	}
+	for name, r := range l.refs {
+		sources[name] = g.leaves[r.leaf].id + "." + r.name
+	}
+	return sources
 }
 
 // compiled reports whether Steps still matches what Compile produced.
