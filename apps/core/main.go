@@ -35,7 +35,7 @@ func main() {
 			return enc.Encode(catalogue)
 		},
 	})
-	preview.Main(&cobra.Command{Use: "tracks-core-v4", Short: "Tracks Core preview"}, plugins, &cobra.Command{
+	preview.Main(&cobra.Command{Use: "tracks-core-v4", Short: "Tracks Core preview"}, plugins, newTeamCommand(ctx), &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the local Tracks API in the foreground",
 		Args:  cobra.NoArgs,
