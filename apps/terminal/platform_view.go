@@ -294,12 +294,12 @@ func (m *model) teamList(p *page, body []string, w int) []string {
 		if pl.tab == tabDecisions {
 			first, second = 5, 17
 		}
-		line := text.Render(pad(mark+one(r.id), first+3)) + text.Render(pad(one(r.role), second))
+		line := text.Render(pad(widget.Cut(mark+one(r.id), first+2), first+3)) + text.Render(pad(widget.Cut(one(r.role), second-1), second))
 		stateW := 12
 		if pl.tab == tabDecisions {
 			stateW = 0
 		}
-		line += fill.Foreground(palette.Color(stateToken(r.state))).Render(pad(one(r.state), stateW)) +
+		line += fill.Foreground(palette.Color(stateToken(r.state))).Render(pad(widget.Cut(one(r.state), max(0, stateW-1)), stateW)) +
 			fill.Foreground(palette.Color(theme.TableTextMuted)).Render(pad(widget.Cut(one(r.rest), max(0, w-first-3-second-stateW)), max(0, w-first-3-second-stateW)))
 		body = append(body, line)
 	}
