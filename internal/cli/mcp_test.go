@@ -274,6 +274,52 @@ func tempTracks(t *testing.T) platform.Paths {
 	return paths
 }
 
+func TestCursorRelayDuringTurn(t *testing.T) {
+	ctx := t.Context()
+	paths := tempTracks(t)
+	st, err := store.Open(ctx, paths.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	runDaemon(t, paths, st)
+	main := track.Track{ID: "main", Name: "main", Kind: track.Work, Engine: "cursor", Session: "chat"}
+	side := track.Track{ID: "side", Name: "side", Kind: track.Work, Engine: "cursor", Parent: main.ID, Side: "side-1"}
+	agent := func(tr track.Track) *mcpClient {
+		t.Helper()
+		if err := st.AddTrack(ctx, tr); err != nil {
+			t.Fatal(err)
+		}
+		token := agents.NewToken()
+		if err := st.SetAgentToken(ctx, tr.ID, agents.HashToken(token)); err != nil {
+			t.Fatal(err)
+		}
+		return startMCP(t, tr.ID, token, paths.DataDir)
+	}
+	reader, sender := agent(main), agent(side)
+	hook := func(event, want string) {
+		t.Helper()
+		var out strings.Builder
+		input := `{"hook_event_name":"` + event + `","conversation_id":"chat"}`
+		runHook(ctx, strings.NewReader(input), &out, "cursor", main.ID, rpc.Client{Socket: paths.Socket}.Report, t.Errorf)
+		if out.String() != want {
+			t.Fatalf("%s: %q, want %q", event, out.String(), want)
+		}
+	}
+	hook("beforeSubmitPrompt", `{"continue":true}`)
+	if got, failed := sender.tool("relay_send", map[string]any{"to": "track", "kind": "report", "body": "Private result."}); failed {
+		t.Fatal(got)
+	}
+	hook("postToolUse", "{\"additional_context\":\"1 message from @side-1 on the relay: run `tracks relay read`.\"}")
+	hook("postToolUse", "{}")
+	if got, failed := reader.tool("relay_read", nil); failed || !strings.Contains(got, "Private result.") {
+		t.Fatalf("relay_read: %s", got)
+	}
+	hook("stop", "{}")
+	hook("beforeSubmitPrompt", `{"continue":true}`)
+	hook("postToolUse", "{}")
+}
+
 // runDaemon runs a daemon on paths and st until the test ends, without
 // tmux.
 func runDaemon(t *testing.T, paths platform.Paths, st *store.Store) {

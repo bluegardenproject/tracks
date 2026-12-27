@@ -36,7 +36,7 @@ func TestRunHook(t *testing.T) {
 		var out bytes.Buffer
 		var got []string
 		var logs []string
-		report := func(_ context.Context, p rpc.ReportParams) error {
+		report := func(_ context.Context, p rpc.ReportParams) (rpc.ReportResult, error) {
 			r := p.ID + " " + p.Event
 			if len(p.PRs) > 0 {
 				r += fmt.Sprint(" ", p.PRs)
@@ -45,7 +45,7 @@ func TestRunHook(t *testing.T) {
 				r += " turn=" + p.Turn
 			}
 			got = append(got, r)
-			return nil
+			return rpc.ReportResult{}, nil
 		}
 		logf := func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
 		runHook(context.Background(), strings.NewReader(tt.input), &out, tt.engine, "t1", report, logf)
@@ -62,11 +62,44 @@ func TestRunHook(t *testing.T) {
 func TestRunHookWithTheDaemonDown(t *testing.T) {
 	var out bytes.Buffer
 	var logs []string
-	down := func(context.Context, rpc.ReportParams) error { return errors.New("connection refused") }
+	down := func(context.Context, rpc.ReportParams) (rpc.ReportResult, error) {
+		return rpc.ReportResult{}, errors.New("connection refused")
+	}
 	runHook(context.Background(), strings.NewReader(`{"hook_event_name":"beforeSubmitPrompt"}`), &out, "cursor", "t1", down,
 		func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) })
 	if out.String() != `{"continue":true}` || len(logs) != 1 || !strings.Contains(logs[0], "connection refused") {
 		t.Errorf("replied %q, logged %v; want the reply anyway and the error logged", out.String(), logs)
+	}
+}
+
+func TestCursorPostToolReply(t *testing.T) {
+	for _, tc := range []struct {
+		event, extra string
+		want         bool
+	}{
+		{"postToolUse", "", true},
+		{"postToolUseFailure", "", true},
+		{"postToolUseFailure", `,"is_interrupt":true`, false},
+		{"postToolUse", `,"parent_conversation_id":"parent"`, false},
+		{"postToolUse", `,"subagent_id":"child"`, false},
+		{"stop", "", false},
+	} {
+		input := `{"hook_event_name":"` + tc.event + `","conversation_id":"chat"` + tc.extra + `}`
+		var out bytes.Buffer
+		report := func(_ context.Context, p rpc.ReportParams) (rpc.ReportResult, error) {
+			if (p.CursorChat == "chat") != tc.want || p.Event != "agent.working" {
+				t.Errorf("%s: %+v", input, p)
+			}
+			return rpc.ReportResult{Pointer: "relay pointer"}, nil
+		}
+		runHook(t.Context(), strings.NewReader(input), &out, "cursor", "a", report, t.Errorf)
+		want := "{}"
+		if tc.want {
+			want = `{"additional_context":"relay pointer"}`
+		}
+		if out.String() != want {
+			t.Errorf("%s: got %s, want %s", input, out.String(), want)
+		}
 	}
 }
 

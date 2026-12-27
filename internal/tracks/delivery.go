@@ -38,6 +38,7 @@ func (s *Service) SetTurn(ctx context.Context, id, turn string) {
 		s.turns = map[string]bool{}
 	}
 	s.turns[id] = turn == hooks.TurnStart
+	delete(s.cursorHinted, id)
 	if p, ok := s.pointing[id]; ok && turn == hooks.TurnStart && !p.collected {
 		// A pointer waiting for a turn was taken, however short the turn.
 		delete(s.pointing, id)
@@ -51,6 +52,7 @@ func (s *Service) SetTurn(ctx context.Context, id, turn string) {
 func (s *Service) forgetTurn(id string) {
 	s.mu.Lock()
 	delete(s.turns, id)
+	delete(s.cursorHinted, id)
 	delete(s.pointing, id)
 	delete(s.pointed, id)
 	delete(s.overtaken, id)

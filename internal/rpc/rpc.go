@@ -241,10 +241,15 @@ type EndParams struct {
 // turn started or ended (hooks.TurnStart, hooks.TurnEnd). Any may be
 // empty.
 type ReportParams struct {
-	ID    string   `json:"id"`
-	Event string   `json:"event,omitempty"`
-	PRs   []string `json:"prs,omitempty"`
-	Turn  string   `json:"turn,omitempty"`
+	ID         string   `json:"id"`
+	Event      string   `json:"event,omitempty"`
+	PRs        []string `json:"prs,omitempty"`
+	Turn       string   `json:"turn,omitempty"`
+	CursorChat string   `json:"cursor_chat,omitempty"`
+}
+
+type ReportResult struct {
+	Pointer string `json:"pointer,omitempty"`
 }
 
 // ResumeParams names the track to resume. Recreate re-creates its

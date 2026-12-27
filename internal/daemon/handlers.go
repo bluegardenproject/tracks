@@ -268,7 +268,11 @@ func (c Config) handlers(shutdown func()) map[string]rpc.Handler {
 				}
 			}
 			c.Tracks.SetTurn(ctx, p.ID, p.Turn)
-			return nil, c.Tracks.SeePRs(ctx, p.ID, p.PRs)
+			if err := c.Tracks.SeePRs(ctx, p.ID, p.PRs); err != nil || p.CursorChat == "" {
+				return nil, err
+			}
+			pointer, err := c.Tracks.CursorRelayHint(ctx, p.ID, p.CursorChat)
+			return rpc.ReportResult{Pointer: pointer}, err
 		},
 	})
 }

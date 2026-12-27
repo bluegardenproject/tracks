@@ -88,22 +88,29 @@ func newHookCmd() *cobra.Command {
 // runHook reads a hook's input from in, reports what it means for
 // track id, and prints the engine's reply to out.
 func runHook(ctx context.Context, in io.Reader, out io.Writer, engine, id string,
-	report func(context.Context, rpc.ReportParams) error, logf func(string, ...any)) {
+	report func(context.Context, rpc.ReportParams) (rpc.ReportResult, error), logf func(string, ...any)) {
 	p, err := hooks.Read(in)
-	defer func() { fmt.Fprint(out, hooks.Reply(engine, p.Event)) }()
+	reply := hooks.Reply(engine, p.Event)
+	defer func() { fmt.Fprint(out, reply) }()
 	if err != nil {
 		logf("%s hook for %s: reading its input: %v", engine, id, err)
 		return
 	}
 	e, _ := hooks.Event(engine, p)
 	params := rpc.ReportParams{ID: id, Event: string(e), PRs: hooks.PRs(engine, p), Turn: hooks.Turn(engine, p)}
+	if hooks.CursorCheckpoint(engine, p) {
+		params.CursorChat = p.Conversation
+	}
 	if params.Event == "" && len(params.PRs) == 0 && params.Turn == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, hookWait)
 	defer cancel()
-	if err := report(ctx, params); err != nil {
+	r, err := report(ctx, params)
+	if err != nil {
 		logf("%s %s for %s: %v", engine, p.Event, id, err)
+	} else if params.CursorChat != "" {
+		reply = hooks.CursorContext(r.Pointer)
 	}
 }
 

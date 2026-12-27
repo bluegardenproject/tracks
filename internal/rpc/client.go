@@ -142,9 +142,10 @@ func (c Client) End(ctx context.Context, id string) error {
 	return c.Call(ctx, End, EndParams{ID: id}, nil, nil)
 }
 
-// Report says what happened to a track.
-func (c Client) Report(ctx context.Context, p ReportParams) error {
-	return c.Call(ctx, Report, p, nil, nil)
+// Report says what happened to a track and returns any relay pointer.
+func (c Client) Report(ctx context.Context, p ReportParams) (ReportResult, error) {
+	var r ReportResult
+	return r, c.Call(ctx, Report, p, &r, nil)
 }
 
 // Resume returns the worktrees it couldn't find instead of resuming,
