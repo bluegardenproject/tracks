@@ -80,6 +80,7 @@ func (t teamClient) wait(ctx context.Context, cmd *cobra.Command, since string, 
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	deadline, _ := ctx.Deadline()
 	baseline, current := since, ""
 	var failure error
 	for {
@@ -102,11 +103,17 @@ func (t teamClient) wait(ctx context.Context, cmd *cobra.Command, since string, 
 				fmt.Fprintf(cmd.ErrOrStderr(), "changed; fingerprint %s\n", fp)
 				return true, nil
 			}
-		case ctx.Err() != nil:
+		case ctx.Err() != nil || !time.Now().Before(deadline):
 		case errors.As(err, &transport):
 			failure = err
 		default:
 			return false, err
+		}
+		// Don't start another dial at the deadline: its socket timeout
+		// can arrive before the context timer reports cancellation.
+		var next <-chan time.Time
+		if time.Until(deadline) > waitPoll {
+			next = time.After(waitPoll)
 		}
 		select {
 		case <-ctx.Done():
@@ -120,7 +127,7 @@ func (t teamClient) wait(ctx context.Context, cmd *cobra.Command, since string, 
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "no change within %s; fingerprint %s\n", timeout, current)
 			return false, nil
-		case <-time.After(waitPoll):
+		case <-next:
 		}
 	}
 }

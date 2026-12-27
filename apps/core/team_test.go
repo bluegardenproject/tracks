@@ -411,7 +411,7 @@ func TestSlowCoreTimesOutOnce(t *testing.T) {
 	defer close(release)
 	m := startCore(t, func(int, protocol.Request, net.Conn) { <-release })
 	start := time.Now()
-	res := execTeam(t, context.Background(), strings.NewReader(`{"text":"x"}`), "report")
+	res := execTeam(t, context.Background(), strings.NewReader(`{"to":"main","kind":"message","text":"x"}`), "send")
 	if res.failure == nil || !strings.Contains(res.err, "no reply within") || !strings.Contains(res.err, "not retried") {
 		t.Fatalf("err = %q", res.err)
 	}

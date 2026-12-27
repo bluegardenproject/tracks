@@ -20,7 +20,8 @@ import (
 
 // Exercise the actual terminal application through a second PTY. Inspect
 // what a terminal displays, not fragments of Bubble Tea's differential output.
-func testTerminal(t *testing.T, bin string, interactive bool) {
+func testTerminal(t *testing.T, bin string, exercise func(*testing.T, string, string, string, func(string), func(string) string, func(func()))) {
+	interactive := exercise != nil
 	home, err := os.MkdirTemp("/tmp", "terminal-")
 	if err != nil {
 		t.Fatal(err)
@@ -120,20 +121,14 @@ func testTerminal(t *testing.T, bin string, interactive bool) {
 		}
 	}
 	if interactive {
-		exerciseTrack(t, home, dir, socket, send, wait, func() {
+		exercise(t, home, dir, socket, send, wait, func(during func()) {
 			if err := core.Process.Kill(); err != nil {
 				t.Fatal(err)
 			}
 			core.Wait()
 			wait("Reconnecting")
-			write(t, filepath.Join(home, "continue"), "")
-			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-				if _, err := os.Stat(filepath.Join(home, "done")); err == nil {
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatal("agent stalled during downtime")
-				}
+			if during != nil {
+				during()
 			}
 			core = startCore()
 			wait("Connected")

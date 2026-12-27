@@ -125,6 +125,7 @@ func (c *service) serve(conn net.Conn) (shutdown bool) {
 	err := json.NewDecoder(io.LimitReader(conn, 64<<10)).Decode(&req)
 	if err == nil {
 		if req.Op == "create_track" || req.Op == "end_track" || req.Op == "register_repository" ||
+			req.Op == "team_plan" || req.Op == "team_accept" || req.Op == "team_report" || req.Op == "team_dispatch" || req.Op == "team_release" ||
 			req.Op == "inspect_git_plugin" || req.Op == "install_git_plugin" || req.Op == "update_git_plugin" {
 			conn.SetWriteDeadline(time.Now().Add(3 * time.Minute))
 		}
@@ -154,7 +155,12 @@ func (c *service) call(req protocol.Request) (protocol.Reply, error) {
 			"inspect_plugin", "install_plugin", "remove_plugin", "enable_plugin", "disable_plugin", "plugin_catalogue",
 			"inspect_git_plugin", "install_git_plugin", "update_git_plugin",
 			"grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run", "decide_run",
+			"team_get", "team_enable", "team_plan", "team_send", "team_report", "team_accept",
+			"team_answer", "team_cancel", "team_dispatch", "team_release",
 		}}, nil
+	case "team_get", "team_enable", "team_plan", "team_send", "team_report", "team_accept",
+		"team_answer", "team_cancel", "team_dispatch", "team_release":
+		return c.collaborate(req)
 	case "grant_workflow", "revoke_workflow", "start_workflow", "get_run", "cancel_run", "forget_run", "decide_run":
 		return c.workflows(req)
 	case "inspect_git_plugin", "install_git_plugin", "update_git_plugin":

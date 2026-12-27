@@ -71,10 +71,13 @@ func TestPreviewBinaries(t *testing.T) {
 		testSessions(t, filepath.Join(bin, "tracks-core-v4"))
 	})
 	t.Run("terminal", func(t *testing.T) {
-		testTerminal(t, bin, false)
+		testTerminal(t, bin, nil)
 	})
 	t.Run("interactive", func(t *testing.T) {
-		testTerminal(t, bin, true)
+		testTerminal(t, bin, exerciseTrack)
+	})
+	t.Run("orchestration", func(t *testing.T) {
+		testTerminal(t, bin, exerciseTeam)
 	})
 	t.Run("launcher", func(t *testing.T) {
 		testLauncher(t, bin)

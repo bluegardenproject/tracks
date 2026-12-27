@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bluegardenproject/tracks/packages/protocol"
 )
@@ -100,7 +101,20 @@ esac
 	return repo
 }
 
-func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), wait func(string) string, restart func()) {
+func exerciseTrack(t *testing.T, home, repo, socket string, send func(string), wait func(string) string, restartCore func(func())) {
+	restart := func() {
+		restartCore(func() {
+			write(t, filepath.Join(home, "continue"), "")
+			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(home, "done")); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("agent stalled during downtime")
+				}
+			}
+		})
+	}
 	call := func(req protocol.Request) protocol.Reply {
 		t.Helper()
 		req.Version = protocol.Version

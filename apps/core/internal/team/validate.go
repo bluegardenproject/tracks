@@ -2,6 +2,7 @@ package team
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,12 +15,7 @@ func quote(s string) string {
 	if len(s) > 40 {
 		s = strings.ToValidUTF8(s[:40], "") + "…"
 	}
-	return "\"" + strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return '?'
-		}
-		return r
-	}, s) + "\""
+	return strconv.Quote(s)
 }
 
 // safeText allows newlines and tabs, and rejects the controls that can

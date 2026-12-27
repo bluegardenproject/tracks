@@ -32,6 +32,9 @@ var workflows string
 //go:embed migrations/007_workflow_evidence.sql
 var evidence string
 
+//go:embed migrations/008_teams.sql
+var teams string
+
 type Registry struct {
 	db *sql.DB
 }
@@ -43,7 +46,7 @@ func Open(path string) (*Registry, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + "\n" + tracks + "\n" + stations + "\n" + plugins + "\n" + pluginGit + "\n" + workflows + "\n" + evidence); err != nil {
+	if _, err := db.Exec(schema + "\n" + tracks + "\n" + stations + "\n" + plugins + "\n" + pluginGit + "\n" + workflows + "\n" + evidence + "\n" + teams); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -55,8 +58,10 @@ func (r *Registry) Close() error { return r.db.Close() }
 func (r *Registry) Load() ([]protocol.Session, error) {
 	rows, err := r.db.Query(`SELECT s.id, s.exit_code, c.station_id, c.model,
 		coalesce(t.id,''), coalesce(t.name,''), coalesce(t.engine,''), coalesce(t.dir,''),
-		coalesce(t.repo,''), coalesce(t.branch,''), coalesce(t.base,'')
+		coalesce(t.repo,''), coalesce(t.branch,''), coalesce(t.base,''),
+		coalesce(p.main_id,''), coalesce(p.assignment,'')
 		FROM sessions s JOIN session_context c ON c.session_id = s.id
+		LEFT JOIN participants p ON p.session_id = s.id
 		LEFT JOIN tracks t ON t.session_id = s.id ORDER BY s.id`)
 	if err != nil {
 		return nil, err
@@ -66,7 +71,7 @@ func (r *Registry) Load() ([]protocol.Session, error) {
 	for rows.Next() {
 		var s protocol.Session
 		var t protocol.Track
-		if err := rows.Scan(&s.ID, &s.ExitCode, &s.StationID, &t.Model, &t.ID, &t.Name, &t.Engine, &t.Dir, &t.Repo, &t.Branch, &t.Base); err != nil {
+		if err := rows.Scan(&s.ID, &s.ExitCode, &s.StationID, &t.Model, &t.ID, &t.Name, &t.Engine, &t.Dir, &t.Repo, &t.Branch, &t.Base, &s.Main, &s.Assignment); err != nil {
 			return nil, err
 		}
 		if t.ID != "" {
@@ -78,6 +83,11 @@ func (r *Registry) Load() ([]protocol.Session, error) {
 }
 
 func (r *Registry) Add(id, stationID string, t *protocol.Track) error {
+	return r.AddParticipant(protocol.Session{ID: id, StationID: stationID, Track: t}, "", nil)
+}
+
+func (r *Registry) AddParticipant(s protocol.Session, key string, ledger *protocol.Team) error {
+	id, stationID, t := s.ID, s.StationID, s.Track
 	tx, err := r.db.Begin()
 	if err != nil {
 		return err
@@ -96,6 +106,11 @@ func (r *Registry) Add(id, stationID string, t *protocol.Track) error {
 	}
 	if _, err := tx.Exec("INSERT INTO session_context(session_id,station_id,model) VALUES (?,?,?)", id, stationID, model); err != nil {
 		return err
+	}
+	if key != "" {
+		if err := addIdentity(tx, s, key, ledger); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

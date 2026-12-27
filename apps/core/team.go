@@ -31,7 +31,8 @@ Prints null, with exit status 0, when the team is not enabled.`,
 		name:  "plan",
 		short: "Add briefs to the plan, or replace queued ones (Main)",
 		long: `Plan work. "briefs" are added incrementally; a brief whose id is still
-queued replaces it. Nothing launches by itself: dispatch resumes queued work.
+queued replaces it. Plan, accept and release automatically start ready work
+within the team's limits. Use dispatch to resume after a restart.
 
 Fields: version (the plan version you last read), reason, briefs.
 A brief: id (kebab-case), role ("side" or "train"), objective, criteria
@@ -49,7 +50,7 @@ that must be accepted first, may be empty).`,
 		long: `Send to "main" or to a running assignment ID.
 
 Fields: to, kind ("message", "question" or "answer"), text, reply_to
-(the number of the message you answer, optional) and options.
+(the question number, required for answers only) and options.
 Main alone asks the user: to "user", kind "decision", with 2 to 6 options.
 The user's answer arrives as a relay message.`,
 		example: `  echo '{"to":"main","kind":"question","text":"Rebase or merge?"}' | "$TRACKS_CORE" team send
@@ -114,7 +115,8 @@ Errors go to stderr with exit status 1.
 
 Identity comes from the environment Tracks gives team members, never from
 flags or input: TRACKS_TEAM_MAIN is the Main Track's ID and TRACKS_TEAM_KEY
-is your private key (never printed). Core decides what your role may do.
+is your private key (never printed). TRACKS_ASSIGNMENT names a Side Track
+or Train's assignment. Core decides what your role may do.
 If TRACKS_CORE is set it is this program's absolute path.
 
 Input: commands with fields read one JSON object from stdin (at most 64 KiB,
