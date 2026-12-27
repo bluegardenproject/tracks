@@ -27,6 +27,10 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 		m.settingsKey(key)
 		return false
 	}
+	if m.platform != nil {
+		m.platformKey(key)
+		return false
+	}
 	if m.run != nil {
 		switch key {
 		case "esc":
@@ -69,6 +73,8 @@ func (m *model) key(k tea.KeyPressMsg) bool {
 			return m.act(action{name: "settings"})
 		case "x":
 			return m.act(action{name: "stop"})
+		case "p", "P":
+			return m.act(action{name: "platform"})
 		case "up", "down":
 			if m.active != "" {
 				if key == "up" {
@@ -243,6 +249,23 @@ func (m *model) mouse(msg tea.MouseMsg) bool {
 			m.menu.Wheel(step)
 		case tea.MouseMotionMsg:
 			m.menu.Hover(e.X-x, e.Y-y, w)
+		}
+		return false
+	}
+	if m.platform != nil {
+		switch msg.(type) {
+		case tea.MouseClickMsg:
+			if e.Button == tea.MouseLeft {
+				for _, hit := range m.draw().hits {
+					if e.Y == hit.y && e.X >= hit.x && e.X < hit.x+hit.w {
+						return m.act(hit.action)
+					}
+				}
+			}
+		case tea.MouseMotionMsg:
+			m.hoverX, m.hoverY = e.X, e.Y
+		case tea.MouseWheelMsg:
+			m.teamMove(3 * step)
 		}
 		return false
 	}

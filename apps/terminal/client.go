@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -42,7 +43,7 @@ func exchange(socket string, req protocol.Request) result {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if req.Op == "create_track" || req.Op == "end_track" || req.Op == "shutdown" || req.Op == "register_repository" ||
-		req.Op == "inspect_git_plugin" || req.Op == "install_git_plugin" || req.Op == "update_git_plugin" {
+		req.Op == "inspect_git_plugin" || req.Op == "install_git_plugin" || req.Op == "update_git_plugin" || req.Op == "team_dispatch" {
 		conn.SetDeadline(time.Now().Add(3 * time.Minute))
 	}
 	if _, r.err = conn.Write(append(buf, '\n')); r.err != nil {
@@ -69,10 +70,20 @@ func exchange(socket string, req protocol.Request) result {
 		r.err = errors.New("incomplete attachment from Core")
 	case r.Error == "" && (req.Op == "start" || req.Op == "create_track") && (r.Session == nil || r.Session.ID == ""):
 		r.err = errors.New("missing session ID from Core")
+	case r.Error == "" && strings.HasPrefix(req.Op, "team_") && !validTeam(req, r.Reply):
+		r.err = errors.New("incomplete team from Core")
 	case r.Error == "" && (req.Op == "start_workflow" || req.Op == "get_run") && (r.Run == nil || r.Run.ID == "" || req.ID != "" && req.ID != r.Run.ID):
 		r.err = errors.New("missing workflow run from Core")
 	}
 	return r
+}
+
+// Only team_get may answer without a team: delegation isn't enabled.
+func validTeam(req protocol.Request, r protocol.Reply) bool {
+	if r.Team == nil {
+		return req.Op == "team_get"
+	}
+	return r.Team.Main == req.ID
 }
 
 type tick time.Time
@@ -107,7 +118,7 @@ func (m *model) next(now time.Time) tea.Cmd {
 			req = protocol.Request{Op: "resize", ID: m.active, Cols: cols, Rows: rows}
 		}
 	}
-	if req.Op == "" && m.active != "" && !now.Before(m.frameAt) {
+	if req.Op == "" && m.active != "" && m.platform == nil && !now.Before(m.frameAt) {
 		req = protocol.Request{Op: "attach", ID: m.active}
 		m.frameAt = now.Add(70 * time.Millisecond)
 	}
@@ -129,12 +140,16 @@ func (m *model) receive(r result, now time.Time) {
 		m.pending, m.changing, m.form = nil, false, nil
 		m.settings, m.menu, m.refreshing = nil, nil, false
 		m.online, m.attached = false, false
+		if m.platform != nil {
+			m.platform.fresh, m.platform.refreshing = false, false
+		}
 		m.connection = r.err.Error()
 		m.retry = now.Add(time.Second)
 		return
 	}
 	switch r.req.Op {
-	case "start", "stop", "create_track", "end_track", "start_workflow", "cancel_run", "forget_run", "decide_run":
+	case "start", "stop", "create_track", "end_track", "start_workflow", "cancel_run", "forget_run", "decide_run",
+		"team_enable", "team_answer", "team_cancel", "team_dispatch":
 		m.changing = false
 		m.listAt = time.Time{}
 	case "inspect_plugin", "inspect_git_plugin":
@@ -195,6 +210,10 @@ func (m *model) receive(r result, now time.Time) {
 				m.attachError = r.Error
 				m.frameAt = now.Add(time.Second)
 			}
+		case "team_get":
+			if p := m.platform; p != nil && p.main == r.req.ID {
+				p.refreshing, p.fresh, p.problem = false, false, r.Error
+			}
 		case "input", "paste":
 			m.notice = r.Error
 			m.pending = slices.DeleteFunc(m.pending, func(q protocol.Request) bool {
@@ -212,6 +231,15 @@ func (m *model) receive(r result, now time.Time) {
 		m.plugins = supportsPlugins(r.Capabilities)
 		m.workflows = supportsWorkflows(r.Capabilities)
 		m.decisions = slices.Contains(r.Capabilities, "decide_run")
+		m.teams = supportsTeams(r.Capabilities)
+		if m.platform != nil {
+			m.platform.fresh, m.platform.refreshing = false, false
+			if m.teams {
+				m.teamRefresh()
+			} else {
+				m.platform = nil
+			}
+		}
 		if m.run != nil && m.workflows {
 			m.pending = append(m.pending, protocol.Request{Op: "get_run", ID: m.run.ID})
 		}
@@ -255,6 +283,9 @@ func (m *model) receive(r result, now time.Time) {
 			m.notice = "Session no longer listed"
 		}
 		m.move(0)
+		m.syncPlatform()
+	case "team_get", "team_enable", "team_answer", "team_cancel", "team_dispatch":
+		m.teamReply(r)
 	case "start_workflow":
 		m.open("")
 		m.run, m.selected = r.Run, r.Run.ID
