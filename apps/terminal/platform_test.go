@@ -96,22 +96,26 @@ func reply(m *model, req protocol.Request, team *protocol.Team) {
 func openTeam(t *testing.T, m *model, team *protocol.Team) {
 	t.Helper()
 	teamKeys(m, "ctrl+b", "p")
-	if m.platform == nil || len(m.pending) != 1 || m.pending[0].Op != "team_get" {
+	if m.platform == nil {
 		t.Fatalf("not open: %+v", m.pending)
 	}
-	req := m.pending[0]
-	m.pending = nil
+	req := only(t, m, "team_get")
 	reply(m, req, team)
 }
 
 func only(t *testing.T, m *model, op string) protocol.Request {
 	t.Helper()
-	if len(m.pending) != 1 || m.pending[0].Op != op {
+	var calls []protocol.Request
+	for _, r := range m.pending {
+		if r.Op != "list" {
+			calls = append(calls, r)
+		}
+	}
+	if len(calls) != 1 || calls[0].Op != op {
 		t.Fatalf("want one %s, got %+v", op, m.pending)
 	}
-	req := m.pending[0]
 	m.pending = nil
-	return req
+	return calls[0]
 }
 
 func TestPlatformOpensOnTracksAndParticipants(t *testing.T) {
@@ -745,5 +749,73 @@ func TestSmallScreenClosesPlatform(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 30, Height: 8})
 	if m.platform != nil {
 		t.Fatal("Platform open on a screen too small for it")
+	}
+}
+
+func TestNewParticipantCanBeOpenedOnceListed(t *testing.T) {
+	m := teamModel()
+	teamKeys(m, "ctrl+b", "p")
+	if len(m.pending) != 2 || m.pending[0].Op != "list" || m.pending[1].Op != "team_get" {
+		t.Fatalf("Platform should list sessions before asking for the team: %+v", m.pending)
+	}
+	m.pending = nil
+	team := sampleTeam()
+	team.Assignments = append(team.Assignments, protocol.Assignment{Brief: protocol.Brief{ID: "docs", Role: "side"}, State: "running", Session: "NEW"})
+	m.listAt = time.Now().Add(time.Hour)
+	reply(m, protocol.Request{Op: "team_get", ID: "MAIN"}, team)
+	if !m.listAt.IsZero() {
+		t.Fatal("a participant missing from the list did not trigger a refresh")
+	}
+	teamKeys(m, "down", "down", "down", "down", "down", "enter")
+	if got := view(m); !strings.Contains(got, "NEW (not listed yet)") {
+		t.Fatal(got)
+	}
+	teamKeys(m, "o")
+	if m.platform == nil || m.active != "MAIN" || !m.listAt.IsZero() {
+		t.Fatal("opened an unlisted session")
+	}
+	m.sessions = append(m.sessions, protocol.Session{ID: "NEW", State: "running", Main: "MAIN", Assignment: "docs"})
+	teamKeys(m, "o")
+	if m.active != "NEW" || m.platform != nil {
+		t.Fatalf("active %q", m.active)
+	}
+}
+
+func TestLongMainLabelKeepsColumnGap(t *testing.T) {
+	m := teamModel()
+	m.sessions[0].Track.Name = "Coordination of the whole CSV export programme"
+	openTeam(t, m, sampleTeam())
+	for _, width := range []int{128, 80, 60} {
+		m.width = width
+		for _, line := range strings.Split(view(m), "\n") {
+			if strings.Contains(line, "Main ·") && (!strings.Contains(line, "… ") || strings.Contains(line, "…main")) {
+				t.Fatalf("width %d: no gap before the role: %q", width, line)
+			}
+		}
+	}
+}
+
+func TestDispatchConfirmationClosesWhenQueueChanges(t *testing.T) {
+	m := teamModel()
+	openTeam(t, m, sampleTeam())
+	teamKeys(m, "d")
+	more := sampleTeam()
+	more.Assignments = append(more.Assignments, protocol.Assignment{Brief: protocol.Brief{ID: "extra", Role: "side"}, State: "queued"})
+	reply(m, protocol.Request{Op: "team_get", ID: "MAIN"}, more)
+	if m.menu != nil {
+		t.Fatal("confirmation for 1 queued stayed open with 2 queued")
+	}
+}
+
+func TestVanishedMainClosesItsConfirmation(t *testing.T) {
+	m := teamModel()
+	openTeam(t, m, sampleTeam())
+	teamKeys(m, "d")
+	m.open("CHILD")
+	m.platform = &platform{main: "MAIN", loaded: true, fresh: true, team: sampleTeam()}
+	m.menu = &menu{}
+	m.receive(result{req: protocol.Request{Op: "list"}, Reply: protocol.Reply{Sessions: m.sessions[1:]}}, time.Now())
+	if m.platform != nil || m.menu != nil {
+		t.Fatal("confirmation left over")
 	}
 }
