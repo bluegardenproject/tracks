@@ -110,7 +110,7 @@ func (m *model) decisionLines(t *textLines, d protocol.RelayEvent) {
 	if len(d.Options) == 0 {
 		t.lines = append(t.lines, "  none offered")
 	}
-	i := slices.IndexFunc(team.Assignments, func(a protocol.Assignment) bool { return a.ID == d.From || a.Session == d.From })
+	i := slices.IndexFunc(team.Assignments, func(a protocol.Assignment) bool { return d.From != "" && (a.ID == d.From || a.Session == d.From) })
 	if i >= 0 {
 		a := team.Assignments[i]
 		t.block("Asked by", fmt.Sprintf("%s · %s · %s", a.ID, a.Role, a.State))
@@ -153,9 +153,13 @@ func (m *model) planLines(t *textLines) {
 				line += " · after " + one(strings.Join(b.Needs, ", "))
 			}
 			t.lines = append(t.lines, m.wrap(line, t.w)...)
-			t.lines = append(t.lines, m.wrap("    "+b.Objective, t.w-4)...)
-			if b.Criteria != "" {
-				t.lines = append(t.lines, m.wrap("    Criteria: "+b.Criteria, t.w-4)...)
+			for _, text := range []string{b.Objective, "Criteria: " + b.Criteria} {
+				if text == "Criteria: " {
+					continue
+				}
+				for _, l := range m.wrap(text, t.w-4) {
+					t.lines = append(t.lines, "    "+l)
+				}
 			}
 		}
 	}
