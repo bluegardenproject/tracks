@@ -819,3 +819,21 @@ func TestVanishedMainClosesItsConfirmation(t *testing.T) {
 		t.Fatal("confirmation left over")
 	}
 }
+
+func TestRetiredParticipantDoesNotSpinTheList(t *testing.T) {
+	m := teamModel()
+	openTeam(t, m, sampleTeam())
+	team := sampleTeam()
+	team.Assignments[3].Session = "GONE"
+	m.listAt = time.Now().Add(time.Hour)
+	reply(m, protocol.Request{Op: "team_get", ID: "MAIN"}, team)
+	if !m.listAt.IsZero() {
+		t.Fatal("no list for a new unlisted session")
+	}
+	m.listAt = time.Now().Add(time.Hour)
+	reply(m, protocol.Request{Op: "team_get", ID: "MAIN"}, team)
+	reply(m, protocol.Request{Op: "team_get", ID: "MAIN"}, team)
+	if m.listAt.IsZero() {
+		t.Fatal("list polled again for a session it already looked for")
+	}
+}
