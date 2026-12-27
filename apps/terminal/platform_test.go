@@ -191,6 +191,23 @@ func TestChildrenHiddenAndDecisionCounts(t *testing.T) {
 	if m.root(m.active) != "MAIN" {
 		t.Fatal("participant has no root")
 	}
+	m.sessions = append([]protocol.Session{{ID: "FIRST", State: "running"}}, m.sessions...)
+	m.move(0)
+	if m.selected != "MAIN" {
+		t.Fatalf("list refresh moved the selection from a participant's Main to %q", m.selected)
+	}
+	m.open("CHILD")
+	m.move(1)
+	if m.selected != "MAIN" {
+		t.Fatalf("no neighbour after the Main: %q", m.selected)
+	}
+	m.open("CHILD")
+	m.move(-1)
+	if m.selected != "FIRST" {
+		t.Fatalf("neighbour before the Main: %q", m.selected)
+	}
+	m.sessions = m.sessions[1:]
+	m.open("CHILD")
 	teamKeys(m, "ctrl+b", "down")
 	if m.active != "MAIN" {
 		t.Fatalf("sidebar move from a participant landed on %q", m.active)
@@ -608,7 +625,13 @@ func TestEndParticipantsThroughEndTrack(t *testing.T) {
 func TestEndFromPlatform(t *testing.T) {
 	m := teamModel()
 	openTeam(t, m, sampleTeam())
+	m.platform.fresh = false
 	teamKeys(m, "down", "enter", "x")
+	if m.menu != nil {
+		t.Fatal("End offered on a stale team")
+	}
+	m.platform.fresh = true
+	teamKeys(m, "x")
 	if m.menu == nil || m.active != "MAIN" {
 		t.Fatal("no confirmation to end the participant")
 	}

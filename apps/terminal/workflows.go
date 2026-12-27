@@ -79,7 +79,8 @@ func (m *model) entries() ([]dashboardEntry, int, int) {
 		}
 		entries = append(entries, dashboardEntry{r.ID, name, r.State + " · " + r.Subject, token})
 	}
-	return entries, slices.IndexFunc(entries, func(e dashboardEntry) bool { return e.id == m.selected }), len(sessions)
+	selected := m.root(m.selected)
+	return entries, slices.IndexFunc(entries, func(e dashboardEntry) bool { return e.id == selected }), len(sessions)
 }
 
 func (m *model) syncRuns(runs []protocol.Run) {
