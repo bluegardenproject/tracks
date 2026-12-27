@@ -20,6 +20,7 @@ type Request struct {
 	Step           string            `json:"step,omitempty"`
 	Revision       string            `json:"revision,omitempty"`
 	Decision       string            `json:"decision,omitempty"`
+	Team           *TeamCommand      `json:"team,omitempty"`
 	Repository     string            `json:"repository,omitempty"`
 	Text           string            `json:"text,omitempty"`
 	Cols           int               `json:"cols,omitempty"`
@@ -37,6 +38,7 @@ type Reply struct {
 	Actions      []WorkflowAction `json:"actions,omitempty"`
 	Runs         []Run            `json:"runs,omitempty"`
 	Run          *Run             `json:"run,omitempty"`
+	Team         *Team            `json:"team,omitempty"`
 	StationID    string           `json:"station_id,omitempty"`
 	Sessions     []Session        `json:"sessions,omitempty"`
 	Session      *Session         `json:"session,omitempty"`
@@ -44,11 +46,14 @@ type Reply struct {
 }
 
 type Session struct {
-	ID        string `json:"id"`
-	StationID string `json:"station_id,omitempty"`
-	State     string `json:"state"`
-	ExitCode  *int   `json:"exit_code,omitempty"`
-	Track     *Track `json:"track,omitempty"`
+	ID         string `json:"id"`
+	StationID  string `json:"station_id,omitempty"`
+	State      string `json:"state"`
+	ExitCode   *int   `json:"exit_code,omitempty"`
+	Track      *Track `json:"track,omitempty"`
+	Main       string `json:"main,omitempty"`
+	Assignment string `json:"assignment,omitempty"`
+	Decisions  int    `json:"decisions,omitempty"`
 }
 
 // Track describes the workspace independently of its agent's PTY session.
