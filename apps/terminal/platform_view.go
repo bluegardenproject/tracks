@@ -81,6 +81,8 @@ func (m *model) assignmentLines(t *textLines, a protocol.Assignment) {
 	session := "none live"
 	if id := m.participant(a); id != "" {
 		session = id
+	} else if a.Session != "" {
+		session = a.Session + " (not listed yet)"
 	}
 	t.field("ID", a.ID)
 	t.field("Role", a.Role)
@@ -250,12 +252,16 @@ func (m *model) teamTabs(p *page, w int) string {
 func (m *model) teamList(p *page, body []string, w int) []string {
 	pl := m.platform
 	rows := max(1, m.height-9)
+	first, second := max(18, min(34, w/3)), 7
+	if pl.tab == tabDecisions {
+		first, second = 5, 17
+	}
 	type row struct{ id, role, state, rest string }
 	var list []row
 	heading := ""
 	switch pl.tab {
 	case tabParticipants:
-		heading = "   Participant       Role   State       Needs"
+		heading = pad("   Participant", first+3) + pad("Role", 7) + pad("State", 12) + "Needs"
 		list = append(list, row{"Main · " + m.mainLabel(), "main", "", ""})
 		for _, a := range pl.team.Assignments {
 			rest := ""
@@ -290,10 +296,6 @@ func (m *model) teamList(p *page, body []string, w int) []string {
 			fill = fill.Background(palette.Color(theme.TableBgHighlight))
 		}
 		text := fill.Foreground(palette.Color(theme.TableTextDefault))
-		first, second := 18, 7
-		if pl.tab == tabDecisions {
-			first, second = 5, 17
-		}
 		line := text.Render(pad(widget.Cut(mark+one(r.id), first+2), first+3)) + text.Render(pad(widget.Cut(one(r.role), second-1), second))
 		stateW := 12
 		if pl.tab == tabDecisions {

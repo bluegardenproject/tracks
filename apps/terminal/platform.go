@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bluegardenproject/tracks/packages/protocol"
 )
@@ -198,6 +199,7 @@ func (m *model) openPlatform() {
 	default:
 		m.menu, m.prefix = nil, false
 		m.platform = &platform{main: main}
+		m.pending = append(m.pending, protocol.Request{Op: "list"})
 		m.teamRefresh()
 	}
 }
@@ -221,7 +223,7 @@ func (m *model) syncPlatform() {
 		return
 	}
 	if m.index(m.platform.main) < 0 {
-		m.platform = nil
+		m.platform, m.menu = nil, nil
 		m.notice = "Main Track no longer listed"
 		return
 	}
@@ -249,6 +251,11 @@ func (m *model) teamReply(r result) {
 	}
 	if note := p.clamp(); note != "" && r.req.Op == "team_get" {
 		m.notice = note
+	}
+	if r.Team != nil && slices.ContainsFunc(r.Team.Assignments, func(a protocol.Assignment) bool {
+		return a.Session != "" && m.index(a.Session) < 0
+	}) {
+		m.listAt = time.Time{}
 	}
 	if m.menu != nil && m.menu.outdated != nil && m.menu.outdated(p) {
 		m.menu = nil
@@ -316,6 +323,7 @@ func (m *model) teamOpen(id string) {
 	i := m.index(id)
 	if id == "" || i < 0 || id != p.main && m.sessions[i].Main != p.main {
 		m.notice = "No live session to open"
+		m.listAt = time.Time{}
 		return
 	}
 	m.platform = nil

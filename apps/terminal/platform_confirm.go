@@ -44,7 +44,7 @@ func (m *model) confirmDispatch() {
 	m.teamMenu("Start queued work?", []widget.PickerItem{{
 		Label:  fmt.Sprintf("Start %d queued", n),
 		Detail: "Uses Main's engine and model · may incur charges",
-	}}, []action{{name: "team-dispatch-confirmed"}}, func(p *platform) bool { return p.queued() == 0 })
+	}}, []action{{name: "team-dispatch-confirmed"}}, func(p *platform) bool { return p.queued() != n })
 }
 
 func (m *model) confirmCancel(id string) {
