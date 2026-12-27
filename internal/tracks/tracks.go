@@ -325,6 +325,9 @@ type Service struct {
 	// turns says, by track, whether its agent is in a turn, from its
 	// hooks; a track it hasn't heard of may be.
 	turns map[string]bool
+	// Tool-result hints aren't receipts. Keep them separate from pane
+	// delivery so an unread message can still wake an idle agent.
+	cursorHinted map[string]int64
 	// pointing is the pointer typed into each track's agent that waits
 	// for its turn; pointed how far each track was pointed to on its
 	// relay; retryAt when a pointer the agent didn't take may go again.

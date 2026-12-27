@@ -428,7 +428,13 @@ never the message:
 Typed text reads to the agent as the user's own words; the message comes
 back as a command's output instead, marked as the sender's.
 
-Tracks holds the pointer while anything blocks it:
+A busy Cursor track can also get this pointer as context on its next
+tool result, without submitting a prompt. Only the track's own chat
+gets it, once per batch of new mail in a turn. This doesn't interrupt
+a running command or mark anything read. If the agent reads the relay
+there's nothing to paste later; otherwise idle delivery still applies.
+
+Tracks holds the pane paste while anything blocks it:
 
 | Blocker | Clears when |
 |---|---|
@@ -464,9 +470,9 @@ From the spike:
   for the input. A question on the agent's screen still holds it, since
   the pointer would answer it; a pane scrolled back leaves its scrollback
   first, so the Enter submits. It stops the retries.
-- **Only what waited:** a message is pointed to once it's 3 s old and
+- **Only what waited:** a pane pointer goes once the message is 3 s old and
   still unread, so a `tracks review` that prints it marks it read first;
-  notices never are. A pointer goes once per message.
+  notices never trigger either kind of pointer.
 - **A paste, then Enter:** the pointer goes in as one bracketed paste
   (`set-buffer` and `paste-buffer -p` in one tmux call), so keys typed
   meanwhile can't land inside it; Enter follows after the short delay the

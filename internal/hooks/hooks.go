@@ -22,7 +22,11 @@ type Payload struct {
 	// Session names the agent's session.
 	Session string `json:"session_id"`
 	// Agent is set when the hook fires inside a Claude subagent.
-	Agent string `json:"agent_id"`
+	Agent        string `json:"agent_id"`
+	Conversation string `json:"conversation_id"`
+	Parent       string `json:"parent_conversation_id"`
+	Subagent     string `json:"subagent_id"`
+	Interrupted  bool   `json:"is_interrupt"`
 
 	// Where PRs are found, kept raw so a field of an unexpected shape
 	// costs only the PRs: Claude's tool and last answer, Cursor's shell
@@ -98,4 +102,19 @@ func Reply(engine, event string) string {
 		return `{"continue":true}`
 	}
 	return "{}"
+}
+
+// CursorCheckpoint identifies a tool result that goes back to the Track
+// itself, never a permission decision or an interrupted tool.
+func CursorCheckpoint(engine string, p Payload) bool {
+	return engine == "cursor" && (p.Event == "postToolUse" || p.Event == "postToolUseFailure") &&
+		!p.Interrupted && p.Parent == "" && p.Subagent == "" && p.Agent == ""
+}
+
+func CursorContext(pointer string) string {
+	if pointer == "" {
+		return "{}"
+	}
+	b, _ := json.Marshal(map[string]string{"additional_context": pointer})
+	return string(b)
 }
