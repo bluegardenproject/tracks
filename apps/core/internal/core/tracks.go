@@ -99,18 +99,8 @@ func (c *service) endTrack(s *session, path string) (protocol.Reply, error) {
 	if err := checkWorktree(t); err != nil {
 		return reply, fmt.Errorf("%w: %s", err, t.Dir)
 	}
-	// Keep the supervisor reachable until the confirmed exit is durable.
-	if s.ExitCode == nil {
-		_, code, err := supervisor.Call(path, "finish", protocol.Request{})
-		if err != nil {
-			return reply, fmt.Errorf("agent stop not confirmed: %w", err)
-		}
-		if code == nil {
-			return reply, errors.New("agent stop not confirmed: missing exit status")
-		}
-		if err := c.observe(s, code, nil); err != nil {
-			return reply, err
-		}
+	if err := c.finish(s, path); err != nil {
+		return reply, err
 	}
 	kept, err := removeWorktree(t)
 	if err != nil {
@@ -118,6 +108,21 @@ func (c *service) endTrack(s *session, path string) (protocol.Reply, error) {
 	}
 	reply.KeptBranch = kept
 	return reply, c.retire(s, path)
+}
+
+// Keep the supervisor reachable until the confirmed exit is durable.
+func (c *service) finish(s *session, path string) error {
+	if s.ExitCode == nil {
+		_, code, err := supervisor.Call(path, "finish", protocol.Request{})
+		if err != nil {
+			return fmt.Errorf("agent stop not confirmed: %w", err)
+		}
+		if code == nil {
+			return errors.New("agent stop not confirmed: missing exit status")
+		}
+		return c.observe(s, code, nil)
+	}
+	return nil
 }
 
 func (c *service) retire(s *session, path string) error {

@@ -15,6 +15,7 @@ tmux. Workflows and remote clients build on that foundation.
 | [Plugins v2](PLUGINS.md) | Independent integrations, workflow extensions, presets, discovery and launch inputs |
 | [Preview manifest](MANIFEST.md) | Check local Plugins v2 contracts and inspect a composed workflow offline |
 | [Workflow engine](WORKFLOWS.md) | Static and adaptive processes, planning, parallel assignments, feedback loops and handoff |
+| [Agent orchestration](ORCHESTRATION.md) | Delegate from an interactive Track, inspect the plan and answer decisions |
 | [Quality contracts](QUALITY.md) | How to brief, verify and accept v4 work now, and what Core should automate |
 | [Roadmap](ROADMAP.md) | First PRs, the alpha acceptance test and the path to a release |
 
@@ -24,8 +25,9 @@ Mark work **implemented** only when it ships, with a link to the change.
 Record changes of direction in the decision log, including what they
 supersede. A milestone here is not a list of features available today.
 
-**Preview versus design.** The preview runs individual sessions in
-[Stations](#stations-and-settings). Grand Central lists work, Quick
+**Preview versus design.** The preview runs individual sessions and
+[opt-in teams](ORCHESTRATION.md) in [Stations](#stations-and-settings).
+Grand Central lists work, Quick
 Access lists actions, and Fast Tracks is hidden. Core can
 [check plugin declarations](MANIFEST.md) offline. Settings lets you
 [install manifests from a directory](MANIFEST.md#local-installation)
@@ -192,6 +194,7 @@ environment and the client's working directory.
 | Action | Keyboard | Mouse |
 |---|---|---|
 | Start an agent in a worktree | `t` on Grand Central, or `Ctrl+B` then `t` | New Track |
+| [Manage delegation](ORCHESTRATION.md) in an interactive Track | `Ctrl+B` then `p` | Platform |
 | End a Track | `Ctrl+B` then `x`, choose the second option and press Enter | End Track, then confirm |
 | Open a session or workflow run | ↑/↓ then Enter on Grand Central | Click its row |
 | Leave a run visible in Grand Central | Esc | Back |
@@ -295,7 +298,8 @@ state directory. No fetch or push. Core disables Git hooks for its own
 Git operations. A worktree shares the repository's Git objects, refs and
 configuration: **not a sandbox**. Use a throwaway clone for experiments.
 Agents inherit Core's environment minus `TRACKS_*`, `GIT_*` and some
-parent terminal markers. Use a separate home and XDG roots as above;
+parent terminal markers. Core adds Station discovery and the
+[team CLI environment](ORCHESTRATION.md). Use a separate home and XDG roots as above;
 the preview does not install hooks, generate agent files, bypass trust
 dialogs or change provider permissions.
 

@@ -85,7 +85,7 @@ func TestBinaryTeamCommands(t *testing.T) {
 
 func TestBinaryWaitExitStatusAndSignal(t *testing.T) {
 	bin := buildCore(t)
-	startCore(t, replyWith(protocol.Reply{Team: team(1)}))
+	m := startCore(t, replyWith(protocol.Reply{Team: team(1)}))
 
 	start := time.Now()
 	out, errOut, code := runBinary(t, bin, "", "team", "wait", "--timeout", "1s")
@@ -93,13 +93,23 @@ func TestBinaryWaitExitStatusAndSignal(t *testing.T) {
 		t.Fatalf("timeout: %d %q %q", code, out, errOut)
 	}
 
+	before := len(m.ops())
+	if before != 1 {
+		t.Fatalf("a one-second wait should not poll again at its deadline: %v", m.ops())
+	}
 	cmd := exec.Command(bin, "team", "wait", "--timeout", "1m")
 	var errBuf bytes.Buffer
 	cmd.Stderr = &errBuf
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond)
+	for deadline := time.Now().Add(5 * time.Second); len(m.ops()) == before; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatalf("wait did not contact Core: %s", errBuf.String())
+		}
+	}
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

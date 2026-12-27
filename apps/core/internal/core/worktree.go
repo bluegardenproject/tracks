@@ -58,9 +58,7 @@ func checkout(t *protocol.Track) error {
 	return nil
 }
 
-// Check before stopping the agent and again after it has stopped. Git's
-// own non-forced remove doesn't protect ignored files.
-func checkWorktree(t *protocol.Track) error {
+func checkIdentity(t *protocol.Track) error {
 	info, err := os.Lstat(t.Dir)
 	if err != nil || !info.IsDir() {
 		return errors.New("expected the original worktree directory")
@@ -84,6 +82,15 @@ func checkWorktree(t *protocol.Track) error {
 	source, err := git(t.Repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil || source != common {
 		return errors.New("source repository missing or changed")
+	}
+	return nil
+}
+
+// Check before stopping the agent and again after it has stopped. Git's
+// own non-forced remove doesn't protect ignored files.
+func checkWorktree(t *protocol.Track) error {
+	if err := checkIdentity(t); err != nil {
+		return err
 	}
 	files, err := git(t.Dir, "ls-files", "-v", "-z")
 	if err != nil {

@@ -135,7 +135,7 @@ func (p *platform) queued() int {
 
 func (p *platform) rows() int {
 	switch {
-	case p.team == nil || p.detail != "":
+	case p.team == nil:
 		return 0
 	case p.tab == tabParticipants:
 		return 1 + len(p.team.Assignments)

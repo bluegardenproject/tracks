@@ -95,7 +95,12 @@ func (t teamClient) call(ctx context.Context, op string, cmd protocol.TeamComman
 	if len(body) > teamRequestLimit {
 		return nil, fmt.Errorf("request is %d bytes; Core accepts at most %d: shorten the input", len(body), teamRequestLimit)
 	}
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	timeout := callTimeout
+	switch op {
+	case "team_plan", "team_accept", "team_report", "team_dispatch", "team_release":
+		timeout = 3 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", t.socket)
@@ -116,7 +121,7 @@ func (t teamClient) call(ctx context.Context, op string, cmd protocol.TeamComman
 		why := t.clean(err.Error())
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded):
-			why = fmt.Sprintf("no reply within %s", callTimeout)
+			why = fmt.Sprintf("no reply within %s", timeout)
 		case ctx.Err() != nil:
 			why = "interrupted"
 		}

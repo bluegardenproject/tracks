@@ -282,6 +282,7 @@ func TestParticipantsAndAssignmentDetail(t *testing.T) {
 			t.Fatalf("missing %q:\n%s", want, detail)
 		}
 	}
+	reply(m, protocol.Request{Op: "team_get", ID: m.platform.main}, sampleTeam())
 	teamKeys(m, "esc")
 	teamKeys(m, "down", "down", "enter")
 	if detail := view(m); !strings.Contains(detail, "Problem") || !strings.Contains(detail, "Flaky check") || !strings.Contains(detail, "TRAIN") {

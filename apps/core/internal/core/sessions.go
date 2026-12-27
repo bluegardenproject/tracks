@@ -30,7 +30,8 @@ type service struct {
 }
 
 type session struct {
-	mu sync.Mutex
+	mu     sync.Mutex
+	teamMu sync.Mutex
 	protocol.Session
 }
 
@@ -74,19 +75,24 @@ func (c *service) launch(argv []string, dir, stationID string, track *protocol.T
 	id := rand.Text()[:idSize]
 	// Commit the identity before launching. Recovery probes that identity;
 	// it never needs the original command and cannot run it twice.
-	if err := c.db.Add(id, stationID, track); err != nil {
+	record := protocol.Session{ID: id, StationID: stationID, State: "running", Track: track}
+	var key string
+	if track != nil {
+		key = rand.Text()
+	}
+	if err := c.db.AddParticipant(record, key, nil); err != nil {
 		return protocol.Reply{}, err
 	}
 	var env []string
 	if track != nil {
-		discovery, err := c.discovery(stationID)
+		var err error
+		env, err = c.participantEnv(dir, stationID, id, key)
 		if err != nil {
 			return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
 		}
 		if err := checkout(track); err != nil {
 			return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
 		}
-		env = append(trackEnv(dir), discovery...)
 	}
 	keep, err := supervisor.Launch(filepath.Join(c.dir, id), argv, dir, env)
 	if !keep {
@@ -97,7 +103,6 @@ func (c *service) launch(argv []string, dir, stationID string, track *protocol.T
 		}
 		return protocol.Reply{}, errors.Join(err, c.db.Remove(id))
 	}
-	record := protocol.Session{ID: id, StationID: stationID, State: "running", Track: track}
 	if err != nil {
 		record.State = "unavailable"
 	}
@@ -131,6 +136,13 @@ func (c *service) list() (protocol.Reply, error) {
 	wg.Wait()
 	records = slices.DeleteFunc(records, func(s protocol.Session) bool { return s.State == "stopped" })
 	slices.SortFunc(records, func(a, b protocol.Session) int { return strings.Compare(a.ID, b.ID) })
+	counts, err := c.db.DecisionCounts()
+	if err != nil {
+		return protocol.Reply{}, err
+	}
+	for i := range records {
+		records[i].Decisions = counts[records[i].ID]
+	}
 	settings, err := c.db.Settings()
 	runs, runErr := c.db.Runs()
 	return protocol.Reply{Sessions: records, Settings: settings, Runs: runs}, errors.Join(err, runErr, errors.Join(errs...))
@@ -159,12 +171,19 @@ func (c *service) observe(s *session, code *int, err error) error {
 	return nil
 }
 
-func (c *service) visit(req protocol.Request) (protocol.Reply, error) {
+func (c *service) lookup(id string) *session {
 	c.mu.Lock()
-	s := c.sessions[req.ID]
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	return c.sessions[id]
+}
+
+func (c *service) visit(req protocol.Request) (protocol.Reply, error) {
+	s := c.lookup(req.ID)
 	if s == nil {
 		return protocol.Reply{}, fmt.Errorf("unknown session %q", req.ID)
+	}
+	if req.Op == "end_track" {
+		return c.endParticipant(s)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,10 +195,7 @@ func (c *service) visit(req protocol.Request) (protocol.Reply, error) {
 		op = "snapshot"
 	}
 	path := filepath.Join(c.dir, s.ID)
-	if op == "end_track" {
-		return c.endTrack(s, path)
-	}
-	if op == "stop" && s.Track != nil {
+	if op == "stop" && (s.Track != nil || s.Main != "") {
 		return protocol.Reply{}, errors.New("use end_track for a Track")
 	}
 	terminal, code, err := supervisor.Call(path, op, req)
