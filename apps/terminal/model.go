@@ -29,7 +29,8 @@ type model struct {
 	runs                            []protocol.Run
 	run                             *protocol.Run
 	runStep                         string
-	decisions                       bool
+	decisions, teams                bool
+	platform                        *platform
 	config                          *protocol.Settings
 	stationID                       string
 	settings                        *settingsPage
@@ -64,7 +65,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.drag = false
 		if m.small() {
 			m.prefix, m.menu, m.form = false, nil, nil
-			m.settings = nil
+			m.settings, m.platform = nil, nil
 		}
 	case tea.BlurMsg:
 		m.blurred, m.prefix, m.drag = true, false, false
@@ -79,7 +80,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	case tea.PasteMsg, tea.ClipboardMsg:
-		if m.blurred || m.small() || m.menu != nil || m.prefix {
+		if m.blurred || m.small() || m.menu != nil || m.prefix || m.platform != nil {
 			break
 		}
 		if m.settings != nil {
@@ -103,11 +104,11 @@ func (m *model) index(id string) int {
 
 func (m *model) writable() bool {
 	i := m.index(m.active)
-	return i >= 0 && m.sessions[i].State == "running" && m.online && m.attached && !m.changing
+	return i >= 0 && m.sessions[i].State == "running" && m.online && m.attached && !m.changing && m.platform == nil
 }
 
 func (m *model) open(id string) {
-	m.settings = nil
+	m.settings, m.platform = nil, nil
 	m.run = nil
 	m.runStep = ""
 	m.active, m.screen, m.scroll = id, nil, 0
@@ -163,6 +164,14 @@ func (m *model) act(a action) bool {
 	}
 	m.notice = ""
 	switch a.name {
+	case "track", "new", "settings", "stations", "workflow":
+		m.platform = nil
+	}
+	if a.name == "platform" || strings.HasPrefix(a.name, "team-") {
+		m.platformAct(a)
+		return false
+	}
+	switch a.name {
 	case "home":
 		m.selectStation("")
 	case "workflow":
@@ -206,9 +215,9 @@ func (m *model) act(a action) bool {
 			m.confirm()
 		}
 	case "confirmed":
-		if a.id == m.active && m.active != "" && m.online {
+		if i := m.index(a.id); i >= 0 && m.online {
 			op := "stop"
-			if m.track() != nil {
+			if s := m.sessions[i]; s.Track != nil || s.Main != "" {
 				op = "end_track"
 			}
 			m.changing = true
@@ -259,6 +268,8 @@ func (m *model) saveSidebar() {
 type menu struct {
 	widget.Picker
 	actions []action
+	// outdated reports that what a Platform menu asks about has changed.
+	outdated func(*platform) bool
 }
 
 func (m *model) quick() {
@@ -276,6 +287,9 @@ func (m *model) quick() {
 		add("New Track", "Ctrl+B t", "track", "")
 	}
 	add("New shell", "Ctrl+B n", "new", "")
+	if m.platform == nil && m.platformAvailable() {
+		add("Platform", "Ctrl+B p", "platform", "")
+	}
 	if st := m.currentStation(); m.workflows {
 		for _, a := range st.Actions {
 			if st.Agent.Engine == a.Engine {
@@ -297,14 +311,29 @@ func (m *model) quick() {
 	m.menu = p
 }
 
-func (m *model) confirm() {
-	title, choice := "Stop "+m.active+"?", "Stop and remove session"
-	if m.track() != nil {
-		title, choice = "End "+label(m.sessions[m.index(m.active)])+"?", "Stop agent and remove clean worktree"
+func (m *model) confirm() { m.confirmEnd(m.active) }
+
+func (m *model) confirmEnd(id string) {
+	i := m.index(id)
+	if i < 0 {
+		m.notice = "No live session to end"
+		return
+	}
+	s := m.sessions[i]
+	if slices.ContainsFunc(m.sessions, func(c protocol.Session) bool { return c.Main == id }) {
+		m.notice = "End its participants first, from Platform"
+		return
+	}
+	title, choice := "Stop "+id+"?", "Stop and remove session"
+	switch {
+	case s.Track != nil:
+		title, choice = "End "+label(s)+"?", "Stop agent and remove clean worktree"
+	case s.Main != "":
+		title, choice = "End "+label(s)+"?", "Stop and remove participant"
 	}
 	m.menu = &menu{Picker: widget.NewPicker(title, []widget.PickerItem{
 		{Label: "Cancel"}, {Label: choice},
-	}, -1), actions: []action{{name: "cancel"}, {name: "confirmed", id: m.active}}}
+	}, -1), actions: []action{{name: "cancel"}, {name: "confirmed", id: id}}}
 }
 
 func (m *model) choose(result widget.PickerResult) bool {

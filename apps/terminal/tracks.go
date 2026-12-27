@@ -17,6 +17,9 @@ func label(s protocol.Session) string {
 	if s.Track != nil {
 		return termtext.SingleLine(s.Track.Name)
 	}
+	if s.Main != "" && s.Assignment != "" {
+		return termtext.SingleLine(s.Assignment)
+	}
 	return s.ID
 }
 
@@ -30,6 +33,9 @@ func (m *model) track() *protocol.Track {
 func (m *model) stopLabel() string {
 	if m.track() != nil {
 		return "End Track…"
+	}
+	if i := m.index(m.active); i >= 0 && m.sessions[i].Main != "" {
+		return "End Participant…"
 	}
 	return "Stop…"
 }
