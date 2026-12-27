@@ -355,7 +355,11 @@ func (m *model) platformAct(a action) {
 	case "team-open":
 		m.teamOpen(a.id)
 	case "team-end":
-		m.confirmEnd(a.id)
+		if m.platformReady() {
+			m.confirmEnd(a.id)
+		} else {
+			m.notice = "Waiting for Core's current team"
+		}
 	case "team-enable":
 		m.confirmEnable()
 	case "team-dispatch":
