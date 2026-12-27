@@ -33,7 +33,7 @@ type platform struct {
 	problem                   string
 	tab, row, scroll          int
 	detail                    string // "", "assignment" or "decision"
-	subject                   string
+	subject, unseen           string
 	event                     int
 }
 
@@ -252,15 +252,30 @@ func (m *model) teamReply(r result) {
 	if note := p.clamp(); note != "" && r.req.Op == "team_get" {
 		m.notice = note
 	}
-	if r.Team != nil && slices.ContainsFunc(r.Team.Assignments, func(a protocol.Assignment) bool {
-		return a.Session != "" && m.index(a.Session) < 0
-	}) {
-		m.listAt = time.Time{}
-	}
+	m.listForNewSessions(r.Team)
 	if m.menu != nil && m.menu.outdated != nil && m.menu.outdated(p) {
 		m.menu = nil
 		m.notice = "Changed while open. Review it and try again."
 	}
+}
+
+// listForNewSessions asks for a session list once for each new set of
+// sessions a team names but the list lacks, so a retired participant whose
+// ID stays in the ledger doesn't make the list poll without pause.
+func (m *model) listForNewSessions(t *protocol.Team) {
+	var unseen []string
+	if t != nil {
+		for _, a := range t.Assignments {
+			if a.Session != "" && m.index(a.Session) < 0 {
+				unseen = append(unseen, a.Session)
+			}
+		}
+	}
+	key := strings.Join(unseen, " ")
+	if key != "" && key != m.platform.unseen {
+		m.listAt = time.Time{}
+	}
+	m.platform.unseen = key
 }
 
 func (m *model) teamMove(delta int) {
