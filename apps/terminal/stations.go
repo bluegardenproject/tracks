@@ -35,17 +35,25 @@ func (m *model) sessionLabel(s protocol.Session) string {
 	return name
 }
 
+// root is the session a participant belongs to; any other ID is its own root.
+func (m *model) root(id string) string {
+	if i := m.index(id); i >= 0 && m.sessions[i].Main != "" {
+		return m.sessions[i].Main
+	}
+	return id
+}
+
+// visible lists the work to choose from: participants stay inside their
+// Main's Platform instead of becoming siblings.
 func (m *model) visible() ([]protocol.Session, int) {
-	sessions := m.sessions
-	if m.stationID != "" {
-		sessions = nil
-		for _, s := range m.sessions {
-			if s.StationID == m.stationID {
-				sessions = append(sessions, s)
-			}
+	sessions := make([]protocol.Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		if s.Main == "" && (m.stationID == "" || s.StationID == m.stationID) {
+			sessions = append(sessions, s)
 		}
 	}
-	return sessions, slices.IndexFunc(sessions, func(s protocol.Session) bool { return s.ID == m.selected })
+	selected := m.root(m.selected)
+	return sessions, slices.IndexFunc(sessions, func(s protocol.Session) bool { return s.ID == selected })
 }
 
 func (m *model) selectStation(id string) {

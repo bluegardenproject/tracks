@@ -52,7 +52,11 @@ func (m *model) entries() ([]dashboardEntry, int, int) {
 	sessions, _ := m.visible()
 	var entries []dashboardEntry
 	for _, s := range sessions {
-		entries = append(entries, dashboardEntry{s.ID, m.sessionLabel(s), state(s), statusColor(s)})
+		status, token := state(s), statusColor(s)
+		if s.Decisions > 0 {
+			status, token = status+" · "+plural(s.Decisions, "decision"), theme.StateWarningText
+		}
+		entries = append(entries, dashboardEntry{s.ID, m.sessionLabel(s), status, token})
 	}
 	for _, r := range m.runs {
 		if m.active != "" {

@@ -129,6 +129,10 @@ func (m *model) draw() page {
 		m.drawSettings(&p)
 		return p
 	}
+	if m.platform != nil {
+		m.drawPlatform(&p)
+		return p
+	}
 	if m.run != nil {
 		m.drawRun(&p)
 		return p
@@ -235,7 +239,12 @@ func (m *model) navigation(p *page, top, h int) []string {
 		if s.State == "running" {
 			marker = "●"
 		}
-		body = append(body, row(" "+marker+" "+m.sessionLabel(s), s.ID == m.active, top+1+len(body)))
+		name, badge := " "+marker+" "+m.sessionLabel(s), ""
+		if s.Decisions > 0 {
+			badge = fmt.Sprintf(" ! %d", s.Decisions)
+			name = pad(widget.Cut(name, w-4-len(badge)), w-4-len(badge)) + badge
+		}
+		body = append(body, row(name, m.root(m.active) == s.ID, top+1+len(body)))
 	}
 	lines := widget.BorderTitledFrame(palette, "Navigation", body, w, h, theme.BorderDefault)
 	if m.canToggleSidebar() {
@@ -362,6 +371,9 @@ func (m *model) footer(p *page) {
 		info = m.attachError
 	case m.prefix:
 		info = "Ctrl+B  q Quick Access · d Home · t Track · n Shell · x End"
+		if m.platformAvailable() {
+			info += " · p Platform"
+		}
 		if m.config != nil {
 			info += " · w Station · , Settings"
 		}
@@ -386,6 +398,9 @@ func (m *model) footer(p *page) {
 	}
 	if m.active != "" {
 		add("Home", "home", widget.ButtonDefault)
+		if m.platformAvailable() {
+			add("Platform", "platform", widget.ButtonDefault)
+		}
 		if m.scroll > 0 {
 			add("Live", "live", widget.ButtonAccent)
 		}
